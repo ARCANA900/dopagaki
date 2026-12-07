@@ -628,9 +628,10 @@ class MuseumController extends ChangeNotifier {
       if (loop) {
         await player.setLoopMode(LoopMode.one);
       }
-      final clampedStart = button.durationMs != null
-          ? startMs.clamp(0, max(0, button.durationMs! - 500))
-          : startMs;
+           final clampedStart = (button.durationMs != null
+              ? startMs.clamp(0, max(0, button.durationMs! - 500))
+              : startMs)
+          .toInt();
       await player.seek(Duration(milliseconds: clampedStart));
       _activePlaybacks.add(playback);
 

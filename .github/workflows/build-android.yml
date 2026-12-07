@@ -31,18 +31,43 @@ jobs:
             flutter create . --org com.example.dopagaki --project-name dopagaki_museum
           fi
 
-      - name: Ensure compileSdk is 35
+      - name: Ensure compileSdk 35 and modern Kotlin
         run: |
           python3 - <<'EOF'
           import pathlib, re
 
+          kotlin_ver = "2.0.21"
+
           for rel in ["android/app/build.gradle", "android/app/build.gradle.kts"]:
               p = pathlib.Path(rel)
-              if not p.exists():
-                  continue
-              text = p.read_text(encoding="utf-8")
-              text = re.sub(r"\bcompileSdk\s*=?\s*(?:flutter\.compileSdkVersion|\d+)", "compileSdk = 35", text)
-              p.write_text(text, encoding="utf-8")
+              if p.exists():
+                  text = p.read_text(encoding="utf-8")
+                  text = re.sub(
+                      r"\bcompileSdk\s*=?\s*(?:flutter\.compileSdkVersion|\d+)",
+                      "compileSdk = 35",
+                      text,
+                  )
+                  p.write_text(text, encoding="utf-8")
+
+          settings = pathlib.Path("android/settings.gradle")
+          if settings.exists():
+              text = settings.read_text(encoding="utf-8")
+              text = re.sub(
+                  r'(id\s+["\']org\.jetbrains\.kotlin\.android["\']\s+version\s+["\'])[^"\']+(["\'])',
+                  rf"\g<1>{kotlin_ver}\g<2>",
+                  text,
+              )
+              settings.write_text(text, encoding="utf-8")
+
+          root_gradle = pathlib.Path("android/build.gradle")
+          if root_gradle.exists():
+              text = root_gradle.read_text(encoding="utf-8")
+              text = re.sub(
+                  r'(ext\.kotlin_version\s*=\s*["\'])[^"\']+(["\'])',
+                  rf"\g<1>{kotlin_ver}\g<2>",
+                  text,
+              )
+              root_gradle.write_text(text, encoding="utf-8")
           EOF
 
       - name: Install dependencies

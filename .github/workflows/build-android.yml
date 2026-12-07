@@ -31,6 +31,11 @@ jobs:
             flutter create . --org com.example.dopagaki --project-name dopagaki_museum
           fi
 
+      - name: Install fresh Android SDK 35 and Build-Tools 35.0.0
+        run: |
+          yes | sdkmanager --licenses > /dev/null 2>&1 || true
+          sdkmanager --install "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+
       - name: Ensure compileSdk 35 and modern Kotlin
         run: |
           python3 - <<'EOF'
@@ -45,6 +50,11 @@ jobs:
                   text = re.sub(
                       r"\bcompileSdk\s*=?\s*(?:flutter\.compileSdkVersion|\d+)",
                       "compileSdk = 35",
+                      text,
+                  )
+                  text = re.sub(
+                      r'\bbuildToolsVersion\s*=?\s*["\'][^"\']+["\']',
+                      'buildToolsVersion = "35.0.0"',
                       text,
                   )
                   p.write_text(text, encoding="utf-8")

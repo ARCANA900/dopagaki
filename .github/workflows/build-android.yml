@@ -1,0 +1,45 @@
+name: Build Dopagaki Museum APK
+
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: "3.24.0"
+
+      - name: Scaffold Flutter project if android folder is missing
+        run: |
+          if [ ! -d "android" ]; then
+            flutter create . --org com.example.dopagaki --project-name dopagaki_museum
+          fi
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build Android Release APK
+        run: flutter build apk --release
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: dopagaki-museum-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 14

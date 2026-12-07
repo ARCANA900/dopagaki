@@ -31,10 +31,16 @@ jobs:
             flutter create . --org com.example.dopagaki --project-name dopagaki_museum
           fi
 
-      - name: Install fresh Android SDK 35 and Build-Tools 35.0.0
+      - name: Install Android SDK 35 packages if sdkmanager is available
         run: |
-          yes | sdkmanager --licenses > /dev/null 2>&1 || true
-          sdkmanager --install "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER=$(find "$SDK_ROOT" -name "sdkmanager" -type f 2>/dev/null | head -n 1)
+          if [ -n "$SDKMANAGER" ]; then
+            yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses > /dev/null 2>&1 || true
+            "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "platforms;android-35" "build-tools;35.0.0" "platform-tools" || true
+          else
+            echo "sdkmanager not found under $SDK_ROOT, continuing with existing SDK"
+          fi
 
       - name: Ensure compileSdk 35 and modern Kotlin
         run: |
@@ -50,11 +56,6 @@ jobs:
                   text = re.sub(
                       r"\bcompileSdk\s*=?\s*(?:flutter\.compileSdkVersion|\d+)",
                       "compileSdk = 35",
-                      text,
-                  )
-                  text = re.sub(
-                      r'\bbuildToolsVersion\s*=?\s*["\'][^"\']+["\']',
-                      'buildToolsVersion = "35.0.0"',
                       text,
                   )
                   p.write_text(text, encoding="utf-8")

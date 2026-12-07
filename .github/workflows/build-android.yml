@@ -31,15 +31,14 @@ jobs:
             flutter create . --org com.example.dopagaki --project-name dopagaki_museum
           fi
 
-      - name: Install Android SDK 35 packages if sdkmanager is available
+      - name: Reinstall Android SDK 35 cleanly
         run: |
           SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          rm -rf "$SDK_ROOT/platforms/android-35"
           SDKMANAGER=$(find "$SDK_ROOT" -name "sdkmanager" -type f 2>/dev/null | head -n 1)
           if [ -n "$SDKMANAGER" ]; then
             yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses > /dev/null 2>&1 || true
             "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "platforms;android-35" "build-tools;35.0.0" "platform-tools" || true
-          else
-            echo "sdkmanager not found under $SDK_ROOT, continuing with existing SDK"
           fi
 
       - name: Ensure compileSdk 35 and modern Kotlin

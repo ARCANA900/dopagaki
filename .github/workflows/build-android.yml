@@ -33,12 +33,17 @@ jobs:
 
       - name: Ensure compileSdk is 35
         run: |
-          if [ -f "android/app/build.gradle" ]; then
-            sed -i 's/compileSdk = [0-9]*/compileSdk = 35/g; s/compileSdk [0-9]*/compileSdk 35/g; s/flutter.compileSdkVersion/35/g' android/app/build.gradle
-          fi
-          if [ -f "android/app/build.gradle.kts" ]; then
-            sed -i 's/compileSdk = [0-9]*/compileSdk = 35/g; s/compileSdk [0-9]*/compileSdk 35/g' android/app/build.gradle.kts
-          fi
+          python3 - <<'EOF'
+          import pathlib, re
+
+          for rel in ["android/app/build.gradle", "android/app/build.gradle.kts"]:
+              p = pathlib.Path(rel)
+              if not p.exists():
+                  continue
+              text = p.read_text(encoding="utf-8")
+              text = re.sub(r"\bcompileSdk\s*=?\s*(?:flutter\.compileSdkVersion|\d+)", "compileSdk = 35", text)
+              p.write_text(text, encoding="utf-8")
+          EOF
 
       - name: Install dependencies
         run: flutter pub get

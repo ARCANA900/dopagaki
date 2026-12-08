@@ -352,7 +352,10 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                   Slider(
                     min: min(maxSec, startSec + 0.5),
                     max: max(1.0, maxSec),
-                    value: endSec.clamp(min(maxSec, startSec + 0.5), max(1.0, maxSec)),
+                    value: endSec.clamp(
+                      min(maxSec, startSec + 0.5),
+                      max(1.0, maxSec),
+                    ),
                     onChanged: (v) => setLocal(() => endSec = v),
                   ),
                 ],
@@ -394,9 +397,8 @@ class _MuseumHomePageState extends State<MuseumHomePage>
 
   /// ボタン右上メニュー（ボタン名・ドパガキ有無/範囲・音量・削除）
   Future<void> _showButtonMenu(SoundButtonModel btn) async {
-    final maxSec = btn.durationMs != null
-        ? max(1.0, btn.durationMs! / 1000)
-        : 60.0;
+    final maxSec =
+        btn.durationMs != null ? max(1.0, btn.durationMs! / 1000) : 60.0;
 
     await showModalBottomSheet<void>(
       context: context,
@@ -415,12 +417,12 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                   initialTitle: btn.title,
                   initialDopagakiRandom: btn.dopagakiRandom,
                   initialStartSec: (btn.rangeStartMs ?? 0) / 1000,
-                  initialEndSec: btn.rangeEndMs != null
-                      ? btn.rangeEndMs! / 1000
-                      : maxSec,
+                  initialEndSec:
+                      btn.rangeEndMs != null ? btn.rangeEndMs! / 1000 : maxSec,
                   maxSec: maxSec,
                   initialVolume: btn.volume,
-                  onSave: (title, dopagakiRandom, startMs, endMs, volume) async {
+                  onSave:
+                      (title, dopagakiRandom, startMs, endMs, volume) async {
                     controller.updateButtonSettings(
                       btn.id,
                       title: title,
@@ -435,7 +437,10 @@ class _MuseumHomePageState extends State<MuseumHomePage>
             ),
             ListTile(
               leading: const Icon(Icons.delete, color: Colors.redAccent),
-              title: const Text('ボタンを削除', style: TextStyle(color: Colors.redAccent)),
+              title: const Text(
+                'ボタンを削除',
+                style: TextStyle(color: Colors.redAccent),
+              ),
               onTap: () {
                 Navigator.pop(ctx);
                 controller.deleteButton(btn.id);
@@ -525,7 +530,10 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                     const Expanded(
                       child: Text(
                         'リバイバル切り抜き保存（最大15秒・複数保存可）',
-                        style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                     ),
                     IconButton(
@@ -598,7 +606,9 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                       if (mounted) {
                         ScaffoldMessenger.of(context).showSnackBar(
                           const SnackBar(
-                            content: Text('リバイバルモードに保存しました。続けて別の範囲も保存できます'),
+                            content: Text(
+                              'リバイバルモードに保存しました。続けて別の範囲も保存できます',
+                            ),
                           ),
                         );
                       }
@@ -678,7 +688,10 @@ class _MuseumHomePageState extends State<MuseumHomePage>
             ),
             ListTile(
               leading: const Icon(Icons.delete, color: Colors.redAccent),
-              title: const Text('削除', style: TextStyle(color: Colors.redAccent)),
+              title: const Text(
+                '削除',
+                style: TextStyle(color: Colors.redAccent),
+              ),
               onTap: () async {
                 Navigator.pop(ctx);
                 final confirm = await showDialog<bool>(
@@ -722,8 +735,9 @@ class _MuseumHomePageState extends State<MuseumHomePage>
         isA ? controller.deckASensitivity : controller.deckBSensitivity;
     final currentBtn =
         selectedBtnId != null ? controller.findButtonById(selectedBtnId!) : null;
-    final maxSec =
-        currentBtn?.durationMs != null ? max(1.0, currentBtn!.durationMs! / 1000) : 60.0;
+    final maxSec = currentBtn?.durationMs != null
+        ? max(1.0, currentBtn!.durationMs! / 1000)
+        : 60.0;
     double startSec =
         ((isA ? controller.deckAStartMs : controller.deckBStartMs) / 1000)
             .clamp(0.0, maxSec);
@@ -772,7 +786,10 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                 Slider(
                   min: min(maxSec, startSec + 0.5),
                   max: max(1.0, maxSec),
-                  value: endSec.clamp(min(maxSec, startSec + 0.5), max(1.0, maxSec)),
+                  value: endSec.clamp(
+                    min(maxSec, startSec + 0.5),
+                    max(1.0, maxSec),
+                  ),
                   onChanged: (v) => setLocal(() => endSec = v),
                 ),
                 Text('操作感度: ${sens.toStringAsFixed(1)}x'),
@@ -825,7 +842,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
         final shakeDx = sin(_shakeController.value * pi * 6) *
             6.0 *
             (1.0 - _shakeController.value);
-        // 起動時は0.0（赤くならない）。アニメーション発火時のみ一瞬表示
         final glitchOpacity = _glitchController.isAnimating
             ? (1.0 - _glitchController.value) * 0.18
             : 0.0;
@@ -882,7 +898,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
   }
 
   Widget _buildTopHeader() {
-    // 全画面表示時はモードとタブを表示しない
     if (controller.isFullScreen) {
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -903,9 +918,16 @@ class _MuseumHomePageState extends State<MuseumHomePage>
               child: const Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.fullscreen_exit, size: 18, color: Color(0xFF00F0FF)),
+                  Icon(
+                    Icons.fullscreen_exit,
+                    size: 18,
+                    color: Color(0xFF00F0FF),
+                  ),
                   SizedBox(width: 4),
-                  Text('全画面解除', style: TextStyle(fontSize: 11, color: Color(0xFF00F0FF))),
+                  Text(
+                    '全画面解除',
+                    style: TextStyle(fontSize: 11, color: Color(0xFF00F0FF)),
+                  ),
                 ],
               ),
             ),
@@ -924,7 +946,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       child: Column(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          // アプリ名・全画面切替
           SizedBox(
             height: 24,
             child: Row(
@@ -947,15 +968,16 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                     children: [
                       Icon(Icons.fullscreen, size: 17, color: Color(0xFF00F0FF)),
                       SizedBox(width: 2),
-                      Text('全画面', style: TextStyle(fontSize: 11, color: Color(0xFF00F0FF))),
+                      Text(
+                        '全画面',
+                        style: TextStyle(fontSize: 11, color: Color(0xFF00F0FF)),
+                      ),
                     ],
                   ),
                 ),
               ],
             ),
           ),
-
-          // モードボタン（縦に大きく：将来画像化しやすい設計）
           SizedBox(
             height: 52,
             child: ListView.separated(
@@ -997,8 +1019,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
               },
             ),
           ),
-
-          // タブ（縦に小さくコンパクト・DJモードは独立タブ）
           SizedBox(
             height: 20,
             child: Row(
@@ -1063,7 +1083,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       color: const Color(0xFF0E0E17),
       child: Row(
         children: [
-          // リバイバル以外のモード：停止ボタン左側に録音ボタン（最大60秒連続録音）
           if (showRecordBtn) ...[
             FilledButton.icon(
               style: FilledButton.styleFrom(
@@ -1094,13 +1113,14 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                 controller.isRecordingBuffer
                     ? '録音停止 (${controller.recordedBufferSec}s)'
                     : '録音',
-                style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold),
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
             ),
             const SizedBox(width: 6),
           ],
-
-          // 停止ボタン
           FilledButton.icon(
             style: FilledButton.styleFrom(
               backgroundColor: const Color(0xFFD62839),
@@ -1110,12 +1130,12 @@ class _MuseumHomePageState extends State<MuseumHomePage>
             ),
             onPressed: () => controller.stopAllPlayback(),
             icon: const Icon(Icons.stop, size: 16),
-            label: const Text('停止', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold)),
+            label: const Text(
+              '停止',
+              style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold),
+            ),
           ),
-
           const SizedBox(width: 8),
-
-          // まとめられた「列」ボタン
           OutlinedButton(
             style: OutlinedButton.styleFrom(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -1138,8 +1158,10 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       color: const Color(0xFF181828),
       child: Row(
         children: [
-          Text('自動間隔: ${controller.autoIntervalSec}秒',
-              style: const TextStyle(fontSize: 12)),
+          Text(
+            '自動間隔: ${controller.autoIntervalSec}秒',
+            style: const TextStyle(fontSize: 12),
+          ),
           Expanded(
             child: Slider(
               min: 3,
@@ -1163,7 +1185,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     return _buildStandardButtonsGrid();
   }
 
-  /// リバイバルモード：切り抜き保存された15秒の展示ボタン一覧
   Widget _buildRevivalExhibitionGrid() {
     final clips = controller.revivalClips;
     if (clips.isEmpty) {
@@ -1238,7 +1259,10 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                   clip.title,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
                 Text(
                   '${clip.durationSec}秒 / Vol ${(clip.volume * 100).round()}%',
@@ -1252,7 +1276,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     );
   }
 
-  /// DJモード：鍵盤のように押している間だけ再生＆指でなぞって次々再生（最大5同時・長押し移動なし）
   Widget _buildDjKeyboardGrid() {
     final buttons = controller.currentLabel.buttons;
     final cols = controller.currentLabel.gridColumns;
@@ -1345,8 +1368,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
               children: [
                 Row(
                   children: [
-                    if (deckLetter.isNotEmpty)
-                      _deckBadge(deckLetter),
+                    if (deckLetter.isNotEmpty) _deckBadge(deckLetter),
                     const Spacer(),
                     InkWell(
                       onTap: () => _showButtonMenu(btn),
@@ -1359,7 +1381,10 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                   btn.title,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ],
             ),
@@ -1369,7 +1394,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     );
   }
 
-  /// 通常モード：配置済みボタンのみを表示（空き枠の+表示は不要）
   Widget _buildStandardButtonsGrid() {
     final buttons = controller.currentLabel.buttons;
     final cols = controller.currentLabel.gridColumns;
@@ -1403,7 +1427,9 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                     ? Colors.amber
                     : (deckLetter.isNotEmpty
                         ? const Color(0xFF00F0FF)
-                        : (isPlaying ? const Color(0xFFFF2A85) : Colors.white12)),
+                        : (isPlaying
+                            ? const Color(0xFFFF2A85)
+                            : Colors.white12)),
               ),
             ),
             child: Column(
@@ -1445,7 +1471,10 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                   btn.title,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
                 Text(
                   btn.dopagakiRandom ? 'ドパガキON' : 'ドパガキOFF',
@@ -1464,7 +1493,11 @@ class _MuseumHomePageState extends State<MuseumHomePage>
               data: idx,
               feedback: Material(
                 color: Colors.transparent,
-                child: SizedBox(width: 120, height: 90, child: card(dragging: true)),
+                child: SizedBox(
+                  width: 120,
+                  height: 90,
+                  child: card(dragging: true),
+                ),
               ),
               childWhenDragging: Opacity(opacity: 0.35, child: card()),
               child: GestureDetector(
@@ -1510,7 +1543,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     );
   }
 
-  /// 画面下約30%の大型2ターンテーブル（左: A、右: B）
   Widget _buildDualTurntables() {
     return Container(
       padding: const EdgeInsets.fromLTRB(10, 6, 10, 10),
@@ -1584,13 +1616,15 @@ class _MuseumHomePageState extends State<MuseumHomePage>
               ),
               InkWell(
                 onTap: () => _showTurntableSettingsDialog(deckIndex),
-                child: const Icon(Icons.settings, size: 15, color: Colors.white70),
+                child: const Icon(
+                  Icons.settings,
+                  size: 15,
+                  color: Colors.white70,
+                ),
               ),
             ],
           ),
           const SizedBox(height: 5),
-
-          // ターンテーブル上の再生箇所ゲージ
           ClipRRect(
             borderRadius: BorderRadius.circular(4),
             child: LinearProgressIndicator(
@@ -1600,10 +1634,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
               valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFF00F0FF)),
             ),
           ),
-
           const SizedBox(height: 6),
-
-          // ターンテーブル盤面（時計回り＝早送り、反時計回り＝巻き戻し、ダブルタップ＝設定）
           Expanded(
             child: Center(
               child: GestureDetector(
@@ -1658,7 +1689,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                                 ),
                               ),
                             ),
-                            // 中央の再生／停止ボタン（レコードの針：再生中＝針下降、停止中＝針上昇）
                             GestureDetector(
                               onTap: () => controller.toggleDeckNeedle(deckIndex),
                               child: Container(

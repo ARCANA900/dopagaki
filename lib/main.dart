@@ -518,7 +518,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
   @override
   Widget build(BuildContext context) {
     final screenHeight = MediaQuery.of(context).size.height;
-    final topBarHeight = max(112.0, screenHeight * 0.15);
+    final topBarHeight = max(112.0, screenHeight * 0.15).toDouble();
 
     return AnimatedBuilder(
       animation: Listenable.merge([_shakeController, _glitchController]),
@@ -686,7 +686,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
             ),
           ),
           SizedBox(
-            height: max(26.0, height - 68.0),
+            height: max(26.0, height - 68.0).toDouble(),
             child: Row(
               children: [
                 Expanded(
@@ -874,7 +874,8 @@ class _MuseumHomePageState extends State<MuseumHomePage>
             builder: (ctx, constraints) {
               void updateScrub(double localX) {
                 final ratio = (localX / max(1.0, constraints.maxWidth))
-                    .clamp(0.0, 1.0);
+                    .clamp(0.0, 1.0)
+                    .toDouble();
                 controller.scrubDjTrack(ratio, target: activeBtn);
               }
 
@@ -974,7 +975,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     final lbl = controller.currentLabel;
     final cols = lbl.gridColumns;
     final itemCount =
-        min(lbl.unlockedSlotCount, MuseumController.maxButtonsPerLabel);
+        min(lbl.unlockedSlotCount, MuseumController.maxButtonsPerLabel).toInt();
 
     return GridView.builder(
       padding: const EdgeInsets.fromLTRB(10, 6, 10, 84),
@@ -1036,7 +1037,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                         ? const Color(0xFF00F0FF)
                         : (isPlaying
                             ? const Color(0xFFFF2A85)
-                            : Colors.white14)),
+                            : Colors.white12)),
               ),
             ),
             child: Column(

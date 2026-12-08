@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vibration/vibration.dart';
@@ -111,8 +111,11 @@ class LabelModel {
         backgroundTrackIds = backgroundTrackIds ?? [];
 
   /// 手元に残っている配置可能ボタン数
-  int get remainingButtons =>
-      max(0, ownedCapacity.clamp(0, MuseumController.maxButtonsPerTab) - buttons.length);
+  int get remainingButtons => max(
+        0,
+        ownedCapacity.clamp(0, MuseumController.maxButtonsPerTab) -
+            buttons.length,
+      );
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -358,7 +361,9 @@ class MuseumController extends ChangeNotifier {
       final data = jsonDecode(raw) as Map<String, dynamic>;
 
       final loadedLib = ((data['audioLibrary'] as List?) ?? [])
-          .map((e) => PickedAudioCandidate.fromJson(Map<String, dynamic>.from(e)))
+          .map(
+            (e) => PickedAudioCandidate.fromJson(Map<String, dynamic>.from(e)),
+          )
           .where((c) => c.filePath.isNotEmpty)
           .toList();
       audioLibrary
@@ -493,7 +498,9 @@ class MuseumController extends ChangeNotifier {
   }
 
   /// 残り0個のときに「30秒広告（+2個）」または「購入（満20個）」を適用
-  Future<void> grantExtraButtonsForCurrentTab({required bool fullPurchase}) async {
+  Future<void> grantExtraButtonsForCurrentTab({
+    required bool fullPurchase,
+  }) async {
     final lbl = currentLabel;
     final ok = fullPurchase
         ? await monetization.purchaseFullTabCapacity()
@@ -503,8 +510,7 @@ class MuseumController extends ChangeNotifier {
     if (fullPurchase) {
       lbl.ownedCapacity = maxButtonsPerTab;
     } else {
-      lbl.ownedCapacity =
-          min(maxButtonsPerTab, lbl.ownedCapacity + 2).toInt();
+      lbl.ownedCapacity = min(maxButtonsPerTab, lbl.ownedCapacity + 2).toInt();
     }
     await _saveToStorage();
     notifyListeners();
@@ -843,7 +849,6 @@ class MuseumController extends ChangeNotifier {
         deckIndex == 0 ? deckANeedleDown : deckBNeedleDown;
 
     if (currentNeedleDown) {
-      // 針を上げる（停止）
       if (deckIndex == 0) {
         deckANeedleDown = false;
         _lastAngleA = null;
@@ -856,7 +861,6 @@ class MuseumController extends ChangeNotifier {
         await player.pause();
       } catch (_) {}
     } else {
-      // 針を落とす（再生）
       if (deckIndex == 0) {
         deckANeedleDown = true;
       } else {
@@ -915,7 +919,6 @@ class MuseumController extends ChangeNotifier {
       return;
     }
 
-    // -pi..pi 折り返し補正
     double deltaAngle = angle - prev;
     if (deltaAngle > pi) deltaAngle -= 2 * pi;
     if (deltaAngle < -pi) deltaAngle += 2 * pi;
@@ -933,9 +936,9 @@ class MuseumController extends ChangeNotifier {
     if (totalMs <= 0) return;
 
     final currentProg = deckIndex == 0 ? deckAProgress : deckBProgress;
-    // 時計回り（deltaAngle > 0）で早送り、反時計回り（deltaAngle < 0）で巻き戻し
-    final nextProg =
-        (currentProg + (deltaAngle / (2 * pi)) * sens).clamp(0.0, 1.0).toDouble();
+    final nextProg = (currentProg + (deltaAngle / (2 * pi)) * sens)
+        .clamp(0.0, 1.0)
+        .toDouble();
 
     if (deckIndex == 0) {
       deckAProgress = nextProg;
@@ -952,7 +955,6 @@ class MuseumController extends ChangeNotifier {
           await player.setFilePath(btn.filePath);
         }
         await player.setVolume(btn.volume.clamp(0.0, 1.0));
-        // レコードを手動で回しているような高速スクラブ再生
         await player.setSpeed(deltaAngle >= 0 ? 1.85 : 1.55);
         await player.seek(Duration(milliseconds: seekMs));
         if (!player.playing) {
@@ -1001,310 +1003,4 @@ class MuseumController extends ChangeNotifier {
     if (deckIndex == 0) {
       deckAStartMs = safeStart;
       deckAEndMs = safeEnd;
-      deckASensitivity = clampedSens;
-      deckAProgress =
-          totalMs > 0 ? (safeStart / totalMs).clamp(0.0, 1.0).toDouble() : 0.0;
-    } else {
-      deckBStartMs = safeStart;
-      deckBEndMs = safeEnd;
-      deckBSensitivity = clampedSens;
-      deckBProgress =
-          totalMs > 0 ? (safeStart / totalMs).clamp(0.0, 1.0).toDouble() : 0.0;
-    }
-
-    await _saveToStorage();
-    notifyListeners();
-  }
-
-  /// リバイバル録音（他モード共通）：最大60秒連続録音（61秒目で最古1秒を押し出し）
-  bool toggleBufferRecording() {
-    if (currentMode == PlayMode.revival) return isRecordingBuffer;
-
-    if (!isRecordingBuffer) {
-      isRecordingBuffer = true;
-      recordedBufferSec = 0;
-      _recordingTimer?.cancel();
-      _recordingTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-        // 61秒目で最初の1秒が消え、最大60秒の最新バッファを維持
-        recordedBufferSec =
-            min(maxRecordingBufferSec, recordedBufferSec + 1).toInt();
-        notifyListeners();
-      });
-      notifyListeners();
-      return true;
-    } else {
-      _recordingTimer?.cancel();
-      _recordingTimer = null;
-      isRecordingBuffer = false;
-      notifyListeners();
-      return false;
-    }
-  }
-
-  /// 録音した60秒の中から範囲指定して最大15秒を切り抜き保存（同一画面で複数保存可）
-  Future<void> saveRevivalClipFromBuffer({
-    required String title,
-    required int startSec,
-    required int endSec,
-    required double volume,
-  }) async {
-    final maxSec = max(1, recordedBufferSec);
-    final safeStart = startSec.clamp(0, max(0, maxSec - 1)).toInt();
-    final clampedEnd = endSec
-        .clamp(safeStart + 1, min(maxSec, safeStart + maxClipDurationSec))
-        .toInt();
-
-    final clip = RevivalClipModel(
-      id: 'clip_${DateTime.now().microsecondsSinceEpoch}',
-      title: title.trim().isEmpty
-          ? 'リバイバル (${clampedEnd - safeStart}s)'
-          : title.trim(),
-      volume: volume.clamp(0.0, 1.0),
-      isNew: true,
-      recordedBufferSec: maxSec,
-      startSec: safeStart,
-      endSec: clampedEnd,
-      sourceFilePath: _recordingSourceFilePath ??
-          (allAvailableButtons.isNotEmpty
-              ? allAvailableButtons.first.filePath
-              : null),
-    );
-
-    revivalClips.insert(0, clip);
-    await _saveToStorage();
-    notifyListeners();
-  }
-
-  void clearRecordedBuffer() {
-    recordedBufferSec = 0;
-    notifyListeners();
-  }
-
-  /// リバイバルモードのボタン再生（タップで再生、再生するとNEWマークが消える）
-  Future<void> playRevivalClip(RevivalClipModel clip) async {
-    await stopAllPlayback();
-    await _pulseFeedback();
-
-    if (clip.isNew) {
-      clip.isNew = false;
-      await _saveToStorage();
-    }
-
-    playingRevivalClipId = clip.id;
-
-    if (clip.sourceFilePath != null) {
-      final player = AudioPlayer();
-      final playback = _ActivePlayback(
-        player: player,
-        buttonId: clip.id,
-        isBackground: false,
-        startMs: clip.startSec * 1000,
-      );
-      try {
-        await player.setFilePath(clip.sourceFilePath!);
-        await player.setVolume(clip.volume.clamp(0.0, 1.0));
-        await player.seek(Duration(seconds: clip.startSec));
-        _activePlaybacks.add(playback);
-        unawaited(player.play());
-      } catch (_) {
-        await player.dispose();
-      }
-    }
-
-    _revivalTimer?.cancel();
-    _revivalTimer = Timer(
-      Duration(seconds: clip.durationSec),
-      () async {
-        playingRevivalClipId = null;
-        await _stopAllPlaybacks();
-        notifyListeners();
-      },
-    );
-    notifyListeners();
-  }
-
-  void updateRevivalClip(
-    String clipId, {
-    required String title,
-    required double volume,
-  }) {
-    for (final c in revivalClips) {
-      if (c.id == clipId) {
-        final trimmed = title.trim();
-        if (trimmed.isNotEmpty) c.title = trimmed;
-        c.volume = volume.clamp(0.0, 1.0);
-        break;
-      }
-    }
-    _saveToStorage();
-    notifyListeners();
-  }
-
-  Future<void> deleteRevivalClip(String clipId) async {
-    if (playingRevivalClipId == clipId) {
-      playingRevivalClipId = null;
-      _revivalTimer?.cancel();
-      await _stopAllPlaybacks();
-    }
-    revivalClips.removeWhere((c) => c.id == clipId);
-    await _saveToStorage();
-    notifyListeners();
-  }
-
-  Future<void> stopAllPlayback() async {
-    _stopAutoTimer();
-    _revivalTimer?.cancel();
-    playingRevivalClipId = null;
-    await _releaseAllDjKeys();
-    await _stopAllPlaybacks();
-    deckANeedleDown = false;
-    deckBNeedleDown = false;
-    _lastAngleA = null;
-    _lastAngleB = null;
-    try {
-      await _deckAPlayer.setSpeed(1.0);
-      await _deckBPlayer.setSpeed(1.0);
-      await _deckAPlayer.stop();
-      await _deckBPlayer.stop();
-    } catch (_) {}
-    notifyListeners();
-  }
-
-  void _restartAutoTimer() {
-    _stopAutoTimer();
-    _autoTimer = Timer.periodic(Duration(seconds: autoIntervalSec), (_) async {
-      final pool = currentLabel.buttons;
-      if (pool.isEmpty) return;
-      final btn = pool[_rng.nextInt(pool.length)];
-      _recordingSourceFilePath = btn.filePath;
-      await _stopAllPlaybacks();
-      await _playConfiguredButton(btn, asBackground: false);
-      _emitGlitch(btn.id);
-      notifyListeners();
-    });
-  }
-
-  void _stopAutoTimer() {
-    _autoTimer?.cancel();
-    _autoTimer = null;
-  }
-
-  int _resolveStartMs(SoundButtonModel button) {
-    final total = button.durationMs ?? 60000;
-    final startBound = (button.rangeStartMs ?? 0).clamp(0, max(0, total - 500)).toInt();
-    final endBound = (button.rangeEndMs ?? total)
-        .clamp(startBound + 500, max(startBound + 500, total))
-        .toInt();
-    final span = max(1, endBound - startBound);
-
-    if (button.dopagakiRandom) {
-      return startBound + _rng.nextInt(span);
-    }
-    return 0;
-  }
-
-  Future<void> _playConfiguredButton(
-    SoundButtonModel button, {
-    required bool asBackground,
-    bool loop = false,
-  }) async {
-    final startMs = _resolveStartMs(button);
-    int? maxPlayMs;
-    if (button.dopagakiRandom && button.rangeEndMs != null && button.rangeEndMs! > startMs) {
-      maxPlayMs = button.rangeEndMs! - startMs;
-    }
-
-    while (_activePlaybacks.length >= maxConcurrentPlayers) {
-      final oldest = _activePlaybacks.removeAt(0);
-      oldest.stopTimer?.cancel();
-      await oldest.player.dispose();
-    }
-
-    final player = AudioPlayer();
-    final playback = _ActivePlayback(
-      player: player,
-      buttonId: button.id,
-      isBackground: asBackground,
-      startMs: startMs,
-    );
-
-    try {
-      await player.setFilePath(button.filePath);
-      await player.setVolume(button.volume.clamp(0.0, 1.0));
-      if (loop) {
-        await player.setLoopMode(LoopMode.one);
-      }
-      await player.seek(Duration(milliseconds: startMs));
-      _activePlaybacks.add(playback);
-
-      if (maxPlayMs != null && maxPlayMs > 0 && !loop) {
-        playback.stopTimer = Timer(Duration(milliseconds: maxPlayMs), () {
-          _stopPlaybacks([playback]);
-          notifyListeners();
-        });
-      }
-
-      unawaited(player.play());
-    } catch (_) {
-      playback.stopTimer?.cancel();
-      await player.dispose();
-    }
-  }
-
-  Future<void> _stopPlaybackByButtonId(String buttonId) async {
-    final targets =
-        _activePlaybacks.where((p) => p.buttonId == buttonId).toList();
-    await _stopPlaybacks(targets);
-  }
-
-  Future<void> _stopPlaybacks(List<_ActivePlayback> targets) async {
-    for (final p in targets) {
-      p.stopTimer?.cancel();
-      _activePlaybacks.remove(p);
-      await p.player.dispose();
-    }
-  }
-
-  Future<void> _stopAllPlaybacks() async {
-    final copy = List<_ActivePlayback>.from(_activePlaybacks);
-    _activePlaybacks.clear();
-    for (final p in copy) {
-      p.stopTimer?.cancel();
-      await p.player.dispose();
-    }
-  }
-
-  SoundButtonModel? findButtonById(String buttonId) {
-    for (final lbl in [...standardLabels, ...djLabels]) {
-      for (final btn in lbl.buttons) {
-        if (btn.id == buttonId) return btn;
-      }
-    }
-    return null;
-  }
-
-  Future<void> _pulseFeedback() async {
-    try {
-      if (await Vibration.hasVibrator() ?? false) {
-        await Vibration.vibrate(duration: 25);
-      }
-    } catch (_) {}
-  }
-
-  @override
-  void dispose() {
-    _stopAutoTimer();
-    _recordingTimer?.cancel();
-    _revivalTimer?.cancel();
-    for (final p in _activePlaybacks) {
-      p.stopTimer?.cancel();
-      p.player.dispose();
-    }
-    for (final p in _djKeyPlayers.values) {
-      p.dispose();
-    }
-    _deckAPlayer.dispose();
-    _deckBPlayer.dispose();
-    super.dispose();
-  }
-}
+      deckASensitivity = clampedSens

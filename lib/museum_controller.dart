@@ -320,7 +320,7 @@ class MuseumController extends ChangeNotifier {
   void unlockButtonSlots({int addCount = 2}) {
     final lbl = currentLabel;
     lbl.unlockedSlotCount =
-        (lbl.unlockedSlotCount + addCount).clamp(4, maxButtonsPerLabel);
+        (lbl.unlockedSlotCount + addCount).clamp(4, maxButtonsPerLabel).toInt();
     statusMessage = '展示枠が ${lbl.unlockedSlotCount} 枠に拡張されました';
     _saveToStorage();
     notifyListeners();
@@ -396,7 +396,7 @@ class MuseumController extends ChangeNotifier {
     await _pulseFeedback();
     if (toIndex >= btns.length) {
       final item = btns.removeAt(fromIndex);
-      final targetIdx = toIndex.clamp(0, btns.length);
+      final targetIdx = toIndex.clamp(0, btns.length).toInt();
       btns.insert(targetIdx, item);
     } else if (fromIndex != toIndex) {
       final temp = btns[fromIndex];
@@ -502,7 +502,7 @@ class MuseumController extends ChangeNotifier {
   }
 
   void setAutoIntervalSec(int sec) {
-    autoIntervalSec = sec.clamp(3, 300);
+    autoIntervalSec = sec.clamp(3, 300).toInt();
     if (currentMode == PlayMode.autoTimer) {
       _restartAutoTimer();
     }
@@ -638,7 +638,7 @@ class MuseumController extends ChangeNotifier {
   }
 
   Future<void> scrubDjTrack(double normalizedPos, {SoundButtonModel? target}) async {
-    final clamped = normalizedPos.clamp(0.0, 1.0);
+    final clamped = normalizedPos.clamp(0.0, 1.0).toDouble();
     djScrubProgress = clamped;
 
     final btn = target ??
@@ -654,7 +654,8 @@ class MuseumController extends ChangeNotifier {
     activeDjButtonId = btn.id;
     final player = _playerForButtonInDj(btn.id);
     final totalMs = btn.durationMs ?? player.duration?.inMilliseconds ?? 60000;
-    final seekMs = (totalMs * clamped).round().clamp(0, max(0, totalMs - 200));
+    final int seekMs =
+        (totalMs * clamped).round().clamp(0, max(0, totalMs - 200)).toInt();
 
     lastActiveButtonId = btn.id;
     lastStartPositionMs = seekMs;
@@ -708,10 +709,12 @@ class MuseumController extends ChangeNotifier {
       }
       final currentMs = player.position.inMilliseconds;
       final totalMs = btn.durationMs ?? player.duration?.inMilliseconds ?? 60000;
-      final nextMs = (currentMs + deltaMs).clamp(0, max(0, totalMs - 200));
+      final int nextMs = (currentMs + deltaMs)
+          .clamp(0, max(0, totalMs - 200))
+          .toInt();
       await player.seek(Duration(milliseconds: nextMs));
       if (totalMs > 0) {
-        djScrubProgress = (nextMs / totalMs).clamp(0.0, 1.0);
+        djScrubProgress = (nextMs / totalMs).clamp(0.0, 1.0).toDouble();
       }
       activeDjButtonId = btn.id;
       lastActiveButtonId = btn.id;

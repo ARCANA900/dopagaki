@@ -234,6 +234,8 @@ class MuseumController extends ChangeNotifier {
 
   // DJ鍵盤ポインター＆プレイヤー一元管理（長押し離し漏れ防止）
   final Map<String, AudioPlayer> _djKeyPlayers = {};
+  final Map<String, AudioPlayer> _djPreloadedPlayers = {};
+  final Set<String> _djPreloadingIds = {};
   final Map<String, Timer> _djKeyEndTimers = {};
   final Map<int, String> _djPointerToButtonId = {};
   final Set<String> _pressedDjButtonIds = {};
@@ -440,6 +442,7 @@ class MuseumController extends ChangeNotifier {
     await stopAllPlayback();
     if (currentMode == PlayMode.dj) {
       activeDjLabelId = labelId;
+      preloadCurrentDjTabButtons();
     } else {
       activeStandardLabelId = labelId;
       if (currentMode == PlayMode.autoTimer) {
@@ -582,6 +585,7 @@ class MuseumController extends ChangeNotifier {
     );
 
     lbl.buttons.add(button);
+    if (isDj) unawaited(preloadDjKey(button));
     await _saveToStorage();
     notifyListeners();
     return true;
@@ -634,6 +638,7 @@ class MuseumController extends ChangeNotifier {
   Future<void> deleteButton(String buttonId) async {
     await _stopPlaybackByButtonId(buttonId);
     await releaseDjKey(buttonId);
+    await _disposePreloadedDjPlayers(onlyButtonId: buttonId);
     if (deckAButtonId == buttonId) {
       deckAButtonId = null;
       deckANeedleDown = false;
@@ -687,6 +692,8 @@ class MuseumController extends ChangeNotifier {
 
     if (mode == PlayMode.autoTimer) {
       _restartAutoTimer();
+    } else if (mode == PlayMode.dj) {
+      preloadCurrentDjTabButtons();
     }
 
     notifyListeners();
@@ -814,9 +821,57 @@ class MuseumController extends ChangeNotifier {
     }
   }
 
+  Future<void> preloadDjKey(SoundButtonModel button) async {
+    if (_djPreloadedPlayers.containsKey(button.id) ||
+        _djPreloadingIds.contains(button.id)) {
+      return;
+    }
+    _djPreloadingIds.add(button.id);
+    final player = AudioPlayer();
+    try {
+      await player.setFilePath(button.filePath);
+      await player.setVolume(button.volume.clamp(0.0, 1.0));
+      await player.setLoopMode(LoopMode.off);
+      await player.seek(Duration(milliseconds: max(0, button.rangeStartMs)));
+      _djPreloadedPlayers[button.id] = player;
+    } catch (_) {
+      await player.dispose();
+    } finally {
+      _djPreloadingIds.remove(button.id);
+    }
+  }
+
+  void preloadCurrentDjTabButtons() {
+    if (currentMode != PlayMode.dj) return;
+    for (final btn in currentLabel.buttons) {
+      unawaited(preloadDjKey(btn));
+    }
+  }
+
+  Future<void> _disposePreloadedDjPlayers({String? onlyButtonId}) async {
+    if (onlyButtonId != null) {
+      final p = _djPreloadedPlayers.remove(onlyButtonId);
+      if (p != null) {
+        try {
+          await p.stop();
+        } catch (_) {}
+        await p.dispose();
+      }
+      return;
+    }
+    final list = _djPreloadedPlayers.values.toList();
+    _djPreloadedPlayers.clear();
+    for (final p in list) {
+      try {
+        await p.stop();
+      } catch (_) {}
+      await p.dispose();
+    }
+  }
+
   Future<void> pressDjKey(SoundButtonModel button) async {
     if (_pressedDjButtonIds.contains(button.id)) return;
-    await stopPreviewPlayback();
+    unawaited(stopPreviewPlayback());
     recordingSourceFilePath = button.filePath;
 
     while (_pressedDjButtonIds.length >= maxConcurrentPlayers) {
@@ -825,50 +880,71 @@ class MuseumController extends ChangeNotifier {
     }
 
     _pressedDjButtonIds.add(button.id);
-    await _pulseFeedback();
+    unawaited(_pulseFeedback());
     _emitGlitch(button.id);
-
-    final player = AudioPlayer();
-    _djKeyPlayers[button.id] = player;
+    notifyListeners();
 
     final startMs = max(0, button.rangeStartMs);
     final endMs = button.rangeEndMs;
+    final vol = button.volume.clamp(0.0, 1.0).toDouble();
 
-    try {
-      await player.setFilePath(button.filePath);
-      await player.setVolume(button.volume.clamp(0.0, 1.0));
-      await player.setLoopMode(LoopMode.off);
-      await player.seek(Duration(milliseconds: startMs));
-      unawaited(player.play());
-
-      if (endMs != null && endMs > startMs) {
-        _djKeyEndTimers[button.id]?.cancel();
-        _djKeyEndTimers[button.id] = Timer(
-          Duration(milliseconds: endMs - startMs),
-          () {
-            releaseDjKey(button.id);
-          },
-        );
+    final preloaded = _djPreloadedPlayers.remove(button.id);
+    if (preloaded != null) {
+      _djKeyPlayers[button.id] = preloaded;
+      try {
+        await preloaded.setVolume(vol);
+        await preloaded.setLoopMode(LoopMode.off);
+        await preloaded.seek(Duration(milliseconds: startMs));
+        unawaited(preloaded.play());
+      } catch (_) {
+        _djKeyPlayers.remove(button.id);
+        _pressedDjButtonIds.remove(button.id);
+        await preloaded.dispose();
+        notifyListeners();
+        return;
       }
-    } catch (_) {
-      _djKeyPlayers.remove(button.id);
-      _pressedDjButtonIds.remove(button.id);
-      await player.dispose();
+    } else {
+      final player = AudioPlayer();
+      _djKeyPlayers[button.id] = player;
+      try {
+        await player.setFilePath(button.filePath);
+        await player.setVolume(vol);
+        await player.setLoopMode(LoopMode.off);
+        await player.seek(Duration(milliseconds: startMs));
+        unawaited(player.play());
+      } catch (_) {
+        _djKeyPlayers.remove(button.id);
+        _pressedDjButtonIds.remove(button.id);
+        await player.dispose();
+        notifyListeners();
+        return;
+      }
     }
-    notifyListeners();
+
+    if (endMs != null && endMs > startMs) {
+      _djKeyEndTimers[button.id]?.cancel();
+      _djKeyEndTimers[button.id] = Timer(
+        Duration(milliseconds: endMs - startMs),
+        () {
+          releaseDjKey(button.id);
+        },
+      );
+    }
+
+    unawaited(preloadDjKey(button));
   }
 
   Future<void> releaseDjKey(String buttonId) async {
     _pressedDjButtonIds.remove(buttonId);
     _djKeyEndTimers.remove(buttonId)?.cancel();
     final player = _djKeyPlayers.remove(buttonId);
+    notifyListeners();
     if (player != null) {
       try {
         await player.stop();
       } catch (_) {}
       await player.dispose();
     }
-    notifyListeners();
   }
 
   Future<void> _releaseAllDjKeys() async {
@@ -1349,6 +1425,7 @@ class MuseumController extends ChangeNotifier {
     for (final p in _djKeyPlayers.values) {
       p.dispose();
     }
+    unawaited(_disposePreloadedDjPlayers());
     _previewPlayer.dispose();
     _deckAPlayer.dispose();
     _deckBPlayer.dispose();

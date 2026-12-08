@@ -240,7 +240,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     );
   }
 
-  /// 音楽ファイル選択後の「ボタン配置＆再生設定」ダイアログ
   Future<void> _pickAndConfigureAudioButton() async {
     final (candidate, err) = await controller.pickAudioCandidate();
     if (err != null && mounted) {
@@ -590,7 +589,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       child: Column(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          // 1段目：左上ハンバーガーメニュー + アプリ名 + 全画面ボタン
           SizedBox(
             height: 28,
             child: Row(
@@ -648,8 +646,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
               ],
             ),
           ),
-
-          // 2段目：モードチップ（長押しでモード説明を表示）
           SizedBox(
             height: 28,
             child: ListView.separated(
@@ -689,8 +685,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
               },
             ),
           ),
-
-          // 3段目：ラベルタブ
           SizedBox(
             height: max(26.0, height - 68.0),
             child: Row(

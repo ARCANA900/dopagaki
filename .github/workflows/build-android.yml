@@ -18,6 +18,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+          cache: gradle
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
@@ -31,33 +32,53 @@ jobs:
             flutter create . --org com.example.dopagaki --project-name dopagaki_museum
           fi
 
-      - name: Reinstall Android SDK 35 cleanly
+      - name: Ensure Android SDK 34 is available
         run: |
           SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
-          rm -rf "$SDK_ROOT/platforms/android-35"
           SDKMANAGER=$(find "$SDK_ROOT" -name "sdkmanager" -type f 2>/dev/null | head -n 1)
           if [ -n "$SDKMANAGER" ]; then
             yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses > /dev/null 2>&1 || true
-            "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "platforms;android-35" "build-tools;35.0.0" "platform-tools" || true
+            "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "platforms;android-34" "build-tools;34.0.0" "platform-tools" || true
           fi
 
-      - name: Ensure compileSdk 35 and modern Kotlin
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Align compileSdk to 34 and update Kotlin version
         run: |
           python3 - <<'EOF'
-          import pathlib, re
+          import os, pathlib, re
 
           kotlin_ver = "2.0.21"
+          target_sdk = "34"
+
+          def patch_gradle_file(path: pathlib.Path):
+              text = path.read_text(encoding="utf-8")
+              text = re.sub(
+                  r"\bcompileSdk\s*=?\s*(?:flutter\.compileSdkVersion|\d+)",
+                  f"compileSdk = {target_sdk}",
+                  text,
+              )
+              text = re.sub(
+                  r"\btargetSdk\s*=?\s*(?:flutter\.targetSdkVersion|\d+)",
+                  f"targetSdk = {target_sdk}",
+                  text,
+              )
+              path.write_text(text, encoding="utf-8")
 
           for rel in ["android/app/build.gradle", "android/app/build.gradle.kts"]:
               p = pathlib.Path(rel)
               if p.exists():
-                  text = p.read_text(encoding="utf-8")
-                  text = re.sub(
-                      r"\bcompileSdk\s*=?\s*(?:flutter\.compileSdkVersion|\d+)",
-                      "compileSdk = 35",
-                      text,
-                  )
-                  p.write_text(text, encoding="utf-8")
+                  patch_gradle_file(p)
+
+          pub_cache = pathlib.Path(os.environ.get("PUB_CACHE", pathlib.Path.home() / ".pub-cache"))
+          if pub_cache.exists():
+              for gradle_file in pub_cache.rglob("build.gradle*"):
+                  if gradle_file.is_file():
+                      try:
+                          patch_gradle_file(gradle_file)
+                      except Exception:
+                          pass
 
           settings = pathlib.Path("android/settings.gradle")
           if settings.exists():
@@ -79,9 +100,6 @@ jobs:
               )
               root_gradle.write_text(text, encoding="utf-8")
           EOF
-
-      - name: Install dependencies
-        run: flutter pub get
 
       - name: Build Android Release APK
         run: flutter build apk --release

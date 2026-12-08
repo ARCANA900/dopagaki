@@ -114,7 +114,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     }
   }
 
-  /// 残り0個のときに「30秒広告（+2個）」または「購入（満20個）」を選ぶダイアログ
   Future<void> _showAdOrPurchaseButtonsDialog() async {
     await showDialog<void>(
       context: context,
@@ -155,7 +154,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     );
   }
 
-  /// 30秒カウントダウン広告モック（実SDK差し替え容易な分離ダイアログ）
   Future<void> _runSimulated30SecAdDialog({
     required Future<void> Function() onCompleted,
   }) async {
@@ -194,7 +192,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     await onCompleted();
   }
 
-  /// 新規タブ追加ダイアログ（広告で4個所持 / 購入で満20個所持）
   Future<void> _showAddTabDialog() async {
     final nameCtrl = TextEditingController();
     final isDj = controller.currentMode == PlayMode.dj;
@@ -247,7 +244,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     );
   }
 
-  /// 「ボタンを配置」押下時：残りが0なら広告/購入へ、残りがあればファイル選択＆配置設定へ
   Future<void> _onPlaceButtonPressed() async {
     final lbl = controller.currentLabel;
     if (lbl.remainingButtons <= 0) {
@@ -287,7 +283,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     );
   }
 
-  /// ボタン新規配置・右上メニュー共通のボタン設定ダイアログ
   Future<void> _showButtonConfigDialog({
     required String dialogTitle,
     required String initialTitle,
@@ -395,7 +390,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     }
   }
 
-  /// ボタン右上メニュー（ボタン名・ドパガキ有無/範囲・音量・削除）
   Future<void> _showButtonMenu(SoundButtonModel btn) async {
     final maxSec =
         btn.durationMs != null ? max(1.0, btn.durationMs! / 1000) : 60.0;
@@ -452,7 +446,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     );
   }
 
-  /// 列ボタン押下：2列・3列・4列を選択
   Future<void> _showColumnPickerDialog() async {
     final selected = await showDialog<int>(
       context: context,
@@ -481,7 +474,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     }
   }
 
-  /// 他モードで録音停止後：最大60秒バッファから範囲指定して最大15秒切り抜き保存（同画面で複数保存可）
   Future<void> _showRevivalClippingModal() async {
     final bufSec = max(1, controller.recordedBufferSec);
     double startVal = 0.0;
@@ -625,7 +617,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     );
   }
 
-  /// リバイバル展示ボタンのメニュー（名称変更・音量変更・確認付き削除）
   Future<void> _showRevivalClipMenu(RevivalClipModel clip) async {
     await showModalBottomSheet<void>(
       context: context,
@@ -726,7 +717,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     );
   }
 
-  /// ターンテーブル設定画面（割り当て曲選択・開始/終了位置・操作感度）
   Future<void> _showTurntableSettingsDialog(int deckIndex) async {
     final isA = deckIndex == 0;
     String? selectedBtnId =

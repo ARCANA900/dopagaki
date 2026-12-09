@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vibration/vibration.dart';
@@ -362,10 +363,6 @@ class MuseumController extends ChangeNotifier {
   Timer? _autoTimer;
   int glitchNonce = 0;
   String? lastGlitchedButtonId;
-
-  MuseumController._initDefaults() {
-    _applyDefaultSamplesAndTabs();
-  }
 
   void _applyDefaultSamplesAndTabs() {
     audioLibrary

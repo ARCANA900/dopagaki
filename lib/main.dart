@@ -891,7 +891,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       });
     }
 
-    scheduleClipPreview(currentEvent(), startRelSec, vol, durationMs: 2000);
+    scheduleClipPreview(currentEvent(), startRelSec, vol, durMs: 2000);
 
     Future<bool> confirmExitClipping(BuildContext dialogCtx) async {
       final shouldExit = await showDialog<bool>(

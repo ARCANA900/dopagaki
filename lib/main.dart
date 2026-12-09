@@ -45,6 +45,10 @@ class _MuseumHomePageState extends State<MuseumHomePage>
   late final AnimationController _turntableSpinController;
   int _lastSeenGlitchNonce = 0;
 
+  // ダブルタップ後にターンテーブルを回して開始〜終了範囲内で再生位置を変更するモード
+  bool _seekAfterDoubleTap = false;
+  Timer? _doubleTapSeekWindowTimer;
+
   @override
   void initState() {
     super.initState();
@@ -71,7 +75,27 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     if (state != AppLifecycleState.resumed) {
       controller.stopAllPlayback();
       controller.stopPreviewPlayback();
+      _cancelDoubleTapSeekMode();
     }
+  }
+
+  void _cancelDoubleTapSeekMode() {
+    _doubleTapSeekWindowTimer?.cancel();
+    _doubleTapSeekWindowTimer = null;
+    if (_seekAfterDoubleTap && mounted) {
+      setState(() => _seekAfterDoubleTap = false);
+    } else {
+      _seekAfterDoubleTap = false;
+    }
+  }
+
+  void _armDoubleTapSeekMode() {
+    _doubleTapSeekWindowTimer?.cancel();
+    setState(() => _seekAfterDoubleTap = true);
+    HapticFeedback.selectionClick();
+    _doubleTapSeekWindowTimer = Timer(const Duration(seconds: 3), () {
+      _cancelDoubleTapSeekMode();
+    });
   }
 
   void _onControllerUpdated() {
@@ -98,6 +122,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
 
   @override
   void dispose() {
+    _doubleTapSeekWindowTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     controller.removeListener(_onControllerUpdated);
@@ -208,13 +233,13 @@ class _MuseumHomePageState extends State<MuseumHomePage>
               ),
               const SizedBox(height: 12),
               _buildGuideSection(
-                '2. ドパガキ機能（ランダム区間再生）',
-                '各ボタン右上の「⋮」メニューから設定を開き、ドパガキ機能をONにすると、指定した開始〜終了位置の間でランダムな位置から再生されます。',
+                '2. ドパガキ機能（時間内ランダム再生）',
+                '各ボタン右上の「⋮」メニューから設定を開き、開始バー・終了バーで範囲を指定します。ドパガキ機能をONにすると、指定した時間内をランダムで再生します。',
               ),
               const SizedBox(height: 12),
               _buildGuideSection(
                 '3. DJモードの操作',
-                'ターンテーブルは最大3曲まで音楽ファイルを直接登録（事前読み込み）できます。なぞり操作でスクラッチ再生、指を離すとそのまま再生、再生中タップで停止します。ボタンは設定から「押している間再生」または「指定時間再生（重ね再生）」を選べます。',
+                'ターンテーブルは時計回りで順再生、反時計回りで逆再生し、スライド速さに応じて速度が変わります。ダブルタップ後に回すと開始〜終了範囲内で再生位置を変更できます。横の縦型スクラッチバーでも操作可能です。',
               ),
               const SizedBox(height: 12),
               _buildGuideSection(
@@ -396,6 +421,230 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     );
   }
 
+  /// 曲尺をベースにした横ライン上で、開始バー（縦）・終了バー（縦）を独立操作するUI。
+  /// 開始〜終了の間はハイライト、外側は灰色（適用されない時間）で表示する。
+  Widget _buildRangeLineSelector({
+    required double totalSec,
+    required double startSec,
+    required double endSec,
+    required double minGapSec,
+    required ValueChanged<double> onStartChanged,
+    required ValueChanged<double> onEndChanged,
+    Color highlightColor = const Color(0xFF00F0FF),
+  }) {
+    final safeTotal = max(0.5, totalSec);
+    final clampedStart = startSec.clamp(0.0, max(0.0, safeTotal - minGapSec));
+    final clampedEnd = endSec.clamp(
+      min(safeTotal, clampedStart + minGapSec),
+      safeTotal,
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              '開始: ${clampedStart.toStringAsFixed(1)}s',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.bold,
+                color: highlightColor,
+              ),
+            ),
+            Text(
+              '適用: ${(clampedEnd - clampedStart).toStringAsFixed(1)}s / 全${safeTotal.toStringAsFixed(1)}s',
+              style: const TextStyle(fontSize: 11, color: Colors.white70),
+            ),
+            Text(
+              '終了: ${clampedEnd.toStringAsFixed(1)}s',
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.bold,
+                color: Color(0xFFFF2A85),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final trackWidth = max(120.0, constraints.maxWidth);
+            const barWidth = 14.0;
+            const hitWidth = 34.0;
+            const widgetHeight = 44.0;
+
+            double secToX(double sec) =>
+                ((sec / safeTotal).clamp(0.0, 1.0)) * trackWidth;
+            double xToSec(double dx) =>
+                ((dx.clamp(0.0, trackWidth)) / trackWidth) * safeTotal;
+
+            final startX = secToX(clampedStart);
+            final endX = secToX(clampedEnd);
+            final activeLeft = min(startX, endX);
+            final activeWidth = max(4.0, (endX - startX).abs());
+
+            return SizedBox(
+              width: trackWidth,
+              height: widgetHeight,
+              child: Stack(
+                alignment: Alignment.centerLeft,
+                children: [
+                  // 全体の横ライン（ベース）
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    top: 18,
+                    child: Container(
+                      height: 8,
+                      decoration: BoxDecoration(
+                        color: Colors.white12,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                    ),
+                  ),
+                  // 開始より前（灰色：適用されない時間）
+                  if (activeLeft > 0)
+                    Positioned(
+                      left: 0,
+                      top: 18,
+                      width: activeLeft,
+                      child: Container(
+                        height: 8,
+                        decoration: BoxDecoration(
+                          color: Colors.grey.shade700.withOpacity(0.75),
+                          borderRadius: const BorderRadius.horizontal(
+                            left: Radius.circular(4),
+                          ),
+                        ),
+                      ),
+                    ),
+                  // 終了より後（灰色：適用されない時間）
+                  if (activeLeft + activeWidth < trackWidth)
+                    Positioned(
+                      left: activeLeft + activeWidth,
+                      top: 18,
+                      width: max(0.0, trackWidth - (activeLeft + activeWidth)),
+                      child: Container(
+                        height: 8,
+                        decoration: BoxDecoration(
+                          color: Colors.grey.shade700.withOpacity(0.75),
+                          borderRadius: const BorderRadius.horizontal(
+                            right: Radius.circular(4),
+                          ),
+                        ),
+                      ),
+                    ),
+                  // 開始〜終了の間（ハイライト：適用される時間）
+                  Positioned(
+                    left: activeLeft,
+                    top: 17,
+                    width: activeWidth,
+                    child: Container(
+                      height: 10,
+                      decoration: BoxDecoration(
+                        color: highlightColor.withOpacity(0.45),
+                        border: Border.symmetric(
+                          horizontal: BorderSide(color: highlightColor, width: 1.5),
+                        ),
+                        borderRadius: BorderRadius.circular(3),
+                      ),
+                    ),
+                  ),
+                  // 開始バー（縦）
+                  Positioned(
+                    left: (startX - hitWidth / 2).clamp(0.0, trackWidth - hitWidth),
+                    top: 0,
+                    width: hitWidth,
+                    height: widgetHeight,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onHorizontalDragUpdate: (details) {
+                        final nextStart = xToSec(startX + details.delta.dx)
+                            .clamp(0.0, max(0.0, clampedEnd - minGapSec));
+                        onStartChanged(nextStart);
+                      },
+                      child: Center(
+                        child: Container(
+                          width: barWidth,
+                          height: 34,
+                          decoration: BoxDecoration(
+                            color: highlightColor,
+                            borderRadius: BorderRadius.circular(4),
+                            border: Border.all(color: Colors.white, width: 1.2),
+                            boxShadow: [
+                              BoxShadow(
+                                color: highlightColor.withOpacity(0.5),
+                                blurRadius: 6,
+                              ),
+                            ],
+                          ),
+                          child: const Center(
+                            child: Text(
+                              'S',
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w900,
+                                color: Colors.black,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  // 終了バー（縦）
+                  Positioned(
+                    left: (endX - hitWidth / 2).clamp(0.0, trackWidth - hitWidth),
+                    top: 0,
+                    width: hitWidth,
+                    height: widgetHeight,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onHorizontalDragUpdate: (details) {
+                        final nextEnd = xToSec(endX + details.delta.dx)
+                            .clamp(min(safeTotal, clampedStart + minGapSec), safeTotal);
+                        onEndChanged(nextEnd);
+                      },
+                      child: Center(
+                        child: Container(
+                          width: barWidth,
+                          height: 34,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFF2A85),
+                            borderRadius: BorderRadius.circular(4),
+                            border: Border.all(color: Colors.white, width: 1.2),
+                            boxShadow: [
+                              BoxShadow(
+                                color: const Color(0xFFFF2A85).withOpacity(0.5),
+                                blurRadius: 6,
+                              ),
+                            ],
+                          ),
+                          child: const Center(
+                            child: Text(
+                              'E',
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w900,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+      ],
+    );
+  }
+
   Future<void> _onPlaceButtonPressed() async {
     final lbl = controller.currentLabel;
     if (lbl.remainingButtons <= 0) {
@@ -521,8 +770,12 @@ class _MuseumHomePageState extends State<MuseumHomePage>
 
     final titleCtrl = TextEditingController(text: initialTitle);
     bool dopagakiRandom = isDjTab ? false : initialDopagakiRandom;
-    double startSec = initialStartSec.clamp(0.0, max(0.0, maxSec - 0.5));
-    double endSec = initialEndSec.clamp(startSec + 0.5, maxSec);
+    const double minRangeGapSec = 0.5;
+    double startSec = initialStartSec.clamp(0.0, max(0.0, maxSec - minRangeGapSec));
+    double endSec = initialEndSec.clamp(
+      min(maxSec, startSec + minRangeGapSec),
+      maxSec,
+    );
     double volume = initialVolume.clamp(0.0, 1.0);
     DjButtonPlayType djPlayType = initialDjPlayType;
     double djTouchSec =
@@ -530,26 +783,32 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     double lastPreviewPosSec = startSec;
     Timer? debounce;
 
-    void schedulePreview(double seekSec, double vol, {int durationMs = 2500}) {
+    void schedulePreview(
+      double seekSec,
+      double vol, {
+      double? targetEndSec,
+      int? durationMs,
+    }) {
       lastPreviewPosSec = seekSec;
       debounce?.cancel();
+      final computedMs = durationMs ??
+          max(400, (((targetEndSec ?? endSec) - seekSec) * 1000).round());
       debounce = Timer(const Duration(milliseconds: 120), () {
         controller.previewAudio(
           filePath: filePath,
           seekMs: (seekSec * 1000).round(),
           volume: vol,
-          durationMs: durationMs,
+          durationMs: computedMs,
         );
       });
     }
 
-    schedulePreview(startSec, volume, durationMs: 2000);
+    schedulePreview(startSec, volume, targetEndSec: endSec);
 
     final result = await showDialog<String>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (sCtx, setLocal) {
-          final hasEnd = isDjTab || dopagakiRandom;
           return AlertDialog(
             backgroundColor: const Color(0xFF151522),
             title: Text(dialogTitle),
@@ -615,61 +874,53 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                     ],
                     const SizedBox(height: 10),
                   ],
-                  Text('開始位置: ${startSec.toStringAsFixed(1)}秒'),
-                  Slider(
-                    min: 0.0,
-                    max: max(0.5, maxSec - 0.5),
-                    value: startSec.clamp(0.0, max(0.5, maxSec - 0.5)),
-                    onChanged: (v) {
+                  const Text(
+                    '再生区間（S: 開始バー / E: 終了バー）',
+                    style: TextStyle(fontSize: 12, color: Colors.white70),
+                  ),
+                  const SizedBox(height: 6),
+                  _buildRangeLineSelector(
+                    totalSec: maxSec,
+                    startSec: startSec,
+                    endSec: endSec,
+                    minGapSec: minRangeGapSec,
+                    onStartChanged: (nextStart) {
                       setLocal(() {
-                        startSec = v;
-                        if (endSec < startSec + 0.5) {
-                          endSec = min(maxSec, startSec + 0.5);
+                        startSec = nextStart;
+                        if (endSec < startSec + minRangeGapSec) {
+                          endSec = min(maxSec, startSec + minRangeGapSec);
                         }
                       });
-                      schedulePreview(startSec, volume);
+                      schedulePreview(startSec, volume, targetEndSec: endSec);
+                    },
+                    onEndChanged: (nextEnd) {
+                      setLocal(() {
+                        endSec = nextEnd;
+                      });
+                      schedulePreview(
+                        max(startSec, endSec - 2.0),
+                        volume,
+                        targetEndSec: endSec,
+                      );
                     },
                   ),
                   if (!isDjTab) ...[
+                    const SizedBox(height: 10),
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
-                      title: const Text('ドパガキ機能（ランダム再生）'),
+                      title: const Text('ドパガキ機能'),
                       subtitle: Text(
                         dopagakiRandom
-                            ? 'ON: 開始位置〜終了位置の間でランダム再生'
-                            : 'OFF: 開始位置からそのまま再生',
+                            ? '時間内をランダムで再生する'
+                            : '時間内をランダムで再生しない（開始位置から再生）',
                       ),
                       value: dopagakiRandom,
                       onChanged: (v) {
-                        setLocal(() {
-                          dopagakiRandom = v;
-                          if (dopagakiRandom && endSec < startSec + 0.5) {
-                            endSec = min(maxSec, startSec + 0.5);
-                          }
-                        });
-                        schedulePreview(startSec, volume);
+                        setLocal(() => dopagakiRandom = v);
                       },
                     ),
                   ],
-                  if (hasEnd) ...[
-                    Text('終了位置: ${endSec.toStringAsFixed(1)}秒'),
-                    Slider(
-                      min: min(maxSec, startSec + 0.5),
-                      max: max(1.0, maxSec),
-                      value: endSec.clamp(
-                        min(maxSec, startSec + 0.5),
-                        max(1.0, maxSec),
-                      ),
-                      onChanged: (v) {
-                        setLocal(() {
-                          endSec = max(startSec + 0.5, v).clamp(0.0, maxSec);
-                        });
-                        final previewStart = max(startSec, endSec - 2.0);
-                        schedulePreview(previewStart, volume, durationMs: 2200);
-                      },
-                    ),
-                  ],
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 8),
                   Text('音量: ${(volume * 100).round()}%'),
                   Slider(
                     min: 0.0,
@@ -677,7 +928,11 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                     value: volume,
                     onChanged: (v) {
                       setLocal(() => volume = v);
-                      schedulePreview(lastPreviewPosSec, volume);
+                      schedulePreview(
+                        lastPreviewPosSec,
+                        volume,
+                        targetEndSec: endSec,
+                      );
                     },
                   ),
                   if (onDelete != null) ...[
@@ -785,10 +1040,41 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     }
   }
 
+  Future<String?> _promptClipFileNameDialog(String initialName) async {
+    final nameCtrl = TextEditingController(text: initialName);
+    final result = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF151522),
+        title: const Text('ファイル名の入力'),
+        content: TextField(
+          controller: nameCtrl,
+          autofocus: true,
+          decoration: const InputDecoration(
+            labelText: '保存するファイル名（クリップ名）',
+            hintText: '例: 神プレイ_15秒',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, null),
+            child: const Text('キャンセル'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, nameCtrl.text),
+            child: const Text('確定して保存'),
+          ),
+        ],
+      ),
+    );
+    return result;
+  }
+
   Future<void> _showRevivalClippingModal() async {
     await controller.stopAllPlayback();
 
-    final bufSec = max(1, controller.recordedBufferSec);
+    final bufSec = max(1, controller.recordedBufferSec).toDouble();
+    const double minClipGapSec = 1.0;
     final previewFilePath = controller.recordingSourceFilePath ??
         (controller.allAvailableButtons.isNotEmpty
             ? controller.allAvailableButtons.first.filePath
@@ -797,29 +1083,29 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     double startVal = 0.0;
     double endVal = min(
       MuseumController.maxClipDurationSec.toDouble(),
-      bufSec.toDouble(),
+      bufSec,
     );
     double vol = 1.0;
     double lastPreviewSec = startVal;
+    String defaultClipName = '奇跡の15秒 #${controller.revivalClips.length + 1}';
     Timer? debounce;
-
-    final titleCtrl = TextEditingController(
-      text: '奇跡の15秒 #${controller.revivalClips.length + 1}',
-    );
 
     void scheduleClipPreview(
       double seekSec,
       double volumeVal, {
-      int durMs = 2500,
+      double? targetEndSec,
+      int? durMs,
     }) {
       lastPreviewSec = seekSec;
       debounce?.cancel();
+      final computedMs = durMs ??
+          max(400, (((targetEndSec ?? endVal) - seekSec) * 1000).round());
       debounce = Timer(const Duration(milliseconds: 120), () {
         controller.previewAudio(
           filePath: previewFilePath,
           seekMs: (seekSec * 1000).round(),
           volume: volumeVal,
-          durationMs: durMs,
+          durationMs: computedMs,
         );
       });
     }
@@ -871,135 +1157,176 @@ class _MuseumHomePageState extends State<MuseumHomePage>
         child: StatefulBuilder(
           builder: (sCtx, setLocal) {
             final maxEndForStart = min(
-              bufSec.toDouble(),
+              bufSec,
               startVal + MuseumController.maxClipDurationSec,
             );
             if (endVal > maxEndForStart) {
               endVal = maxEndForStart;
             }
-            if (endVal <= startVal) {
-              endVal = min(bufSec.toDouble(), startVal + 1.0);
+            if (endVal < startVal + minClipGapSec) {
+              endVal = min(bufSec, startVal + minClipGapSec);
             }
 
-            return Padding(
-              padding: EdgeInsets.fromLTRB(
-                16,
-                16,
-                16,
-                16 + MediaQuery.of(ctx).viewInsets.bottom,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
+            final sheetMaxHeight = MediaQuery.of(ctx).size.height * 0.78;
+
+            return SafeArea(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: sheetMaxHeight),
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    16,
+                    12,
+                    16,
+                    12 + MediaQuery.of(ctx).viewInsets.bottom,
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Expanded(
-                        child: Text(
-                          'リバイバル切り抜き保存（最大15秒・複数保存可）',
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.bold,
+                      Row(
+                        children: [
+                          const Expanded(
+                            child: Text(
+                              'リバイバル切り抜き保存（最大15秒）',
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                          IconButton(
+                            visualDensity: VisualDensity.compact,
+                            icon: const Icon(Icons.close),
+                            onPressed: () async {
+                              if (await confirmExitClipping(ctx) && ctx.mounted) {
+                                controller.clearRecordedBuffer();
+                                Navigator.pop(ctx);
+                              }
+                            },
+                          ),
+                        ],
+                      ),
+                      Flexible(
+                        child: SingleChildScrollView(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '録音バッファ: ${bufSec.round()}秒（S/Eバーを動かすと範囲再生します）',
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: Colors.white70,
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                              _buildRangeLineSelector(
+                                totalSec: bufSec,
+                                startSec: startVal,
+                                endSec: endVal,
+                                minGapSec: minClipGapSec,
+                                onStartChanged: (nextStart) {
+                                  setLocal(() {
+                                    startVal = nextStart;
+                                    final cappedMax = min(
+                                      bufSec,
+                                      startVal + MuseumController.maxClipDurationSec,
+                                    );
+                                    if (endVal > cappedMax) {
+                                      endVal = cappedMax;
+                                    }
+                                    if (endVal < startVal + minClipGapSec) {
+                                      endVal = min(bufSec, startVal + minClipGapSec);
+                                    }
+                                  });
+                                  scheduleClipPreview(
+                                    startVal,
+                                    vol,
+                                    targetEndSec: endVal,
+                                  );
+                                },
+                                onEndChanged: (nextEnd) {
+                                  setLocal(() {
+                                    final cappedMax = min(
+                                      bufSec,
+                                      startVal + MuseumController.maxClipDurationSec,
+                                    );
+                                    endVal = nextEnd.clamp(
+                                      min(bufSec, startVal + minClipGapSec),
+                                      cappedMax,
+                                    );
+                                  });
+                                  scheduleClipPreview(
+                                    max(startVal, endVal - 2.0),
+                                    vol,
+                                    targetEndSec: endVal,
+                                  );
+                                },
+                              ),
+                              const SizedBox(height: 10),
+                              Text('音量: ${(vol * 100).round()}%'),
+                              Slider(
+                                min: 0.0,
+                                max: 1.0,
+                                value: vol,
+                                onChanged: (v) {
+                                  setLocal(() => vol = v);
+                                  scheduleClipPreview(
+                                    lastPreviewSec,
+                                    vol,
+                                    targetEndSec: endVal,
+                                  );
+                                },
+                              ),
+                            ],
                           ),
                         ),
                       ),
-                      IconButton(
-                        icon: const Icon(Icons.close),
-                        onPressed: () async {
-                          if (await confirmExitClipping(ctx) && ctx.mounted) {
-                            controller.clearRecordedBuffer();
-                            Navigator.pop(ctx);
-                          }
-                        },
+                      const SizedBox(height: 8),
+                      SizedBox(
+                        width: double.infinity,
+                        child: FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                          ),
+                          onPressed: () async {
+                            final enteredName =
+                                await _promptClipFileNameDialog(defaultClipName);
+                            if (enteredName == null) return;
+
+                            final finalTitle = enteredName.trim().isEmpty
+                                ? defaultClipName
+                                : enteredName.trim();
+
+                            await controller.saveRevivalClipFromBuffer(
+                              title: finalTitle,
+                              startSec: startVal.round(),
+                              endSec: max(startVal.round() + 1, endVal.round()),
+                              volume: vol,
+                            );
+
+                            setLocal(() {
+                              defaultClipName =
+                                  '奇跡の15秒 #${controller.revivalClips.length + 1}';
+                            });
+
+                            if (mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text('「$finalTitle」を保存されました'),
+                                ),
+                              );
+                            }
+                          },
+                          icon: const Icon(Icons.save),
+                          label: const Text(
+                            '保存',
+                            style: TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                        ),
                       ),
                     ],
                   ),
-                  Text(
-                    '録音バッファ: ${bufSec}秒（スライダーを動かすとその箇所を再生します）',
-                    style: const TextStyle(fontSize: 12, color: Colors.white70),
-                  ),
-                  const SizedBox(height: 8),
-                  TextField(
-                    controller: titleCtrl,
-                    decoration: const InputDecoration(labelText: '保存名'),
-                  ),
-                  const SizedBox(height: 10),
-                  Text('開始位置: ${startVal.toStringAsFixed(1)}秒'),
-                  Slider(
-                    min: 0.0,
-                    max: max(0.5, bufSec - 0.5),
-                    value: startVal.clamp(0.0, max(0.5, bufSec - 0.5)),
-                    onChanged: (v) {
-                      setLocal(() => startVal = v);
-                      scheduleClipPreview(startVal, vol);
-                    },
-                  ),
-                  Text(
-                    '終了位置: ${endVal.toStringAsFixed(1)}秒（長さ ${(endVal - startVal).toStringAsFixed(1)}秒 / 最大15秒）',
-                  ),
-                  Slider(
-                    min: min(bufSec.toDouble(), startVal + 0.5),
-                    max: min(
-                      bufSec.toDouble(),
-                      startVal + MuseumController.maxClipDurationSec,
-                    ),
-                    value: endVal.clamp(
-                      min(bufSec.toDouble(), startVal + 0.5),
-                      max(
-                        min(bufSec.toDouble(), startVal + 0.5),
-                        min(
-                          bufSec.toDouble(),
-                          startVal + MuseumController.maxClipDurationSec,
-                        ),
-                      ),
-                    ),
-                    onChanged: (v) {
-                      setLocal(() => endVal = v);
-                      scheduleClipPreview(
-                        max(startVal, endVal - 2.0),
-                        vol,
-                        durMs: 2200,
-                      );
-                    },
-                  ),
-                  Text('音量: ${(vol * 100).round()}%'),
-                  Slider(
-                    min: 0.0,
-                    max: 1.0,
-                    value: vol,
-                    onChanged: (v) {
-                      setLocal(() => vol = v);
-                      scheduleClipPreview(lastPreviewSec, vol);
-                    },
-                  ),
-                  const SizedBox(height: 8),
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton.icon(
-                      onPressed: () async {
-                        await controller.saveRevivalClipFromBuffer(
-                          title: titleCtrl.text,
-                          startSec: startVal.round(),
-                          endSec: max(startVal.round() + 1, endVal.round()),
-                          volume: vol,
-                        );
-                        titleCtrl.text =
-                            '奇跡の15秒 #${controller.revivalClips.length + 1}';
-                        if (mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text(
-                                'リバイバルモードに保存しました。続けて別の範囲も保存できます',
-                              ),
-                            ),
-                          );
-                        }
-                      },
-                      icon: const Icon(Icons.content_cut),
-                      label: const Text('この範囲を切り抜き保存'),
-                    ),
-                  ),
-                ],
+                ),
               ),
             );
           },
@@ -1124,6 +1451,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
 
   Future<void> _showTurntableSettingsDialog() async {
     await controller.stopAllPlayback();
+    _cancelDoubleTapSeekMode();
 
     int selectedSlot = controller.activeTurntableSlot;
     final List<DjTrackSlot?> draftTracks = List<DjTrackSlot?>.generate(
@@ -1142,31 +1470,42 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     );
 
     double sens = controller.turntableSensitivity;
+    bool scratchEnabled = true;
+    bool scratchBarOnRight = true;
+
     DjTrackSlot? activeDraft() => draftTracks[selectedSlot];
 
     double maxSec = activeDraft()?.durationMs != null
         ? max(1.0, activeDraft()!.durationMs! / 1000)
         : 60.0;
-    double startSec =
-        (controller.turntableStartMs / 1000).clamp(0.0, maxSec);
+    const double minTurntableGapSec = 0.5;
+    double startSec = (controller.turntableStartMs / 1000)
+        .clamp(0.0, max(0.0, maxSec - minTurntableGapSec));
     double endSec = (controller.turntableEndMs != null
             ? controller.turntableEndMs! / 1000
             : maxSec)
-        .clamp(startSec, maxSec);
+        .clamp(min(maxSec, startSec + minTurntableGapSec), maxSec);
     double vol = activeDraft()?.volume ?? 1.0;
 
     Timer? debounce;
 
-    void scheduleTrackPreview(double seekSec, double volumeVal, {int durMs = 2200}) {
+    void scheduleTrackPreview(
+      double seekSec,
+      double volumeVal, {
+      double? targetEndSec,
+      int? durMs,
+    }) {
       final t = activeDraft();
       if (t == null || t.filePath.isEmpty) return;
       debounce?.cancel();
+      final computedMs = durMs ??
+          max(400, (((targetEndSec ?? endSec) - seekSec) * 1000).round());
       debounce = Timer(const Duration(milliseconds: 120), () {
         controller.previewAudio(
           filePath: t.filePath,
           seekMs: (seekSec * 1000).round(),
           volume: volumeVal,
-          durationMs: durMs,
+          durationMs: computedMs,
         );
       });
     }
@@ -1281,7 +1620,11 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                                     endSec = maxSec;
                                     vol = 1.0;
                                   });
-                                  scheduleTrackPreview(0.0, 1.0);
+                                  scheduleTrackPreview(
+                                    0.0,
+                                    1.0,
+                                    targetEndSec: endSec,
+                                  );
                                 },
                                 icon: const Icon(Icons.audio_file, size: 16),
                                 label: Text(
@@ -1317,36 +1660,87 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                     ),
                   ),
                   const SizedBox(height: 12),
-                  Text('開始位置: ${startSec.toStringAsFixed(1)}秒'),
-                  Slider(
-                    min: 0.0,
-                    max: max(0.5, maxSec - 0.5),
-                    value: startSec.clamp(0.0, max(0.5, maxSec - 0.5)),
-                    onChanged: (v) {
+                  const Text(
+                    '操作範囲（S: 開始バー / E: 終了バー）',
+                    style: TextStyle(fontSize: 12, color: Colors.white70),
+                  ),
+                  const SizedBox(height: 6),
+                  _buildRangeLineSelector(
+                    totalSec: maxSec,
+                    startSec: startSec,
+                    endSec: endSec,
+                    minGapSec: minTurntableGapSec,
+                    onStartChanged: (nextStart) {
                       setLocal(() {
-                        startSec = v;
-                        if (endSec < startSec + 0.5) {
-                          endSec = min(maxSec, startSec + 0.5);
+                        startSec = nextStart;
+                        if (endSec < startSec + minTurntableGapSec) {
+                          endSec = min(maxSec, startSec + minTurntableGapSec);
                         }
                       });
-                      scheduleTrackPreview(startSec, vol);
+                      scheduleTrackPreview(
+                        startSec,
+                        vol,
+                        targetEndSec: endSec,
+                      );
                     },
-                  ),
-                  Text('終了位置: ${endSec.toStringAsFixed(1)}秒'),
-                  Slider(
-                    min: min(maxSec, startSec + 0.5),
-                    max: max(1.0, maxSec),
-                    value: endSec.clamp(
-                      min(maxSec, startSec + 0.5),
-                      max(1.0, maxSec),
-                    ),
-                    onChanged: (v) {
+                    onEndChanged: (nextEnd) {
                       setLocal(() {
-                        endSec = max(startSec + 0.5, v).clamp(0.0, maxSec);
+                        endSec = nextEnd;
                       });
-                      scheduleTrackPreview(max(startSec, endSec - 2.0), vol);
+                      scheduleTrackPreview(
+                        max(startSec, endSec - 2.0),
+                        vol,
+                        targetEndSec: endSec,
+                      );
                     },
                   ),
+                  const SizedBox(height: 10),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('スクラッチ機能'),
+                    subtitle: Text(
+                      scratchEnabled
+                          ? '有効（時計回り順再生・反時計回り逆再生・縦型バー）'
+                          : '無効',
+                    ),
+                    value: scratchEnabled,
+                    onChanged: (v) => setLocal(() => scratchEnabled = v),
+                  ),
+                  if (scratchEnabled) ...[
+                    const Text(
+                      '縦型スクラッチバーの位置',
+                      style: TextStyle(fontSize: 12, color: Colors.white70),
+                    ),
+                    const SizedBox(height: 6),
+                    SegmentedButton<bool>(
+                      segments: const [
+                        ButtonSegment<bool>(
+                          value: false,
+                          label: Text('ターンテーブルの左'),
+                        ),
+                        ButtonSegment<bool>(
+                          value: true,
+                          label: Text('ターンテーブルの右'),
+                        ),
+                      ],
+                      selected: {scratchBarOnRight},
+                      onSelectionChanged: (set) {
+                        if (set.isNotEmpty) {
+                          setLocal(() => scratchBarOnRight = set.first);
+                        }
+                      },
+                    ),
+                    const SizedBox(height: 10),
+                    Text('スクラッチ感度: ${sens.toStringAsFixed(1)}x'),
+                    Slider(
+                      min: 0.5,
+                      max: 3.0,
+                      divisions: 25,
+                      value: sens,
+                      onChanged: (v) => setLocal(() => sens = v),
+                    ),
+                  ],
+                  const SizedBox(height: 6),
                   Text('音量: ${(vol * 100).round()}%'),
                   Slider(
                     min: 0.0,
@@ -1354,16 +1748,12 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                     value: vol,
                     onChanged: (v) {
                       setLocal(() => vol = v);
-                      scheduleTrackPreview(startSec, vol);
+                      scheduleTrackPreview(
+                        startSec,
+                        vol,
+                        targetEndSec: endSec,
+                      );
                     },
-                  ),
-                  Text('スクラッチ感度: ${sens.toStringAsFixed(1)}x'),
-                  Slider(
-                    min: 0.5,
-                    max: 3.0,
-                    divisions: 25,
-                    value: sens,
-                    onChanged: (v) => setLocal(() => sens = v),
                   ),
                 ],
               ),
@@ -1436,6 +1826,65 @@ class _MuseumHomePageState extends State<MuseumHomePage>
         ),
       );
     }
+  }
+
+  /// ターンテーブルのスライド（時計回り順再生 / 反時計回り逆再生 / ダブルタップ後範囲内シーク）を処理する。
+  Future<void> _handleTurntableSlideMove(Offset localPos, Size deckSize) async {
+    if (_seekAfterDoubleTap) {
+      final track = controller.activeTurntableTrack;
+      if (track != null) {
+        final totalMs = max(1000, track.durationMs ?? 60000);
+        final startMs = controller.turntableStartMs.clamp(0, totalMs - 200);
+        final endMs = (controller.turntableEndMs ?? totalMs)
+            .clamp(startMs + 200, totalMs);
+        final center = Offset(deckSize.width / 2, deckSize.height / 2);
+        final dx = localPos.dx - center.dx;
+        final dy = localPos.dy - center.dy;
+        final ratio = ((dx / max(1.0, deckSize.width * 0.45)) * 0.5 + 0.5 +
+                (dy / max(1.0, deckSize.height * 0.45)) * 0.15)
+            .clamp(0.0, 1.0);
+        final targetMs =
+            startMs + ((endMs - startMs) * ratio).round();
+        await controller.previewAudio(
+          filePath: track.filePath,
+          seekMs: targetMs,
+          volume: track.volume,
+          durationMs: max(400, endMs - targetMs),
+        );
+      }
+    }
+    await controller.onTurntablePointerMove(localPos, deckSize);
+  }
+
+  /// 縦型スクラッチバーのドラッグ操作（上下スライドでスクラッチ／シーク）。
+  Future<void> _handleVerticalScratchBarDrag(
+    double deltaDy,
+    double barHeight,
+  ) async {
+    final track = controller.activeTurntableTrack;
+    if (track == null) return;
+    final totalMs = max(1000, track.durationMs ?? 60000);
+    final startMs = controller.turntableStartMs.clamp(0, totalMs - 200);
+    final endMs = (controller.turntableEndMs ?? totalMs)
+        .clamp(startMs + 200, totalMs);
+    final spanMs = max(200, endMs - startMs);
+
+    final speedFactor =
+        (deltaDy.abs() / max(1.0, barHeight * 0.15) * controller.turntableSensitivity)
+            .clamp(0.25, 2.8);
+    final deltaMs =
+        (-deltaDy / max(1.0, barHeight) * spanMs * controller.turntableSensitivity)
+            .round();
+    final currentMs =
+        (controller.turntableProgress * totalMs).round().clamp(startMs, endMs);
+    final nextMs = (currentMs + deltaMs).clamp(startMs, endMs);
+
+    await controller.previewAudio(
+      filePath: track.filePath,
+      seekMs: nextMs,
+      volume: track.volume,
+      durationMs: max(300, (600 / speedFactor).round()),
+    );
   }
 
   @override
@@ -1925,13 +2374,26 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     );
   }
 
+  /// DJモードのボタン一覧。右上の設定アイコンは親の Listener に吸われないよう
+  /// HitTestBehavior.opaque で分離し、タップ時に確実に _openButtonSettings を呼ぶ。
   Widget _buildDjKeyboardGrid() {
     final buttons = controller.currentLabel.buttons;
     final cols = controller.currentLabel.gridColumns;
     final keys = List.generate(buttons.length, (_) => GlobalKey());
+    final settingsKeys = List.generate(buttons.length, (_) => GlobalKey());
+
+    bool isOverSettingsIcon(int index, Offset globalPos) {
+      final ctx = settingsKeys[index].currentContext;
+      if (ctx == null) return false;
+      final box = ctx.findRenderObject() as RenderBox?;
+      if (box == null || !box.hasSize) return false;
+      final rect = (box.localToGlobal(Offset.zero) & box.size).inflate(6.0);
+      return rect.contains(globalPos);
+    }
 
     String? hitTestButtonId(Offset globalPos) {
       for (int i = 0; i < keys.length; i++) {
+        if (isOverSettingsIcon(i, globalPos)) return null;
         final ctx = keys[i].currentContext;
         if (ctx == null) continue;
         final box = ctx.findRenderObject() as RenderBox?;
@@ -1946,10 +2408,17 @@ class _MuseumHomePageState extends State<MuseumHomePage>
 
     return Listener(
       behavior: HitTestBehavior.opaque,
-      onPointerDown: (e) => controller.handleDjPointerMove(
-        e.pointer,
-        hitTestButtonId(e.position),
-      ),
+      onPointerDown: (e) {
+        for (int i = 0; i < buttons.length; i++) {
+          if (isOverSettingsIcon(i, e.position)) {
+            return;
+          }
+        }
+        controller.handleDjPointerMove(
+          e.pointer,
+          hitTestButtonId(e.position),
+        );
+      },
       onPointerMove: (e) => controller.handleDjPointerMove(
         e.pointer,
         hitTestButtonId(e.position),
@@ -2011,9 +2480,14 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                       ),
                     ),
                     const Spacer(),
-                    InkWell(
+                    GestureDetector(
+                      key: settingsKeys[idx],
+                      behavior: HitTestBehavior.opaque,
                       onTap: () => _openButtonSettings(btn),
-                      child: const Icon(Icons.more_vert, size: 16),
+                      child: const Padding(
+                        padding: EdgeInsets.all(4),
+                        child: Icon(Icons.more_vert, size: 18),
+                      ),
                     ),
                   ],
                 ),
@@ -2137,7 +2611,10 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     );
   }
 
-  Widget _buildSingleTurntable() {
+  Widget _buildSingleTurntable({
+    bool scratchEnabled = true,
+    bool scratchBarOnRight = true,
+  }) {
     final activeSlot = controller.activeTurntableSlot;
     final activeTrack = controller.activeTurntableTrack;
     final isPlaying = controller.turntablePlaying;
@@ -2154,8 +2631,10 @@ class _MuseumHomePageState extends State<MuseumHomePage>
           color: const Color(0xFF19192B),
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
-            color: isPlaying ? const Color(0xFFFF2A85) : Colors.white12,
-            width: isPlaying ? 2 : 1,
+            color: _seekAfterDoubleTap
+                ? const Color(0xFF00F0FF)
+                : (isPlaying ? const Color(0xFFFF2A85) : Colors.white12),
+            width: isPlaying || _seekAfterDoubleTap ? 2 : 1,
           ),
         ),
         child: Column(
@@ -2200,13 +2679,19 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                 const SizedBox(width: 4),
                 Expanded(
                   child: Text(
-                    activeTrack?.title ?? '未登録（中央または曲変更から登録）',
+                    _seekAfterDoubleTap
+                        ? '位置変更モード（範囲内で回してください）'
+                        : (activeTrack?.title ?? '未登録（中央または曲変更から登録）'),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.bold,
-                      color: activeTrack != null ? Colors.white : Colors.white38,
+                      color: _seekAfterDoubleTap
+                          ? const Color(0xFF00F0FF)
+                          : (activeTrack != null
+                              ? Colors.white
+                              : Colors.white38),
                     ),
                   ),
                 ),
@@ -2260,106 +2745,181 @@ class _MuseumHomePageState extends State<MuseumHomePage>
             ),
             const SizedBox(height: 6),
             Expanded(
-              child: Center(
-                child: LayoutBuilder(
-                  builder: (_, constraints) {
-                    final side = min(constraints.maxWidth, constraints.maxHeight);
-                    final deckSize = Size(side, side);
-                    final centerDiameter = max(68.0, min(92.0, side * 0.56));
+              child: LayoutBuilder(
+                builder: (_, constraints) {
+                  final barSpace = scratchEnabled ? 30.0 : 0.0;
+                  final availW = max(60.0, constraints.maxWidth - barSpace);
+                  final side = min(availW, constraints.maxHeight);
+                  final deckSize = Size(side, side);
+                  final centerDiameter = max(64.0, min(88.0, side * 0.54));
 
-                    return SizedBox(
-                      width: side,
-                      height: side,
-                      child: Listener(
-                        onPointerDown: (e) => controller.onTurntablePointerDown(
-                          e.localPosition,
-                          deckSize,
+                  Widget buildVerticalScratchBar() {
+                    return GestureDetector(
+                      onVerticalDragUpdate: (details) =>
+                          _handleVerticalScratchBarDrag(
+                        details.delta.dy,
+                        constraints.maxHeight,
+                      ),
+                      onVerticalDragEnd: (_) =>
+                          controller.onTurntablePointerUp(),
+                      child: Container(
+                        width: 22,
+                        height: max(60.0, constraints.maxHeight - 4),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF10101D),
+                          borderRadius: BorderRadius.circular(11),
+                          border: Border.all(
+                            color: const Color(0xFF00F0FF).withOpacity(0.55),
+                          ),
                         ),
-                        onPointerMove: (e) => controller.onTurntablePointerMove(
-                          e.localPosition,
-                          deckSize,
-                        ),
-                        onPointerUp: (e) =>
-                            controller.onTurntablePointerUp(e.localPosition),
-                        onPointerCancel: (e) =>
-                            controller.onTurntablePointerUp(e.localPosition),
-                        child: Stack(
-                          alignment: Alignment.center,
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            RotationTransition(
-                              turns: _turntableSpinController,
-                              child: Container(
-                                width: side,
-                                height: side,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  gradient: const SweepGradient(
-                                    colors: [
-                                      Color(0xFF2D2D48),
-                                      Color(0xFF101018),
-                                      Color(0xFF00F0FF),
-                                      Color(0xFF101018),
-                                      Color(0xFFFF2A85),
-                                      Color(0xFF101018),
-                                    ],
-                                  ),
-                                  border: Border.all(
-                                    color: Colors.white38,
-                                    width: 2,
-                                  ),
-                                ),
+                            const Padding(
+                              padding: EdgeInsets.only(top: 4),
+                              child: Icon(
+                                Icons.keyboard_arrow_up,
+                                size: 12,
+                                color: Color(0xFF00F0FF),
                               ),
                             ),
-                            GestureDetector(
-                              onTap: () => _quickPickSlotTrack(activeSlot),
-                              onLongPress: _showTurntableSettingsDialog,
-                              child: Container(
-                                width: centerDiameter,
-                                height: centerDiameter,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 6,
-                                ),
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: const Color(0xFF0C0C16).withOpacity(0.92),
-                                  border: Border.all(
-                                    color: isPlaying
-                                        ? const Color(0xFFFF2A85)
-                                        : const Color(0xFF00F0FF),
-                                    width: 2,
-                                  ),
-                                ),
-                                child: Column(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    const Icon(
-                                      Icons.library_music,
-                                      size: 16,
-                                      color: Color(0xFF00F0FF),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      activeTrack == null
-                                          ? '曲登録'
-                                          : '曲${activeSlot + 1}変更',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontSize: 10.5,
-                                        fontWeight: FontWeight.bold,
-                                        color: Colors.white,
-                                      ),
-                                    ),
-                                  ],
-                                ),
+                            Container(
+                              width: 12,
+                              height: 24,
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF00F0FF),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                            ),
+                            const Padding(
+                              padding: EdgeInsets.only(bottom: 4),
+                              child: Icon(
+                                Icons.keyboard_arrow_down,
+                                size: 12,
+                                color: Color(0xFFFF2A85),
                               ),
                             ),
                           ],
                         ),
                       ),
                     );
-                  },
-                ),
+                  }
+
+                  return Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      if (scratchEnabled && !scratchBarOnRight) ...[
+                        buildVerticalScratchBar(),
+                        const SizedBox(width: 8),
+                      ],
+                      SizedBox(
+                        width: side,
+                        height: side,
+                        child: GestureDetector(
+                          onDoubleTap: _armDoubleTapSeekMode,
+                          child: Listener(
+                            onPointerDown: (e) =>
+                                controller.onTurntablePointerDown(
+                              e.localPosition,
+                              deckSize,
+                            ),
+                            onPointerMove: (e) {
+                              if (!scratchEnabled && !_seekAfterDoubleTap) {
+                                return;
+                              }
+                              _handleTurntableSlideMove(
+                                e.localPosition,
+                                deckSize,
+                              );
+                            },
+                            onPointerUp: (e) =>
+                                controller.onTurntablePointerUp(e.localPosition),
+                            onPointerCancel: (e) =>
+                                controller.onTurntablePointerUp(e.localPosition),
+                            child: Stack(
+                              alignment: Alignment.center,
+                              children: [
+                                RotationTransition(
+                                  turns: _turntableSpinController,
+                                  child: Container(
+                                    width: side,
+                                    height: side,
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      gradient: const SweepGradient(
+                                        colors: [
+                                          Color(0xFF2D2D48),
+                                          Color(0xFF101018),
+                                          Color(0xFF00F0FF),
+                                          Color(0xFF101018),
+                                          Color(0xFFFF2A85),
+                                          Color(0xFF101018),
+                                        ],
+                                      ),
+                                      border: Border.all(
+                                        color: Colors.white38,
+                                        width: 2,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                GestureDetector(
+                                  onTap: () => _quickPickSlotTrack(activeSlot),
+                                  onLongPress: _showTurntableSettingsDialog,
+                                  child: Container(
+                                    width: centerDiameter,
+                                    height: centerDiameter,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      color: const Color(0xFF0C0C16)
+                                          .withOpacity(0.92),
+                                      border: Border.all(
+                                        color: isPlaying
+                                            ? const Color(0xFFFF2A85)
+                                            : const Color(0xFF00F0FF),
+                                        width: 2,
+                                      ),
+                                    ),
+                                    child: Column(
+                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      children: [
+                                        const Icon(
+                                          Icons.library_music,
+                                          size: 16,
+                                          color: Color(0xFF00F0FF),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          activeTrack == null
+                                              ? '曲登録'
+                                              : '曲${activeSlot + 1}変更',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontSize: 10.5,
+                                            fontWeight: FontWeight.bold,
+                                            color: Colors.white,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      if (scratchEnabled && scratchBarOnRight) ...[
+                        const SizedBox(width: 8),
+                        buildVerticalScratchBar(),
+                      ],
+                    ],
+                  );
+                },
               ),
             ),
           ],

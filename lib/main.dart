@@ -480,8 +480,8 @@ class _MuseumHomePageState extends State<MuseumHomePage>
             double xToSec(double dx) =>
                 ((dx.clamp(0.0, trackWidth)) / trackWidth) * safeTotal;
 
-            final startX = secToX(clampedStart);
-            final endX = secToX(clampedEnd);
+            final startX = secToX(clampedStart.toDouble());
+            final endX = secToX(clampedEnd.toDouble());
             final activeLeft = min(startX, endX);
             final activeWidth = max(4.0, (endX - startX).abs());
 
@@ -563,7 +563,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                       onHorizontalDragUpdate: (details) {
                         final nextStart = xToSec(startX + details.delta.dx)
                             .clamp(0.0, max(0.0, clampedEnd - minGapSec));
-                        onStartChanged(nextStart);
+                        onStartChanged(nextStart.toDouble());
                       },
                       child: Center(
                         child: Container(
@@ -605,7 +605,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                       onHorizontalDragUpdate: (details) {
                         final nextEnd = xToSec(endX + details.delta.dx)
                             .clamp(min(safeTotal, clampedStart + minGapSec), safeTotal);
-                        onEndChanged(nextEnd);
+                        onEndChanged(nextEnd.toDouble());
                       },
                       child: Center(
                         child: Container(

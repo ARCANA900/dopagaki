@@ -42,8 +42,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
 
   late final AnimationController _shakeController;
   late final AnimationController _glitchController;
-  late final AnimationController _turntableAController;
-  late final AnimationController _turntableBController;
+  late final AnimationController _turntableSpinController;
   int _lastSeenGlitchNonce = 0;
 
   @override
@@ -58,11 +57,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       vsync: this,
       duration: const Duration(milliseconds: 220),
     );
-    _turntableAController = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 4),
-    )..repeat();
-    _turntableBController = AnimationController(
+    _turntableSpinController = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 4),
     )..repeat();
@@ -85,6 +80,13 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       _shakeController.forward(from: 0);
       _glitchController.forward(from: 0);
     }
+    if (controller.turntablePlaying || controller.isTurntableScratching) {
+      if (!_turntableSpinController.isAnimating) {
+        _turntableSpinController.repeat();
+      }
+    } else if (_turntableSpinController.isAnimating) {
+      _turntableSpinController.stop();
+    }
     if (mounted) setState(() {});
   }
 
@@ -102,8 +104,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     controller.dispose();
     _shakeController.dispose();
     _glitchController.dispose();
-    _turntableAController.dispose();
-    _turntableBController.dispose();
+    _turntableSpinController.dispose();
     super.dispose();
   }
 
@@ -131,7 +132,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       case PlayMode.autoTimer:
         return '設定した間隔（3秒〜120秒）ごとに、現在のタブ内にあるボタンからランダムで自動再生を行います。';
       case PlayMode.dj:
-        return '2つのターンテーブル（A/B）に音源を割り当ててスクラッチや速度変化、専用キーボードでの演奏が楽しめるモードです。';
+        return '最大3曲の音楽ファイルを登録できる1ターンテーブルと、押下中再生／指定時間重ね再生に対応したDJボタンで演奏できるモードです。';
       case PlayMode.revival:
         return '録音バッファから切り出した音声や、過去のアーカイブ音源を展示・再生する特別モードです。';
     }
@@ -212,13 +213,13 @@ class _MuseumHomePageState extends State<MuseumHomePage>
               ),
               const SizedBox(height: 12),
               _buildGuideSection(
-                '3. ボタンの並び替え',
-                '配置したボタンを長押ししてドラッグすると、好きな位置へ自由に並び替えられます。',
+                '3. DJモードの操作',
+                'ターンテーブルは最大3曲まで音楽ファイルを直接登録（事前読み込み）できます。なぞり操作でスクラッチ再生、指を離すとそのまま再生、再生中タップで停止します。ボタンは設定から「押している間再生」または「指定時間再生（重ね再生）」を選べます。',
               ),
               const SizedBox(height: 12),
               _buildGuideSection(
-                '4. プレイモードの切り替え',
-                '上部のモードボタンをタップで切り替え、長押しすると各モードの詳しい説明を確認できます。',
+                '4. ボタンの並び替えとモード切替',
+                '通常モードではボタンを長押しドラッグで並び替え可能。上部のモードボタンはタップで切替、長押しで説明を表示します。',
               ),
             ],
           ),
@@ -326,6 +327,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
               setLocal(() => secLeft--);
             }
           });
+
           return AlertDialog(
             backgroundColor: const Color(0xFF151522),
             title: const Text('広告再生中（モック）'),
@@ -423,7 +425,17 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       initialEndSec: maxSec,
       maxSec: maxSec,
       initialVolume: 1.0,
-      onSave: (title, dopagakiRandom, startMs, endMs, volume) async {
+      initialDjPlayType: DjButtonPlayType.hold,
+      initialDjTouchDurationMs: 1500,
+      onSave: (
+        title,
+        dopagakiRandom,
+        startMs,
+        endMs,
+        volume,
+        djPlayType,
+        djTouchDurationMs,
+      ) async {
         await controller.placeButtonInCurrentLabel(
           candidate: candidate,
           title: title,
@@ -431,6 +443,8 @@ class _MuseumHomePageState extends State<MuseumHomePage>
           rangeStartMs: startMs,
           rangeEndMs: endMs,
           volume: volume,
+          djPlayType: djPlayType,
+          djTouchDurationMs: djTouchDurationMs,
         );
       },
     );
@@ -452,7 +466,17 @@ class _MuseumHomePageState extends State<MuseumHomePage>
           btn.rangeEndMs != null ? btn.rangeEndMs! / 1000 : maxSec,
       maxSec: maxSec,
       initialVolume: btn.volume,
-      onSave: (title, dopagakiRandom, startMs, endMs, volume) async {
+      initialDjPlayType: btn.djPlayType,
+      initialDjTouchDurationMs: btn.djTouchDurationMs,
+      onSave: (
+        title,
+        dopagakiRandom,
+        startMs,
+        endMs,
+        volume,
+        djPlayType,
+        djTouchDurationMs,
+      ) async {
         controller.updateButtonSettings(
           btn.id,
           title: title,
@@ -460,6 +484,8 @@ class _MuseumHomePageState extends State<MuseumHomePage>
           rangeStartMs: startMs,
           rangeEndMs: endMs,
           volume: volume,
+          djPlayType: djPlayType,
+          djTouchDurationMs: djTouchDurationMs,
         );
       },
       onDelete: () async {
@@ -478,12 +504,16 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     required double initialEndSec,
     required double maxSec,
     required double initialVolume,
+    required DjButtonPlayType initialDjPlayType,
+    required int initialDjTouchDurationMs,
     required Future<void> Function(
       String title,
       bool dopagakiRandom,
       int rangeStartMs,
       int? rangeEndMs,
       double volume,
+      DjButtonPlayType djPlayType,
+      int djTouchDurationMs,
     ) onSave,
     Future<void> Function()? onDelete,
   }) async {
@@ -494,6 +524,9 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     double startSec = initialStartSec.clamp(0.0, max(0.0, maxSec - 0.5));
     double endSec = initialEndSec.clamp(startSec + 0.5, maxSec);
     double volume = initialVolume.clamp(0.0, 1.0);
+    DjButtonPlayType djPlayType = initialDjPlayType;
+    double djTouchSec =
+        (initialDjTouchDurationMs / 1000.0).clamp(0.2, 15.0);
     double lastPreviewPosSec = startSec;
     Timer? debounce;
 
@@ -530,6 +563,58 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                     decoration: const InputDecoration(labelText: 'ボタン名'),
                   ),
                   const SizedBox(height: 12),
+                  if (isDjTab) ...[
+                    const Text(
+                      'DJボタン再生タイプ',
+                      style: TextStyle(fontSize: 12, color: Colors.white70),
+                    ),
+                    const SizedBox(height: 6),
+                    SegmentedButton<DjButtonPlayType>(
+                      segments: const [
+                        ButtonSegment<DjButtonPlayType>(
+                          value: DjButtonPlayType.hold,
+                          label: Text(
+                            '押している間',
+                            style: TextStyle(fontSize: 11.5),
+                          ),
+                        ),
+                        ButtonSegment<DjButtonPlayType>(
+                          value: DjButtonPlayType.timed,
+                          label: Text(
+                            '指定時間再生',
+                            style: TextStyle(fontSize: 11.5),
+                          ),
+                        ),
+                      ],
+                      selected: {djPlayType},
+                      onSelectionChanged: (set) {
+                        if (set.isNotEmpty) {
+                          setLocal(() => djPlayType = set.first);
+                        }
+                      },
+                    ),
+                    if (djPlayType == DjButtonPlayType.timed) ...[
+                      const SizedBox(height: 10),
+                      Text(
+                        'タッチ後再生時間: ${djTouchSec.toStringAsFixed(1)}秒（重ね再生対応）',
+                      ),
+                      Slider(
+                        min: 0.2,
+                        max: 15.0,
+                        divisions: 148,
+                        value: djTouchSec.clamp(0.2, 15.0),
+                        onChanged: (v) {
+                          setLocal(() => djTouchSec = v);
+                          schedulePreview(
+                            startSec,
+                            volume,
+                            durationMs: (v * 1000).round(),
+                          );
+                        },
+                      ),
+                    ],
+                    const SizedBox(height: 10),
+                  ],
                   Text('開始位置: ${startSec.toStringAsFixed(1)}秒'),
                   Slider(
                     min: 0.0,
@@ -666,6 +751,8 @@ class _MuseumHomePageState extends State<MuseumHomePage>
         (startSec * 1000).round(),
         allowEnd ? (endSec * 1000).round() : null,
         volume,
+        djPlayType,
+        (djTouchSec * 1000).round(),
       );
     }
   }
@@ -720,7 +807,11 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       text: '奇跡の15秒 #${controller.revivalClips.length + 1}',
     );
 
-    void scheduleClipPreview(double seekSec, double volumeVal, {int durMs = 2500}) {
+    void scheduleClipPreview(
+      double seekSec,
+      double volumeVal, {
+      int durMs = 2500,
+    }) {
       lastPreviewSec = seekSec;
       debounce?.cancel();
       debounce = Timer(const Duration(milliseconds: 120), () {
@@ -1031,39 +1122,50 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     }
   }
 
-  Future<void> _showTurntableSettingsDialog(int deckIndex) async {
+  Future<void> _showTurntableSettingsDialog() async {
     await controller.stopAllPlayback();
 
-    final isA = deckIndex == 0;
-    String? selectedBtnId =
-        isA ? controller.deckAButtonId : controller.deckBButtonId;
-    double sens =
-        isA ? controller.deckASensitivity : controller.deckBSensitivity;
+    int selectedSlot = controller.activeTurntableSlot;
+    final List<DjTrackSlot?> draftTracks = List<DjTrackSlot?>.generate(
+      MuseumController.maxTurntableTracks,
+      (i) {
+        final t = controller.turntableTracks[i];
+        return t == null
+            ? null
+            : DjTrackSlot(
+                title: t.title,
+                filePath: t.filePath,
+                durationMs: t.durationMs,
+                volume: t.volume,
+              );
+      },
+    );
 
-    SoundButtonModel? findSelectedBtn() =>
-        selectedBtnId != null ? controller.findButtonById(selectedBtnId!) : null;
+    double sens = controller.turntableSensitivity;
+    DjTrackSlot? activeDraft() => draftTracks[selectedSlot];
 
-    final initialBtn = findSelectedBtn();
-    double maxSec = initialBtn?.durationMs != null
-        ? max(1.0, initialBtn!.durationMs! / 1000)
+    double maxSec = activeDraft()?.durationMs != null
+        ? max(1.0, activeDraft()!.durationMs! / 1000)
         : 60.0;
     double startSec =
-        ((isA ? controller.deckAStartMs : controller.deckBStartMs) / 1000)
-            .clamp(0.0, maxSec);
-    final rawEndMs = isA ? controller.deckAEndMs : controller.deckBEndMs;
-    double endSec =
-        (rawEndMs != null ? rawEndMs / 1000 : maxSec).clamp(startSec, maxSec);
+        (controller.turntableStartMs / 1000).clamp(0.0, maxSec);
+    double endSec = (controller.turntableEndMs != null
+            ? controller.turntableEndMs! / 1000
+            : maxSec)
+        .clamp(startSec, maxSec);
+    double vol = activeDraft()?.volume ?? 1.0;
+
     Timer? debounce;
 
-    void scheduleDeckPreview(double seekSec, {int durMs = 2200}) {
-      final b = findSelectedBtn();
-      if (b == null) return;
+    void scheduleTrackPreview(double seekSec, double volumeVal, {int durMs = 2200}) {
+      final t = activeDraft();
+      if (t == null || t.filePath.isEmpty) return;
       debounce?.cancel();
       debounce = Timer(const Duration(milliseconds: 120), () {
         controller.previewAudio(
-          filePath: b.filePath,
+          filePath: t.filePath,
           seekMs: (seekSec * 1000).round(),
-          volume: b.volume,
+          volume: volumeVal,
           durationMs: durMs,
         );
       });
@@ -1072,96 +1174,212 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (sCtx, setLocal) => AlertDialog(
-          backgroundColor: const Color(0xFF151522),
-          title: Text('ターンテーブル ${isA ? 'A' : 'B'} 設定'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text('割り当てボタン', style: TextStyle(fontSize: 12)),
-                DropdownButton<String?>(
-                  isExpanded: true,
-                  value: selectedBtnId,
-                  items: [
-                    const DropdownMenuItem<String?>(
-                      value: null,
-                      child: Text('未割り当て'),
-                    ),
-                    ...controller.allAvailableButtons.map(
-                      (b) => DropdownMenuItem<String?>(
-                        value: b.id,
-                        child: Text(b.title, overflow: TextOverflow.ellipsis),
-                      ),
-                    ),
-                  ],
-                  onChanged: (v) {
-                    setLocal(() {
-                      selectedBtnId = v;
-                      final b = findSelectedBtn();
-                      maxSec = b?.durationMs != null
-                          ? max(1.0, b!.durationMs! / 1000)
-                          : 60.0;
-                      startSec = 0.0;
-                      endSec = maxSec;
-                    });
-                    scheduleDeckPreview(startSec);
-                  },
-                ),
-                const SizedBox(height: 10),
-                Text('開始位置: ${startSec.toStringAsFixed(1)}秒'),
-                Slider(
-                  min: 0.0,
-                  max: max(0.5, maxSec - 0.5),
-                  value: startSec.clamp(0.0, max(0.5, maxSec - 0.5)),
-                  onChanged: (v) {
-                    setLocal(() {
-                      startSec = v;
-                      if (endSec < startSec + 0.5) {
-                        endSec = min(maxSec, startSec + 0.5);
-                      }
-                    });
-                    scheduleDeckPreview(startSec);
-                  },
-                ),
-                Text('終了位置: ${endSec.toStringAsFixed(1)}秒'),
-                Slider(
-                  min: min(maxSec, startSec + 0.5),
-                  max: max(1.0, maxSec),
-                  value: endSec.clamp(
-                    min(maxSec, startSec + 0.5),
-                    max(1.0, maxSec),
+        builder: (sCtx, setLocal) {
+          final currentDraft = activeDraft();
+          return AlertDialog(
+            backgroundColor: const Color(0xFF151522),
+            title: const Text('ターンテーブル設定（最大3曲）'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    '登録スロット（1〜3）',
+                    style: TextStyle(fontSize: 12, color: Colors.white70),
                   ),
-                  onChanged: (v) {
-                    setLocal(() {
-                      endSec = max(startSec + 0.5, v).clamp(0.0, maxSec);
-                    });
-                    scheduleDeckPreview(max(startSec, endSec - 2.0));
-                  },
-                ),
-                Text('操作感度: ${sens.toStringAsFixed(1)}x'),
-                Slider(
-                  min: 0.5,
-                  max: 3.0,
-                  divisions: 25,
-                  value: sens,
-                  onChanged: (v) => setLocal(() => sens = v),
-                ),
-              ],
+                  const SizedBox(height: 6),
+                  Row(
+                    children: List.generate(
+                      MuseumController.maxTurntableTracks,
+                      (idx) {
+                        final isSelected = selectedSlot == idx;
+                        final hasTrack = draftTracks[idx] != null;
+                        return Expanded(
+                          child: Padding(
+                            padding: EdgeInsets.only(
+                              right: idx < MuseumController.maxTurntableTracks - 1
+                                  ? 6
+                                  : 0,
+                            ),
+                            child: ChoiceChip(
+                              label: Text(
+                                '${idx + 1}${hasTrack ? '●' : ''}',
+                                style: const TextStyle(fontSize: 12),
+                              ),
+                              selected: isSelected,
+                              onSelected: (_) {
+                                setLocal(() {
+                                  selectedSlot = idx;
+                                  final t = activeDraft();
+                                  maxSec = t?.durationMs != null
+                                      ? max(1.0, t!.durationMs! / 1000)
+                                      : 60.0;
+                                  startSec = 0.0;
+                                  endSec = maxSec;
+                                  vol = t?.volume ?? 1.0;
+                                });
+                              },
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF1E1E30),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: Colors.white12),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          currentDraft?.title ?? 'スロット ${selectedSlot + 1}：未登録',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: FilledButton.icon(
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: const Color(0xFF00F0FF),
+                                  foregroundColor: Colors.black,
+                                ),
+                                onPressed: () async {
+                                  final (cand, err) =
+                                      await controller.pickAudioFile();
+                                  if (err != null && mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(content: Text(err)),
+                                    );
+                                    return;
+                                  }
+                                  if (cand == null) return;
+                                  setLocal(() {
+                                    final newSlot = DjTrackSlot(
+                                      title: cand.title,
+                                      filePath: cand.filePath,
+                                      durationMs: cand.durationMs,
+                                      volume: 1.0,
+                                    );
+                                    draftTracks[selectedSlot] = newSlot;
+                                    maxSec = cand.durationMs != null
+                                        ? max(1.0, cand.durationMs! / 1000)
+                                        : 60.0;
+                                    startSec = 0.0;
+                                    endSec = maxSec;
+                                    vol = 1.0;
+                                  });
+                                  scheduleTrackPreview(0.0, 1.0);
+                                },
+                                icon: const Icon(Icons.audio_file, size: 16),
+                                label: Text(
+                                  currentDraft == null ? '音楽登録' : '曲を変更',
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            if (currentDraft != null) ...[
+                              const SizedBox(width: 8),
+                              IconButton(
+                                tooltip: 'スロット解除',
+                                onPressed: () {
+                                  setLocal(() {
+                                    draftTracks[selectedSlot] = null;
+                                    startSec = 0.0;
+                                    endSec = 60.0;
+                                    maxSec = 60.0;
+                                  });
+                                },
+                                icon: const Icon(
+                                  Icons.delete_outline,
+                                  color: Colors.redAccent,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Text('開始位置: ${startSec.toStringAsFixed(1)}秒'),
+                  Slider(
+                    min: 0.0,
+                    max: max(0.5, maxSec - 0.5),
+                    value: startSec.clamp(0.0, max(0.5, maxSec - 0.5)),
+                    onChanged: (v) {
+                      setLocal(() {
+                        startSec = v;
+                        if (endSec < startSec + 0.5) {
+                          endSec = min(maxSec, startSec + 0.5);
+                        }
+                      });
+                      scheduleTrackPreview(startSec, vol);
+                    },
+                  ),
+                  Text('終了位置: ${endSec.toStringAsFixed(1)}秒'),
+                  Slider(
+                    min: min(maxSec, startSec + 0.5),
+                    max: max(1.0, maxSec),
+                    value: endSec.clamp(
+                      min(maxSec, startSec + 0.5),
+                      max(1.0, maxSec),
+                    ),
+                    onChanged: (v) {
+                      setLocal(() {
+                        endSec = max(startSec + 0.5, v).clamp(0.0, maxSec);
+                      });
+                      scheduleTrackPreview(max(startSec, endSec - 2.0), vol);
+                    },
+                  ),
+                  Text('音量: ${(vol * 100).round()}%'),
+                  Slider(
+                    min: 0.0,
+                    max: 1.0,
+                    value: vol,
+                    onChanged: (v) {
+                      setLocal(() => vol = v);
+                      scheduleTrackPreview(startSec, vol);
+                    },
+                  ),
+                  Text('スクラッチ感度: ${sens.toStringAsFixed(1)}x'),
+                  Slider(
+                    min: 0.5,
+                    max: 3.0,
+                    divisions: 25,
+                    value: sens,
+                    onChanged: (v) => setLocal(() => sens = v),
+                  ),
+                ],
+              ),
             ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('キャンセル'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('適用'),
-            ),
-          ],
-        ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('キャンセル'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('適用（読込）'),
+              ),
+            ],
+          );
+        },
       ),
     );
 
@@ -1169,12 +1387,53 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     await controller.stopPreviewPlayback();
 
     if (ok == true) {
-      await controller.assignButtonToDeck(deckIndex, selectedBtnId);
-      await controller.updateDeckConfig(
-        deckIndex,
+      for (int i = 0; i < MuseumController.maxTurntableTracks; i++) {
+        final existing = controller.turntableTracks[i];
+        final next = draftTracks[i];
+        if (next == null) {
+          if (existing != null) {
+            await controller.clearTurntableSlot(i);
+          }
+        } else {
+          final changed = existing == null ||
+              existing.filePath != next.filePath ||
+              existing.title != next.title;
+          if (changed) {
+            await controller.registerTurntableTrack(
+              i,
+              next,
+              selectAfterRegister: i == selectedSlot,
+            );
+          } else {
+            existing.volume = next.volume;
+          }
+        }
+      }
+
+      if (controller.activeTurntableSlot != selectedSlot) {
+        await controller.selectTurntableSlot(selectedSlot);
+      }
+
+      await controller.updateTurntableConfig(
         startMs: (startSec * 1000).round(),
         endMs: (endSec * 1000).round(),
         sensitivity: sens,
+        volume: vol,
+      );
+    }
+  }
+
+  Future<void> _quickPickSlotTrack(int slotIndex) async {
+    await controller.stopAllPlayback();
+    final ok = await controller.pickAndRegisterTurntableTrack(slotIndex);
+    if (ok && mounted) {
+      final track = controller.turntableTracks[slotIndex];
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'スロット${slotIndex + 1}に「${track?.title ?? ''}」を登録・読込しました',
+          ),
+        ),
       );
     }
   }
@@ -1218,8 +1477,8 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                             if (controller.currentMode == PlayMode.dj)
                               SizedBox(
                                 height:
-                                    max(180.0, screenHeight * 0.30).toDouble(),
-                                child: _buildDualTurntables(),
+                                    max(190.0, screenHeight * 0.31).toDouble(),
+                                child: _buildSingleTurntable(),
                               ),
                           ],
                         ),
@@ -1709,7 +1968,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
         itemBuilder: (_, idx) {
           final btn = buttons[idx];
           final isPlaying = controller.activeButtonIds.contains(btn.id);
-          final deckLetter = controller.pinnedDeckLetter(btn.id);
+          final isTimed = btn.djPlayType == DjButtonPlayType.timed;
           return Container(
             key: keys[idx],
             padding: const EdgeInsets.all(8),
@@ -1719,10 +1978,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                   : const Color(0xFF171724),
               borderRadius: BorderRadius.circular(12),
               border: Border.all(
-                width: deckLetter.isNotEmpty ? 2 : 1,
-                color: deckLetter.isNotEmpty
-                    ? const Color(0xFF00F0FF)
-                    : (isPlaying ? const Color(0xFFFF2A85) : Colors.white12),
+                color: isPlaying ? const Color(0xFFFF2A85) : Colors.white12,
               ),
             ),
             child: Column(
@@ -1730,7 +1986,30 @@ class _MuseumHomePageState extends State<MuseumHomePage>
               children: [
                 Row(
                   children: [
-                    if (deckLetter.isNotEmpty) _deckBadge(deckLetter),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 5,
+                        vertical: 1,
+                      ),
+                      decoration: BoxDecoration(
+                        color: isTimed
+                            ? const Color(0xFF00F0FF).withOpacity(0.2)
+                            : Colors.white12,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: Text(
+                        isTimed
+                            ? '${(btn.djTouchDurationMs / 1000).toStringAsFixed(1)}s重ね'
+                            : '押下中',
+                        style: TextStyle(
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.bold,
+                          color: isTimed
+                              ? const Color(0xFF00F0FF)
+                              : Colors.white70,
+                        ),
+                      ),
+                    ),
                     const Spacer(),
                     InkWell(
                       onTap: () => _openButtonSettings(btn),
@@ -1772,7 +2051,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       itemBuilder: (_, idx) {
         final btn = buttons[idx];
         final isPlaying = controller.activeButtonIds.contains(btn.id);
-        final deckLetter = controller.pinnedDeckLetter(btn.id);
 
         Widget card({bool dragging = false}) {
           return Container(
@@ -1783,14 +2061,9 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                   : const Color(0xFF171724),
               borderRadius: BorderRadius.circular(12),
               border: Border.all(
-                width: deckLetter.isNotEmpty ? 2 : 1,
                 color: dragging
                     ? Colors.amber
-                    : (deckLetter.isNotEmpty
-                        ? const Color(0xFF00F0FF)
-                        : (isPlaying
-                            ? const Color(0xFFFF2A85)
-                            : Colors.white12)),
+                    : (isPlaying ? const Color(0xFFFF2A85) : Colors.white12),
               ),
             ),
             child: Column(
@@ -1798,7 +2071,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
               children: [
                 Row(
                   children: [
-                    if (deckLetter.isNotEmpty) _deckBadge(deckLetter),
                     const Spacer(),
                     InkWell(
                       onTap: () => _openButtonSettings(btn),
@@ -1865,148 +2137,157 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     );
   }
 
-  Widget _deckBadge(String letter) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-      decoration: BoxDecoration(
-        color: const Color(0xFF00F0FF),
-        borderRadius: BorderRadius.circular(4),
-      ),
-      child: Text(
-        letter,
-        style: const TextStyle(
-          fontSize: 10,
-          fontWeight: FontWeight.bold,
-          color: Colors.black,
-        ),
-      ),
-    );
-  }
+  Widget _buildSingleTurntable() {
+    final activeSlot = controller.activeTurntableSlot;
+    final activeTrack = controller.activeTurntableTrack;
+    final isPlaying = controller.turntablePlaying;
 
-  Widget _buildDualTurntables() {
     return Container(
       padding: const EdgeInsets.fromLTRB(10, 6, 10, 10),
       decoration: const BoxDecoration(
         color: Color(0xFF11111C),
         border: Border(top: BorderSide(color: Colors.white12)),
       ),
-      child: Row(
-        children: [
-          Expanded(
-            child: _buildTurntableDeck(
-              deckIndex: 0,
-              letter: 'A',
-              button: controller.deckAButton,
-              progress: controller.deckAProgress,
-              needleDown: controller.deckANeedleDown,
-              spinController: _turntableAController,
-            ),
+      child: Container(
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(
+          color: const Color(0xFF19192B),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: isPlaying ? const Color(0xFFFF2A85) : Colors.white12,
+            width: isPlaying ? 2 : 1,
           ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: _buildTurntableDeck(
-              deckIndex: 1,
-              letter: 'B',
-              button: controller.deckBButton,
-              progress: controller.deckBProgress,
-              needleDown: controller.deckBNeedleDown,
-              spinController: _turntableBController,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildTurntableDeck({
-    required int deckIndex,
-    required String letter,
-    required SoundButtonModel? button,
-    required double progress,
-    required bool needleDown,
-    required AnimationController spinController,
-  }) {
-    return Container(
-      padding: const EdgeInsets.all(8),
-      decoration: BoxDecoration(
-        color: const Color(0xFF19192B),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: needleDown ? const Color(0xFFFF2A85) : Colors.white12,
-          width: needleDown ? 2 : 1,
         ),
-      ),
-      child: Column(
-        children: [
-          Row(
-            children: [
-              _deckBadge(letter),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  button?.title ?? '未割当（ダブルタップで設定）',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
-                    color: button != null ? Colors.white : Colors.white38,
+        child: Column(
+          children: [
+            Row(
+              children: [
+                ...List.generate(MuseumController.maxTurntableTracks, (idx) {
+                  final hasTrack = controller.turntableTracks[idx] != null;
+                  final selected = activeSlot == idx;
+                  return Padding(
+                    padding: const EdgeInsets.only(right: 4),
+                    child: InkWell(
+                      onTap: () => controller.selectTurntableSlot(idx),
+                      borderRadius: BorderRadius.circular(6),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: selected
+                              ? const Color(0xFF00F0FF)
+                              : (hasTrack
+                                  ? const Color(0xFF282840)
+                                  : Colors.white10),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          '曲${idx + 1}',
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.bold,
+                            color: selected
+                                ? Colors.black
+                                : (hasTrack ? Colors.white : Colors.white38),
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                }),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: Text(
+                    activeTrack?.title ?? '未登録（中央または曲変更から登録）',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                      color: activeTrack != null ? Colors.white : Colors.white38,
+                    ),
                   ),
                 ),
-              ),
-              InkWell(
-                onTap: () => _showTurntableSettingsDialog(deckIndex),
-                child: const Icon(
-                  Icons.settings,
-                  size: 15,
-                  color: Colors.white70,
+                InkWell(
+                  onTap: () => _quickPickSlotTrack(activeSlot),
+                  borderRadius: BorderRadius.circular(6),
+                  child: const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.swap_horiz,
+                          size: 15,
+                          color: Color(0xFF00F0FF),
+                        ),
+                        SizedBox(width: 2),
+                        Text(
+                          '変更',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xFF00F0FF),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 5),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(4),
-            child: LinearProgressIndicator(
-              minHeight: 6,
-              value: progress.clamp(0.0, 1.0),
-              backgroundColor: Colors.black45,
-              valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFF00F0FF)),
+                const SizedBox(width: 4),
+                InkWell(
+                  onTap: _showTurntableSettingsDialog,
+                  child: const Icon(
+                    Icons.settings,
+                    size: 16,
+                    color: Colors.white70,
+                  ),
+                ),
+              ],
             ),
-          ),
-          const SizedBox(height: 6),
-          Expanded(
-            child: Center(
-              child: GestureDetector(
-                onDoubleTap: () => _showTurntableSettingsDialog(deckIndex),
+            const SizedBox(height: 5),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: LinearProgressIndicator(
+                minHeight: 6,
+                value: controller.turntableProgress.clamp(0.0, 1.0),
+                backgroundColor: Colors.black45,
+                valueColor:
+                    const AlwaysStoppedAnimation<Color>(Color(0xFF00F0FF)),
+              ),
+            ),
+            const SizedBox(height: 6),
+            Expanded(
+              child: Center(
                 child: LayoutBuilder(
                   builder: (_, constraints) {
                     final side = min(constraints.maxWidth, constraints.maxHeight);
                     final deckSize = Size(side, side);
+                    final centerDiameter = max(68.0, min(92.0, side * 0.56));
 
                     return SizedBox(
                       width: side,
                       height: side,
                       child: Listener(
                         onPointerDown: (e) => controller.onTurntablePointerDown(
-                          deckIndex,
                           e.localPosition,
                           deckSize,
                         ),
                         onPointerMove: (e) => controller.onTurntablePointerMove(
-                          deckIndex,
                           e.localPosition,
                           deckSize,
                         ),
-                        onPointerUp: (_) =>
-                            controller.onTurntablePointerUp(deckIndex),
-                        onPointerCancel: (_) =>
-                            controller.onTurntablePointerUp(deckIndex),
+                        onPointerUp: (e) =>
+                            controller.onTurntablePointerUp(e.localPosition),
+                        onPointerCancel: (e) =>
+                            controller.onTurntablePointerUp(e.localPosition),
                         child: Stack(
                           alignment: Alignment.center,
                           children: [
                             RotationTransition(
-                              turns: spinController,
+                              turns: _turntableSpinController,
                               child: Container(
                                 width: side,
                                 height: side,
@@ -2030,24 +2311,46 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                               ),
                             ),
                             GestureDetector(
-                              onTap: () => controller.toggleDeckNeedle(deckIndex),
+                              onTap: () => _quickPickSlotTrack(activeSlot),
+                              onLongPress: _showTurntableSettingsDialog,
                               child: Container(
-                                width: 42,
-                                height: 42,
+                                width: centerDiameter,
+                                height: centerDiameter,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                ),
                                 decoration: BoxDecoration(
                                   shape: BoxShape.circle,
-                                  color: const Color(0xFF0C0C16),
+                                  color: const Color(0xFF0C0C16).withOpacity(0.92),
                                   border: Border.all(
-                                    color: needleDown
+                                    color: isPlaying
                                         ? const Color(0xFFFF2A85)
                                         : const Color(0xFF00F0FF),
                                     width: 2,
                                   ),
                                 ),
-                                child: Icon(
-                                  needleDown ? Icons.pause : Icons.play_arrow,
-                                  color: Colors.white,
-                                  size: 22,
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    const Icon(
+                                      Icons.library_music,
+                                      size: 16,
+                                      color: Color(0xFF00F0FF),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      activeTrack == null
+                                          ? '曲登録'
+                                          : '曲${activeSlot + 1}変更',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.bold,
+                                        color: Colors.white,
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
                             ),
@@ -2059,8 +2362,8 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                 ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

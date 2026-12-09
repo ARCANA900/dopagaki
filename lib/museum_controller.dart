@@ -11,8 +11,13 @@ enum PlayMode {
   single, // 単発切替
   multi, // 同時再生（最大5曲）
   autoTimer, // 自動タイマー
-  dj, // DJモード（鍵盤なぞり再生・最大5同時・独立タブ・2ターンテーブル）
+  dj, // DJモード（鍵盤なぞり再生・最大5同時・独立タブ・1ターンテーブル）
   revival, // リバイバル（他モード録音・切り抜き15秒の展示再生）
+}
+
+enum DjButtonPlayType {
+  hold, // 押している間再生
+  timed, // 指定時間再生（重ね再生対応）
 }
 
 class PickedAudioCandidate {
@@ -40,6 +45,34 @@ class PickedAudioCandidate {
       );
 }
 
+class DjTrackSlot {
+  final String title;
+  final String filePath;
+  final int? durationMs;
+  double volume;
+
+  DjTrackSlot({
+    required this.title,
+    required this.filePath,
+    this.durationMs,
+    this.volume = 1.0,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'title': title,
+        'filePath': filePath,
+        'durationMs': durationMs,
+        'volume': volume,
+      };
+
+  factory DjTrackSlot.fromJson(Map<String, dynamic> json) => DjTrackSlot(
+        title: json['title'] as String? ?? '無題のトラック',
+        filePath: json['filePath'] as String? ?? '',
+        durationMs: json['durationMs'] as int?,
+        volume: ((json['volume'] as num?)?.toDouble() ?? 1.0).clamp(0.0, 1.0),
+      );
+}
+
 class SoundButtonModel {
   final String id;
   final String labelId;
@@ -50,6 +83,8 @@ class SoundButtonModel {
   int rangeStartMs; // 開始位置（ms）
   int? rangeEndMs; // 終了位置（ms）
   double volume; // 0.0〜1.0
+  DjButtonPlayType djPlayType; // DJモード用：押下中再生 / 指定時間再生
+  int djTouchDurationMs; // DJモード用：指定時間再生の長さ（ms）
 
   SoundButtonModel({
     required this.id,
@@ -61,6 +96,8 @@ class SoundButtonModel {
     this.rangeStartMs = 0,
     this.rangeEndMs,
     this.volume = 1.0,
+    this.djPlayType = DjButtonPlayType.hold,
+    this.djTouchDurationMs = 1500,
   });
 
   Map<String, dynamic> toJson() => {
@@ -73,20 +110,31 @@ class SoundButtonModel {
         'rangeStartMs': rangeStartMs,
         'rangeEndMs': rangeEndMs,
         'volume': volume,
+        'djPlayType': djPlayType.name,
+        'djTouchDurationMs': djTouchDurationMs,
       };
 
-  factory SoundButtonModel.fromJson(Map<String, dynamic> json) =>
-      SoundButtonModel(
-        id: json['id'] as String,
-        labelId: json['labelId'] as String,
-        title: json['title'] as String,
-        filePath: json['filePath'] as String,
-        durationMs: json['durationMs'] as int?,
-        dopagakiRandom: json['dopagakiRandom'] as bool? ?? false,
-        rangeStartMs: max(0, json['rangeStartMs'] as int? ?? 0),
-        rangeEndMs: json['rangeEndMs'] as int?,
-        volume: ((json['volume'] as num?)?.toDouble() ?? 1.0).clamp(0.0, 1.0),
-      );
+  factory SoundButtonModel.fromJson(Map<String, dynamic> json) {
+    final playTypeName = json['djPlayType'] as String?;
+    final parsedPlayType = DjButtonPlayType.values.firstWhere(
+      (e) => e.name == playTypeName,
+      orElse: () => DjButtonPlayType.hold,
+    );
+    return SoundButtonModel(
+      id: json['id'] as String,
+      labelId: json['labelId'] as String,
+      title: json['title'] as String,
+      filePath: json['filePath'] as String,
+      durationMs: json['durationMs'] as int?,
+      dopagakiRandom: json['dopagakiRandom'] as bool? ?? false,
+      rangeStartMs: max(0, json['rangeStartMs'] as int? ?? 0),
+      rangeEndMs: json['rangeEndMs'] as int?,
+      volume: ((json['volume'] as num?)?.toDouble() ?? 1.0).clamp(0.0, 1.0),
+      djPlayType: parsedPlayType,
+      djTouchDurationMs:
+          max(100, json['djTouchDurationMs'] as int? ?? 1500),
+    );
+  }
 }
 
 class LabelModel {
@@ -195,6 +243,20 @@ class _ActivePlayback {
   });
 }
 
+class _ActiveDjTimedSession {
+  final String sessionId;
+  final String buttonId;
+  final AudioPlayer player;
+  Timer? stopTimer;
+
+  _ActiveDjTimedSession({
+    required this.sessionId,
+    required this.buttonId,
+    required this.player,
+    this.stopTimer,
+  });
+}
+
 abstract class MonetizationGateway {
   Future<bool> showRewardedAdForExtraButtons();
   Future<bool> purchaseFullTabCapacity();
@@ -220,9 +282,11 @@ class MuseumController extends ChangeNotifier {
   static const int maxButtonsPerTab = 20;
   static const int defaultOwnedPerTab = 4;
   static const int maxConcurrentPlayers = 5;
+  static const int maxDjTimedOverlays = 8;
+  static const int maxTurntableTracks = 3;
   static const int maxRecordingBufferSec = 60;
   static const int maxClipDurationSec = 15;
-  static const String _storageKey = 'dopagaki_museum_state_v7';
+  static const String _storageKey = 'dopagaki_museum_state_v8';
 
   final MonetizationGateway monetization;
   final Random _rng = Random();
@@ -232,13 +296,14 @@ class MuseumController extends ChangeNotifier {
 
   final List<_ActivePlayback> _activePlaybacks = [];
 
-  // DJ鍵盤ポインター＆プレイヤー一元管理（長押し離し漏れ防止）
+  // DJ鍵盤ポインター＆プレイヤー一元管理（ホールド再生＋指定時間重ね再生）
   final Map<String, AudioPlayer> _djKeyPlayers = {};
   final Map<String, AudioPlayer> _djPreloadedPlayers = {};
   final Set<String> _djPreloadingIds = {};
   final Map<String, Timer> _djKeyEndTimers = {};
   final Map<int, String> _djPointerToButtonId = {};
   final Set<String> _pressedDjButtonIds = {};
+  final List<_ActiveDjTimedSession> _djTimedSessions = [];
 
   // ライブ試聴プレイヤー
   final AudioPlayer _previewPlayer = AudioPlayer();
@@ -270,23 +335,29 @@ class MuseumController extends ChangeNotifier {
   int autoIntervalSec = 30;
   bool isFullScreen = false;
 
-  // DJターンテーブル状態（左: A、右: B）
-  final AudioPlayer _deckAPlayer = AudioPlayer();
-  final AudioPlayer _deckBPlayer = AudioPlayer();
-  String? deckAButtonId;
-  String? deckBButtonId;
-  bool deckANeedleDown = false;
-  bool deckBNeedleDown = false;
-  double deckAProgress = 0.0;
-  double deckBProgress = 0.0;
-  int deckAStartMs = 0;
-  int? deckAEndMs;
-  int deckBStartMs = 0;
-  int? deckBEndMs;
-  double deckASensitivity = 1.0;
-  double deckBSensitivity = 1.0;
-  double? _lastAngleA;
-  double? _lastAngleB;
+  // 1ターンテーブル状態（最大3曲の音楽ファイルを直接登録＆事前読み込み）
+  final List<DjTrackSlot?> turntableTracks =
+      List<DjTrackSlot?>.filled(maxTurntableTracks, null);
+  final List<AudioPlayer> _turntableSlotPlayers =
+      List<AudioPlayer>.generate(maxTurntableTracks, (_) => AudioPlayer());
+  final List<bool> _turntableSlotPreloaded =
+      List<bool>.filled(maxTurntableTracks, false);
+  final List<StreamSubscription<Duration>> _turntablePosSubs = [];
+
+  int activeTurntableSlot = 0;
+  bool turntablePlaying = false;
+  double turntableProgress = 0.0;
+  int turntableStartMs = 0;
+  int? turntableEndMs;
+  double turntableSensitivity = 1.0;
+
+  double? _lastTurntableAngle;
+  DateTime? _lastTurntableMoveAt;
+  DateTime? _lastTurntableSeekAt;
+  Offset? _turntableDownPos;
+  DateTime? _turntableDownAt;
+  bool _turntableDragged = false;
+  bool _isScratching = false;
 
   // リバイバル録音（他モード共通：最大60秒リング更新）＆切り抜き展示（最大15秒）
   bool isRecordingBuffer = false;
@@ -322,31 +393,67 @@ class MuseumController extends ChangeNotifier {
         for (final l in [...standardLabels, ...djLabels]) ...l.buttons,
       ];
 
-  SoundButtonModel? get deckAButton =>
-      deckAButtonId == null ? null : findButtonById(deckAButtonId!);
+  DjTrackSlot? get activeTurntableTrack =>
+      turntableTracks[activeTurntableSlot.clamp(0, maxTurntableTracks - 1)];
 
-  SoundButtonModel? get deckBButton =>
-      deckBButtonId == null ? null : findButtonById(deckBButtonId!);
+  AudioPlayer get _activeTurntablePlayer =>
+      _turntableSlotPlayers[activeTurntableSlot.clamp(0, maxTurntableTracks - 1)];
+
+  bool get isTurntableScratching => _isScratching;
 
   List<String> get activeButtonIds {
-    final ids = <String>[
+    final ids = <String>{
       ..._activePlaybacks.map((p) => p.buttonId),
       ..._pressedDjButtonIds,
-    ];
-    if (deckANeedleDown && deckAButtonId != null) ids.add(deckAButtonId!);
-    if (deckBNeedleDown && deckBButtonId != null) ids.add(deckBButtonId!);
-    return ids;
-  }
-
-  String pinnedDeckLetter(String buttonId) {
-    if (deckAButtonId == buttonId) return 'A';
-    if (deckBButtonId == buttonId) return 'B';
-    return '';
+      ..._djTimedSessions.map((s) => s.buttonId),
+    };
+    return ids.toList();
   }
 
   Future<void> init() async {
+    _bindTurntablePositionListeners();
     await _loadFromStorage();
+    await _preloadAllTurntableSlots();
     notifyListeners();
+  }
+
+  void _bindTurntablePositionListeners() {
+    for (final sub in _turntablePosSubs) {
+      sub.cancel();
+    }
+    _turntablePosSubs.clear();
+
+    for (int i = 0; i < maxTurntableTracks; i++) {
+      final player = _turntableSlotPlayers[i];
+      final sub = player.positionStream.listen((pos) {
+        if (i != activeTurntableSlot) return;
+        final track = turntableTracks[i];
+        if (track == null) return;
+        final totalMs =
+            track.durationMs ?? player.duration?.inMilliseconds ?? 0;
+        if (totalMs <= 0) return;
+
+        final posMs = pos.inMilliseconds;
+        final endBound = turntableEndMs;
+        if (endBound != null &&
+            endBound > turntableStartMs &&
+            posMs >= endBound &&
+            player.playing &&
+            !_isScratching) {
+          unawaited(pauseTurntable());
+          return;
+        }
+
+        if (!_isScratching) {
+          final nextProg = (posMs / totalMs).clamp(0.0, 1.0).toDouble();
+          if ((nextProg - turntableProgress).abs() >= 0.002) {
+            turntableProgress = nextProg;
+            notifyListeners();
+          }
+        }
+      });
+      _turntablePosSubs.add(sub);
+    }
   }
 
   Future<void> _loadFromStorage() async {
@@ -391,21 +498,28 @@ class MuseumController extends ChangeNotifier {
         ..clear()
         ..addAll(loadedClips);
 
-      deckAButtonId = data['deckAButtonId'] as String?;
-      deckBButtonId = data['deckBButtonId'] as String?;
-      deckAStartMs = data['deckAStartMs'] as int? ?? 0;
-      deckAEndMs = data['deckAEndMs'] as int?;
-      deckBStartMs = data['deckBStartMs'] as int? ?? 0;
-      deckBEndMs = data['deckBEndMs'] as int?;
-      deckASensitivity = (data['deckASensitivity'] as num?)?.toDouble() ?? 1.0;
-      deckBSensitivity = (data['deckBSensitivity'] as num?)?.toDouble() ?? 1.0;
+      final loadedTracks = (data['turntableTracks'] as List?) ?? [];
+      for (int i = 0; i < maxTurntableTracks; i++) {
+        if (i < loadedTracks.length && loadedTracks[i] != null) {
+          final parsed = DjTrackSlot.fromJson(
+            Map<String, dynamic>.from(loadedTracks[i]),
+          );
+          turntableTracks[i] =
+              parsed.filePath.isNotEmpty ? parsed : null;
+        } else {
+          turntableTracks[i] = null;
+        }
+      }
 
-      if (deckAButtonId != null && findButtonById(deckAButtonId!) == null) {
-        deckAButtonId = null;
-      }
-      if (deckBButtonId != null && findButtonById(deckBButtonId!) == null) {
-        deckBButtonId = null;
-      }
+      activeTurntableSlot = (data['activeTurntableSlot'] as int? ?? 0)
+          .clamp(0, maxTurntableTracks - 1)
+          .toInt();
+      turntableStartMs = max(0, data['turntableStartMs'] as int? ?? 0);
+      turntableEndMs = data['turntableEndMs'] as int?;
+      turntableSensitivity =
+          ((data['turntableSensitivity'] as num?)?.toDouble() ?? 1.0)
+              .clamp(0.5, 3.0)
+              .toDouble();
     } catch (_) {}
   }
 
@@ -419,14 +533,12 @@ class MuseumController extends ChangeNotifier {
         'djLabels': djLabels.map((l) => l.toJson()).toList(),
         'activeDjLabelId': activeDjLabelId,
         'revivalClips': revivalClips.map((c) => c.toJson()).toList(),
-        'deckAButtonId': deckAButtonId,
-        'deckBButtonId': deckBButtonId,
-        'deckAStartMs': deckAStartMs,
-        'deckAEndMs': deckAEndMs,
-        'deckBStartMs': deckBStartMs,
-        'deckBEndMs': deckBEndMs,
-        'deckASensitivity': deckASensitivity,
-        'deckBSensitivity': deckBSensitivity,
+        'turntableTracks':
+            turntableTracks.map((t) => t?.toJson()).toList(),
+        'activeTurntableSlot': activeTurntableSlot,
+        'turntableStartMs': turntableStartMs,
+        'turntableEndMs': turntableEndMs,
+        'turntableSensitivity': turntableSensitivity,
       });
       await prefs.setString(_storageKey, payload);
     } catch (_) {}
@@ -559,6 +671,8 @@ class MuseumController extends ChangeNotifier {
     required int rangeStartMs,
     int? rangeEndMs,
     required double volume,
+    DjButtonPlayType djPlayType = DjButtonPlayType.hold,
+    int djTouchDurationMs = 1500,
   }) async {
     final lbl = currentLabel;
     if (lbl.remainingButtons <= 0 || lbl.buttons.length >= maxButtonsPerTab) {
@@ -582,6 +696,8 @@ class MuseumController extends ChangeNotifier {
       rangeStartMs: safeStart,
       rangeEndMs: safeEnd,
       volume: volume.clamp(0.0, 1.0),
+      djPlayType: isDj ? djPlayType : DjButtonPlayType.hold,
+      djTouchDurationMs: max(100, djTouchDurationMs),
     );
 
     lbl.buttons.add(button);
@@ -613,6 +729,8 @@ class MuseumController extends ChangeNotifier {
     required int rangeStartMs,
     int? rangeEndMs,
     required double volume,
+    DjButtonPlayType? djPlayType,
+    int? djTouchDurationMs,
   }) {
     for (final lbl in [...standardLabels, ...djLabels]) {
       for (final btn in lbl.buttons) {
@@ -627,6 +745,14 @@ class MuseumController extends ChangeNotifier {
               ? max(safeStart + 200, rangeEndMs)
               : null;
           btn.volume = volume.clamp(0.0, 1.0);
+          if (lbl.isDjTab) {
+            if (djPlayType != null) {
+              btn.djPlayType = djPlayType;
+            }
+            if (djTouchDurationMs != null) {
+              btn.djTouchDurationMs = max(100, djTouchDurationMs);
+            }
+          }
           break;
         }
       }
@@ -638,17 +764,8 @@ class MuseumController extends ChangeNotifier {
   Future<void> deleteButton(String buttonId) async {
     await _stopPlaybackByButtonId(buttonId);
     await releaseDjKey(buttonId);
+    await _stopDjTimedSessionsByButtonId(buttonId);
     await _disposePreloadedDjPlayers(onlyButtonId: buttonId);
-    if (deckAButtonId == buttonId) {
-      deckAButtonId = null;
-      deckANeedleDown = false;
-      await _deckAPlayer.stop();
-    }
-    if (deckBButtonId == buttonId) {
-      deckBButtonId = null;
-      deckBNeedleDown = false;
-      await _deckBPlayer.stop();
-    }
     for (final lbl in [...standardLabels, ...djLabels]) {
       lbl.buttons.removeWhere((b) => b.id == buttonId);
     }
@@ -656,26 +773,347 @@ class MuseumController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> assignButtonToDeck(int deckIndex, String? buttonId) async {
-    await _pulseFeedback();
-    if (deckIndex == 0) {
-      deckAButtonId = buttonId;
-      deckAProgress = 0.0;
-      deckAStartMs = 0;
-      deckAEndMs = null;
-      deckANeedleDown = false;
-      await _deckAPlayer.stop();
-    } else {
-      deckBButtonId = buttonId;
-      deckBProgress = 0.0;
-      deckBStartMs = 0;
-      deckBEndMs = null;
-      deckBNeedleDown = false;
-      await _deckBPlayer.stop();
+  // =========================================================================
+  // 1ターンテーブル管理（最大3曲登録・登録時プリロード・スクラッチ・タップ停止）
+  // =========================================================================
+
+  Future<void> _preloadAllTurntableSlots() async {
+    for (int i = 0; i < maxTurntableTracks; i++) {
+      final track = turntableTracks[i];
+      if (track != null && track.filePath.isNotEmpty) {
+        await _preloadTurntableSlot(i, track);
+      }
     }
+  }
+
+  Future<void> _preloadTurntableSlot(int slotIndex, DjTrackSlot track) async {
+    if (slotIndex < 0 || slotIndex >= maxTurntableTracks) return;
+    final player = _turntableSlotPlayers[slotIndex];
+    try {
+      await player.pause();
+      await player.setFilePath(track.filePath);
+      await player.setVolume(track.volume.clamp(0.0, 1.0));
+      await player.setLoopMode(LoopMode.off);
+      await player.setSpeed(1.0);
+      await player.seek(Duration.zero);
+      _turntableSlotPreloaded[slotIndex] = true;
+    } catch (_) {
+      _turntableSlotPreloaded[slotIndex] = false;
+    }
+  }
+
+  Future<bool> pickAndRegisterTurntableTrack(int slotIndex) async {
+    if (slotIndex < 0 || slotIndex >= maxTurntableTracks) return false;
+    final (candidate, _) = await pickAudioFile();
+    if (candidate == null) return false;
+
+    final track = DjTrackSlot(
+      title: candidate.title,
+      filePath: candidate.filePath,
+      durationMs: candidate.durationMs,
+      volume: 1.0,
+    );
+    await registerTurntableTrack(slotIndex, track);
+    return true;
+  }
+
+  Future<void> registerTurntableTrack(
+    int slotIndex,
+    DjTrackSlot track, {
+    bool selectAfterRegister = true,
+  }) async {
+    if (slotIndex < 0 || slotIndex >= maxTurntableTracks) return;
+    await _pulseFeedback();
+
+    if (slotIndex == activeTurntableSlot && turntablePlaying) {
+      await pauseTurntable();
+    }
+
+    turntableTracks[slotIndex] = track;
+    await _preloadTurntableSlot(slotIndex, track);
+
+    if (selectAfterRegister) {
+      activeTurntableSlot = slotIndex;
+      turntableStartMs = 0;
+      turntableEndMs = null;
+      turntableProgress = 0.0;
+      turntablePlaying = false;
+      _isScratching = false;
+      recordingSourceFilePath = track.filePath;
+    }
+
     await _saveToStorage();
     notifyListeners();
   }
+
+  Future<void> clearTurntableSlot(int slotIndex) async {
+    if (slotIndex < 0 || slotIndex >= maxTurntableTracks) return;
+    final player = _turntableSlotPlayers[slotIndex];
+    try {
+      await player.stop();
+      await player.setSpeed(1.0);
+    } catch (_) {}
+    turntableTracks[slotIndex] = null;
+    _turntableSlotPreloaded[slotIndex] = false;
+
+    if (slotIndex == activeTurntableSlot) {
+      turntablePlaying = false;
+      turntableProgress = 0.0;
+      turntableStartMs = 0;
+      turntableEndMs = null;
+      _isScratching = false;
+    }
+
+    await _saveToStorage();
+    notifyListeners();
+  }
+
+  Future<void> selectTurntableSlot(int slotIndex) async {
+    if (slotIndex < 0 || slotIndex >= maxTurntableTracks) return;
+    if (slotIndex == activeTurntableSlot) return;
+
+    await _pulseFeedback();
+    final wasPlaying = turntablePlaying;
+    await pauseTurntable();
+
+    activeTurntableSlot = slotIndex;
+    turntableStartMs = 0;
+    turntableEndMs = null;
+    turntableProgress = 0.0;
+    _isScratching = false;
+
+    final track = activeTurntableTrack;
+    if (track != null) {
+      recordingSourceFilePath = track.filePath;
+      final player = _activeTurntablePlayer;
+      if (!_turntableSlotPreloaded[slotIndex] || player.audioSource == null) {
+        await _preloadTurntableSlot(slotIndex, track);
+      } else {
+        try {
+          await player.setSpeed(1.0);
+          await player.seek(Duration.zero);
+        } catch (_) {}
+      }
+
+      if (wasPlaying) {
+        await resumeTurntable();
+      }
+    }
+
+    await _saveToStorage();
+    notifyListeners();
+  }
+
+  Future<void> resumeTurntable() async {
+    final track = activeTurntableTrack;
+    if (track == null) return;
+    await stopPreviewPlayback();
+    recordingSourceFilePath = track.filePath;
+
+    final player = _activeTurntablePlayer;
+    if (!_turntableSlotPreloaded[activeTurntableSlot] ||
+        player.audioSource == null) {
+      await _preloadTurntableSlot(activeTurntableSlot, track);
+    }
+
+    final totalMs =
+        track.durationMs ?? player.duration?.inMilliseconds ?? 60000;
+    final seekMs = max(
+      turntableStartMs,
+      (totalMs * turntableProgress).round().clamp(0, max(0, totalMs - 100)),
+    ).toInt();
+
+    try {
+      await player.setVolume(track.volume.clamp(0.0, 1.0));
+      await player.setSpeed(1.0);
+      await player.seek(Duration(milliseconds: seekMs));
+      unawaited(player.play());
+      turntablePlaying = true;
+    } catch (_) {
+      turntablePlaying = false;
+    }
+    notifyListeners();
+  }
+
+  Future<void> pauseTurntable() async {
+    _lastTurntableAngle = null;
+    _lastTurntableMoveAt = null;
+    _isScratching = false;
+    try {
+      final player = _activeTurntablePlayer;
+      await player.setSpeed(1.0);
+      await player.pause();
+    } catch (_) {}
+    turntablePlaying = false;
+    notifyListeners();
+  }
+
+  void onTurntablePointerDown(Offset localPos, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    _lastTurntableAngle =
+        atan2(localPos.dy - center.dy, localPos.dx - center.dx);
+    _lastTurntableMoveAt = DateTime.now();
+    _turntableDownPos = localPos;
+    _turntableDownAt = DateTime.now();
+    _turntableDragged = false;
+  }
+
+  Future<void> onTurntablePointerMove(Offset localPos, Size size) async {
+    final track = activeTurntableTrack;
+    if (track == null) return;
+    recordingSourceFilePath = track.filePath;
+
+    if (_turntableDownPos != null &&
+        (localPos - _turntableDownPos!).distance > 8.0) {
+      _turntableDragged = true;
+      _isScratching = true;
+    }
+
+    final center = Offset(size.width / 2, size.height / 2);
+    final angle = atan2(localPos.dy - center.dy, localPos.dx - center.dx);
+    final now = DateTime.now();
+
+    final prevAngle = _lastTurntableAngle;
+    final prevTime = _lastTurntableMoveAt;
+    _lastTurntableAngle = angle;
+    _lastTurntableMoveAt = now;
+    if (prevAngle == null || prevTime == null) return;
+
+    double deltaAngle = angle - prevAngle;
+    if (deltaAngle > pi) deltaAngle -= 2 * pi;
+    if (deltaAngle < -pi) deltaAngle += 2 * pi;
+
+    final dtSec = max(0.004, now.difference(prevTime).inMilliseconds / 1000.0);
+    // 角速度（rad/s）に応じて 0.30x（ゆっくり撫でる）〜 2.60x（素早くこする）へ連続変換
+    final angularVelocity = deltaAngle.abs() / dtSec;
+    final normalizedVel = (angularVelocity / 14.0).clamp(0.0, 1.0);
+    final targetSpeed = (0.30 + pow(normalizedVel, 0.85) * 2.30)
+        .clamp(0.30, 2.60)
+        .toDouble();
+
+    final player = _activeTurntablePlayer;
+    final totalMs =
+        track.durationMs ?? player.duration?.inMilliseconds ?? 60000;
+    if (totalMs <= 0) return;
+
+    final minProg = (turntableStartMs / totalMs).clamp(0.0, 1.0);
+    final maxProg = turntableEndMs != null
+        ? (turntableEndMs! / totalMs).clamp(minProg, 1.0)
+        : 1.0;
+
+    final nextProg =
+        (turntableProgress + (deltaAngle / (2 * pi)) * turntableSensitivity)
+            .clamp(minProg, maxProg)
+            .toDouble();
+    turntableProgress = nextProg;
+
+    final seekMs =
+        (totalMs * nextProg).round().clamp(0, max(0, totalMs - 80)).toInt();
+
+    try {
+      if (!_turntableSlotPreloaded[activeTurntableSlot] ||
+          player.audioSource == null) {
+        await _preloadTurntableSlot(activeTurntableSlot, track);
+      }
+
+      unawaited(player.setVolume(track.volume.clamp(0.0, 1.0)));
+      unawaited(player.setSpeed(targetSpeed));
+
+      // シーク過多によるプチ音・遅延を防ぐため、方向反転または45ms間隔でシーク
+      final directionReversed = deltaAngle < -0.015;
+      final elapsedSeekMs = _lastTurntableSeekAt == null
+          ? 999
+          : now.difference(_lastTurntableSeekAt!).inMilliseconds;
+      if (directionReversed || elapsedSeekMs >= 45) {
+        _lastTurntableSeekAt = now;
+        unawaited(player.seek(Duration(milliseconds: seekMs)));
+      }
+
+      if (!player.playing) {
+        unawaited(player.play());
+      }
+      turntablePlaying = true;
+    } catch (_) {}
+
+    notifyListeners();
+  }
+
+  Future<void> onTurntablePointerUp([Offset? localPos]) async {
+    final elapsedMs = _turntableDownAt != null
+        ? DateTime.now().difference(_turntableDownAt!).inMilliseconds
+        : 9999;
+    final movedDist = (localPos != null && _turntableDownPos != null)
+        ? (localPos - _turntableDownPos!).distance
+        : (_turntableDragged ? 999.0 : 0.0);
+    final isTap = !_turntableDragged && movedDist <= 8.0 && elapsedMs <= 280;
+
+    _lastTurntableAngle = null;
+    _lastTurntableMoveAt = null;
+    _turntableDownPos = null;
+    _turntableDownAt = null;
+    _turntableDragged = false;
+    _isScratching = false;
+
+    final track = activeTurntableTrack;
+    if (track == null) {
+      notifyListeners();
+      return;
+    }
+
+    final player = _activeTurntablePlayer;
+    try {
+      if (isTap && turntablePlaying) {
+        // 再生中にターンテーブルをタップしたら一時停止
+        await player.setSpeed(1.0);
+        await player.pause();
+        turntablePlaying = false;
+      } else {
+        // 操作後に指を離したら等速（1.0x）のまま再生を継続
+        await player.setSpeed(1.0);
+        if (!player.playing) {
+          unawaited(player.play());
+        }
+        turntablePlaying = true;
+      }
+    } catch (_) {}
+
+    notifyListeners();
+  }
+
+  Future<void> updateTurntableConfig({
+    required int startMs,
+    int? endMs,
+    required double sensitivity,
+    double? volume,
+  }) async {
+    final clampedSens = sensitivity.clamp(0.5, 3.0).toDouble();
+    final track = activeTurntableTrack;
+    final totalMs = track?.durationMs ?? 60000;
+    final safeStart = startMs.clamp(0, max(0, totalMs - 500)).toInt();
+    final safeEnd = endMs != null
+        ? endMs.clamp(safeStart + 500, max(safeStart + 500, totalMs)).toInt()
+        : null;
+
+    turntableStartMs = safeStart;
+    turntableEndMs = safeEnd;
+    turntableSensitivity = clampedSens;
+    turntableProgress =
+        totalMs > 0 ? (safeStart / totalMs).clamp(0.0, 1.0).toDouble() : 0.0;
+
+    if (track != null && volume != null) {
+      track.volume = volume.clamp(0.0, 1.0).toDouble();
+      try {
+        await _activeTurntablePlayer.setVolume(track.volume);
+      } catch (_) {}
+    }
+
+    await _saveToStorage();
+    notifyListeners();
+  }
+
+  // =========================================================================
+  // モード切替・試聴・通常ボタン再生
+  // =========================================================================
 
   Future<bool> setPlayMode(PlayMode mode) async {
     if (currentMode == mode) return false;
@@ -694,6 +1132,7 @@ class MuseumController extends ChangeNotifier {
       _restartAutoTimer();
     } else if (mode == PlayMode.dj) {
       preloadCurrentDjTabButtons();
+      unawaited(_preloadAllTurntableSlots());
     }
 
     notifyListeners();
@@ -781,6 +1220,9 @@ class MuseumController extends ChangeNotifier {
         break;
 
       case PlayMode.dj:
+        await pressDjKey(button);
+        break;
+
       case PlayMode.revival:
         await _stopAllPlaybacks();
         await _playConfiguredButton(button);
@@ -791,13 +1233,20 @@ class MuseumController extends ChangeNotifier {
     notifyListeners();
   }
 
+  // =========================================================================
+  // DJボタン再生（押している間再生 / 指定時間重ね再生）
+  // =========================================================================
+
   Future<void> handleDjPointerMove(int pointerId, String? targetButtonId) async {
     final prevId = _djPointerToButtonId[pointerId];
     if (prevId == targetButtonId) return;
 
     if (prevId != null) {
       _djPointerToButtonId.remove(pointerId);
-      if (!_djPointerToButtonId.values.contains(prevId)) {
+      final prevBtn = findButtonById(prevId);
+      if (prevBtn != null &&
+          prevBtn.djPlayType == DjButtonPlayType.hold &&
+          !_djPointerToButtonId.values.contains(prevId)) {
         await releaseDjKey(prevId);
       }
     }
@@ -813,11 +1262,16 @@ class MuseumController extends ChangeNotifier {
 
   Future<void> handleDjPointerEnd(int pointerId) async {
     final prevId = _djPointerToButtonId.remove(pointerId);
-    if (prevId != null && !_djPointerToButtonId.values.contains(prevId)) {
-      await releaseDjKey(prevId);
+    if (prevId != null) {
+      final prevBtn = findButtonById(prevId);
+      if (prevBtn != null &&
+          prevBtn.djPlayType == DjButtonPlayType.hold &&
+          !_djPointerToButtonId.values.contains(prevId)) {
+        await releaseDjKey(prevId);
+      }
     }
     if (_djPointerToButtonId.isEmpty && _pressedDjButtonIds.isNotEmpty) {
-      await _releaseAllDjKeys();
+      await _releaseAllHoldDjKeys();
     }
   }
 
@@ -870,6 +1324,11 @@ class MuseumController extends ChangeNotifier {
   }
 
   Future<void> pressDjKey(SoundButtonModel button) async {
+    if (button.djPlayType == DjButtonPlayType.timed) {
+      await _triggerDjTimedOverlay(button);
+      return;
+    }
+
     if (_pressedDjButtonIds.contains(button.id)) return;
     unawaited(stopPreviewPlayback());
     recordingSourceFilePath = button.filePath;
@@ -934,6 +1393,104 @@ class MuseumController extends ChangeNotifier {
     unawaited(preloadDjKey(button));
   }
 
+  /// 指定時間再生（重ね再生対応）：
+  /// 既存の再生中セッションはそれぞれの指定時間まで鳴らし続け、
+  /// 新しくタッチされた分は独立したプレイヤー＆タイマーで被せて再生する。
+  Future<void> _triggerDjTimedOverlay(SoundButtonModel button) async {
+    unawaited(stopPreviewPlayback());
+    recordingSourceFilePath = button.filePath;
+    unawaited(_pulseFeedback());
+    _emitGlitch(button.id);
+
+    while (_djTimedSessions.length >= maxDjTimedOverlays) {
+      final oldest = _djTimedSessions.removeAt(0);
+      oldest.stopTimer?.cancel();
+      try {
+        await oldest.player.stop();
+      } catch (_) {}
+      await oldest.player.dispose();
+    }
+
+    final startMs = max(0, button.rangeStartMs);
+    final configuredDurationMs = max(100, button.djTouchDurationMs);
+    int playDurationMs = configuredDurationMs;
+    if (button.rangeEndMs != null && button.rangeEndMs! > startMs) {
+      playDurationMs = min(playDurationMs, button.rangeEndMs! - startMs);
+    }
+
+    final vol = button.volume.clamp(0.0, 1.0).toDouble();
+    final preloaded = _djPreloadedPlayers.remove(button.id);
+    final player = preloaded ?? AudioPlayer();
+    final sessionId =
+        'dj_timed_${button.id}_${DateTime.now().microsecondsSinceEpoch}';
+
+    final session = _ActiveDjTimedSession(
+      sessionId: sessionId,
+      buttonId: button.id,
+      player: player,
+    );
+
+    try {
+      if (preloaded == null) {
+        await player.setFilePath(button.filePath);
+      }
+      await player.setVolume(vol);
+      await player.setLoopMode(LoopMode.off);
+      await player.setSpeed(1.0);
+      await player.seek(Duration(milliseconds: startMs));
+
+      _djTimedSessions.add(session);
+      session.stopTimer = Timer(
+        Duration(milliseconds: max(100, playDurationMs)),
+        () {
+          unawaited(_finishDjTimedSession(sessionId));
+        },
+      );
+
+      notifyListeners();
+      unawaited(player.play());
+    } catch (_) {
+      session.stopTimer?.cancel();
+      _djTimedSessions.removeWhere((s) => s.sessionId == sessionId);
+      await player.dispose();
+      notifyListeners();
+    }
+
+    unawaited(preloadDjKey(button));
+  }
+
+  Future<void> _finishDjTimedSession(String sessionId) async {
+    final idx = _djTimedSessions.indexWhere((s) => s.sessionId == sessionId);
+    if (idx == -1) return;
+    final session = _djTimedSessions.removeAt(idx);
+    session.stopTimer?.cancel();
+    notifyListeners();
+    try {
+      await session.player.stop();
+    } catch (_) {}
+    await session.player.dispose();
+  }
+
+  Future<void> _stopDjTimedSessionsByButtonId(String buttonId) async {
+    final targets =
+        _djTimedSessions.where((s) => s.buttonId == buttonId).toList();
+    for (final s in targets) {
+      await _finishDjTimedSession(s.sessionId);
+    }
+  }
+
+  Future<void> _stopAllDjTimedSessions() async {
+    final copy = List<_ActiveDjTimedSession>.from(_djTimedSessions);
+    _djTimedSessions.clear();
+    for (final s in copy) {
+      s.stopTimer?.cancel();
+      try {
+        await s.player.stop();
+      } catch (_) {}
+      await s.player.dispose();
+    }
+  }
+
   Future<void> releaseDjKey(String buttonId) async {
     _pressedDjButtonIds.remove(buttonId);
     _djKeyEndTimers.remove(buttonId)?.cancel();
@@ -947,7 +1504,7 @@ class MuseumController extends ChangeNotifier {
     }
   }
 
-  Future<void> _releaseAllDjKeys() async {
+  Future<void> _releaseAllHoldDjKeys() async {
     _djPointerToButtonId.clear();
     final keys = <String>{
       ..._pressedDjButtonIds,
@@ -958,182 +1515,14 @@ class MuseumController extends ChangeNotifier {
     }
   }
 
-  Future<void> toggleDeckNeedle(int deckIndex) async {
-    final btn = deckIndex == 0 ? deckAButton : deckBButton;
-    if (btn == null) return;
-    await stopPreviewPlayback();
-    recordingSourceFilePath = btn.filePath;
-    await _pulseFeedback();
-
-    final player = deckIndex == 0 ? _deckAPlayer : _deckBPlayer;
-    final currentNeedleDown =
-        deckIndex == 0 ? deckANeedleDown : deckBNeedleDown;
-
-    if (currentNeedleDown) {
-      if (deckIndex == 0) {
-        deckANeedleDown = false;
-        _lastAngleA = null;
-      } else {
-        deckBNeedleDown = false;
-        _lastAngleB = null;
-      }
-      try {
-        await player.setSpeed(1.0);
-        await player.pause();
-      } catch (_) {}
-    } else {
-      if (deckIndex == 0) {
-        deckANeedleDown = true;
-      } else {
-        deckBNeedleDown = true;
-      }
-      final totalMs = btn.durationMs ?? player.duration?.inMilliseconds ?? 60000;
-      final startMs = deckIndex == 0 ? deckAStartMs : deckBStartMs;
-      final prog = deckIndex == 0 ? deckAProgress : deckBProgress;
-      final seekMs = max(
-        startMs,
-        (totalMs * prog).round().clamp(0, max(0, totalMs - 200)),
-      ).toInt();
-
-      try {
-        await player.setFilePath(btn.filePath);
-        await player.setVolume(btn.volume.clamp(0.0, 1.0));
-        await player.setSpeed(1.0);
-        await player.seek(Duration(milliseconds: seekMs));
-        unawaited(player.play());
-      } catch (_) {}
-      _emitGlitch(btn.id);
-    }
-    notifyListeners();
+  Future<void> _releaseAllDjKeys() async {
+    await _releaseAllHoldDjKeys();
+    await _stopAllDjTimedSessions();
   }
 
-  void onTurntablePointerDown(int deckIndex, Offset localPos, Size size) {
-    final center = Offset(size.width / 2, size.height / 2);
-    final angle = atan2(localPos.dy - center.dy, localPos.dx - center.dx);
-    if (deckIndex == 0) {
-      _lastAngleA = angle;
-    } else {
-      _lastAngleB = angle;
-    }
-  }
-
-  Future<void> onTurntablePointerMove(
-    int deckIndex,
-    Offset localPos,
-    Size size,
-  ) async {
-    final btn = deckIndex == 0 ? deckAButton : deckBButton;
-    if (btn == null) return;
-    recordingSourceFilePath = btn.filePath;
-
-    final center = Offset(size.width / 2, size.height / 2);
-    final angle = atan2(localPos.dy - center.dy, localPos.dx - center.dx);
-    final prev = deckIndex == 0 ? _lastAngleA : _lastAngleB;
-    if (prev == null) {
-      if (deckIndex == 0) {
-        _lastAngleA = angle;
-      } else {
-        _lastAngleB = angle;
-      }
-      return;
-    }
-
-    double deltaAngle = angle - prev;
-    if (deltaAngle > pi) deltaAngle -= 2 * pi;
-    if (deltaAngle < -pi) deltaAngle += 2 * pi;
-
-    if (deckIndex == 0) {
-      _lastAngleA = angle;
-    } else {
-      _lastAngleB = angle;
-    }
-
-    final sens = deckIndex == 0 ? deckASensitivity : deckBSensitivity;
-    final player = deckIndex == 0 ? _deckAPlayer : _deckBPlayer;
-    final needleDown = deckIndex == 0 ? deckANeedleDown : deckBNeedleDown;
-    final totalMs = btn.durationMs ?? player.duration?.inMilliseconds ?? 60000;
-    if (totalMs <= 0) return;
-
-    final currentProg = deckIndex == 0 ? deckAProgress : deckBProgress;
-    final nextProg = (currentProg + (deltaAngle / (2 * pi)) * sens)
-        .clamp(0.0, 1.0)
-        .toDouble();
-
-    if (deckIndex == 0) {
-      deckAProgress = nextProg;
-    } else {
-      deckBProgress = nextProg;
-    }
-
-    final seekMs =
-        (totalMs * nextProg).round().clamp(0, max(0, totalMs - 100)).toInt();
-
-    if (needleDown) {
-      try {
-        if (player.audioSource == null) {
-          await player.setFilePath(btn.filePath);
-        }
-        await player.setVolume(btn.volume.clamp(0.0, 1.0));
-        await player.setSpeed(deltaAngle >= 0 ? 1.85 : 1.55);
-        await player.seek(Duration(milliseconds: seekMs));
-        if (!player.playing) {
-          unawaited(player.play());
-        }
-      } catch (_) {}
-    }
-
-    notifyListeners();
-  }
-
-  Future<void> onTurntablePointerUp(int deckIndex) async {
-    final player = deckIndex == 0 ? _deckAPlayer : _deckBPlayer;
-    final needleDown = deckIndex == 0 ? deckANeedleDown : deckBNeedleDown;
-    if (deckIndex == 0) {
-      _lastAngleA = null;
-    } else {
-      _lastAngleB = null;
-    }
-
-    try {
-      await player.setSpeed(1.0);
-      if (!needleDown) {
-        await player.pause();
-      }
-    } catch (_) {}
-    notifyListeners();
-  }
-
-  Future<void> updateDeckConfig(
-    int deckIndex, {
-    required int startMs,
-    int? endMs,
-    required double sensitivity,
-  }) async {
-    final clampedSens = sensitivity.clamp(0.5, 3.0).toDouble();
-    final btn = deckIndex == 0 ? deckAButton : deckBButton;
-    final totalMs = btn?.durationMs ?? 60000;
-    final safeStart = startMs.clamp(0, max(0, totalMs - 500)).toInt();
-    final safeEnd = endMs != null
-        ? endMs.clamp(safeStart + 500, max(safeStart + 500, totalMs)).toInt()
-        : null;
-
-    if (deckIndex == 0) {
-      deckAStartMs = safeStart;
-      deckAEndMs = safeEnd;
-      deckASensitivity = clampedSens;
-      deckAProgress =
-          totalMs > 0 ? (safeStart / totalMs).clamp(0.0, 1.0).toDouble() : 0.0;
-    } else {
-      deckBStartMs = safeStart;
-      deckBEndMs = safeEnd;
-      deckBSensitivity = clampedSens;
-      deckBProgress =
-          totalMs > 0 ? (safeStart / totalMs).clamp(0.0, 1.0).toDouble() : 0.0;
-    }
-
-    await _saveToStorage();
-    notifyListeners();
-  }
+  // =========================================================================
+  // リバイバル録音・クリップ管理
+  // =========================================================================
 
   void startBufferRecording() {
     if (currentMode == PlayMode.revival || isRecordingBuffer) return;
@@ -1280,16 +1669,16 @@ class MuseumController extends ChangeNotifier {
     playingRevivalClipId = null;
     await _releaseAllDjKeys();
     await _stopAllPlaybacks();
-    deckANeedleDown = false;
-    deckBNeedleDown = false;
-    _lastAngleA = null;
-    _lastAngleB = null;
-    try {
-      await _deckAPlayer.setSpeed(1.0);
-      await _deckBPlayer.setSpeed(1.0);
-      await _deckAPlayer.stop();
-      await _deckBPlayer.stop();
-    } catch (_) {}
+    turntablePlaying = false;
+    _isScratching = false;
+    _lastTurntableAngle = null;
+    _lastTurntableMoveAt = null;
+    for (final player in _turntableSlotPlayers) {
+      try {
+        await player.setSpeed(1.0);
+        await player.pause();
+      } catch (_) {}
+    }
     notifyListeners();
   }
 
@@ -1415,8 +1804,15 @@ class MuseumController extends ChangeNotifier {
     _recordingTimer?.cancel();
     _revivalTimer?.cancel();
     _previewStopTimer?.cancel();
+    for (final sub in _turntablePosSubs) {
+      sub.cancel();
+    }
     for (final t in _djKeyEndTimers.values) {
       t.cancel();
+    }
+    for (final s in _djTimedSessions) {
+      s.stopTimer?.cancel();
+      s.player.dispose();
     }
     for (final p in _activePlaybacks) {
       p.stopTimer?.cancel();
@@ -1427,8 +1823,9 @@ class MuseumController extends ChangeNotifier {
     }
     unawaited(_disposePreloadedDjPlayers());
     _previewPlayer.dispose();
-    _deckAPlayer.dispose();
-    _deckBPlayer.dispose();
+    for (final p in _turntableSlotPlayers) {
+      p.dispose();
+    }
     super.dispose();
   }
 }

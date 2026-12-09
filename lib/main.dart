@@ -42,7 +42,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
 
   late final AnimationController _shakeController;
   late final AnimationController _glitchController;
-  late final AnimationController _turntableSpinController;
   int _lastSeenGlitchNonce = 0;
 
   @override
@@ -57,10 +56,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       vsync: this,
       duration: const Duration(milliseconds: 220),
     );
-    _turntableSpinController = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 4),
-    )..repeat();
 
     controller.addListener(_onControllerUpdated);
     controller.init();
@@ -80,13 +75,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       _shakeController.forward(from: 0);
       _glitchController.forward(from: 0);
     }
-    if (controller.turntablePlaying || controller.isTurntableScratching) {
-      if (!_turntableSpinController.isAnimating) {
-        _turntableSpinController.repeat();
-      }
-    } else if (_turntableSpinController.isAnimating) {
-      _turntableSpinController.stop();
-    }
     if (mounted) setState(() {});
   }
 
@@ -104,7 +92,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     controller.dispose();
     _shakeController.dispose();
     _glitchController.dispose();
-    _turntableSpinController.dispose();
     super.dispose();
   }
 
@@ -132,9 +119,9 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       case PlayMode.autoTimer:
         return '設定した間隔（3秒〜120秒）ごとに、現在のタブ内にあるボタンからランダムで自動再生を行います。';
       case PlayMode.dj:
-        return '最大3曲の音楽ファイルを登録できる1ターンテーブルと、押下中再生／指定時間重ね再生に対応したDJボタンで演奏できるモードです。';
+        return '押している間だけ鳴るホールド再生と、タッチ後に指定時間ぶん独立して重ね再生できるDJボタンで演奏できるモードです。';
       case PlayMode.revival:
-        return '録音バッファから切り出した音声や、過去のアーカイブ音源を展示・再生する特別モードです。';
+        return 'アプリ内で録音（再生履歴・区間記録）して切り抜いた音声を展示・再生する特別モードです。';
     }
   }
 
@@ -203,8 +190,8 @@ class _MuseumHomePageState extends State<MuseumHomePage>
             mainAxisSize: MainAxisSize.min,
             children: [
               _buildGuideSection(
-                '1. 音源の配置と録音',
-                '「ボタン配置」から手持ちの音声ファイルを追加できます。また、「録音」ボタンで音声を録り、リバイバル用の切り抜き保存も可能です。',
+                '1. 音源の配置とサンプルボタン',
+                '起動時からデフォルトのサンプルボタンが配置されているほか、「ボタン配置」から手持ちの音声ファイルを追加できます。',
               ),
               const SizedBox(height: 12),
               _buildGuideSection(
@@ -214,12 +201,12 @@ class _MuseumHomePageState extends State<MuseumHomePage>
               const SizedBox(height: 12),
               _buildGuideSection(
                 '3. DJモードの操作',
-                'ターンテーブルは最大3曲まで音楽ファイルを直接登録（事前読み込み）できます。なぞり操作でスクラッチ再生、指を離すとそのまま再生、再生中タップで停止します。ボタンは設定から「押している間再生」または「指定時間再生（重ね再生）」を選べます。',
+                'DJボタンは設定から「押している間再生」または「指定時間再生（重ね再生）」を選べます。指を滑らせて次々と鳴らす演奏にも対応しています。',
               ),
               const SizedBox(height: 12),
               _buildGuideSection(
-                '4. ボタンの並び替えとモード切替',
-                '通常モードではボタンを長押しドラッグで並び替え可能。上部のモードボタンはタップで切替、長押しで説明を表示します。',
+                '4. アプリ内音声の録音とリバイバル切り抜き',
+                '「録音」を押してからアプリ内でボタンを鳴らし、「停止」すると鳴らした区間を切り抜いてリバイバルモードに保存できます。',
               ),
             ],
           ),
@@ -241,7 +228,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     );
   }
 
-
   (double, double) _initialInsetRange(
     double rawStart,
     double? rawEnd,
@@ -256,7 +242,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     double s = rawStart;
     double e = rawEnd ?? safeMax;
 
-    // Keep start away from exact 0.0 and end away from exact maxSec when possible
     if (s <= 0.001 && safeMax > gap * 2) {
       s = insetMin;
     }
@@ -454,6 +439,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     await _showButtonConfigDialog(
       dialogTitle: 'ボタンを配置',
       filePath: candidate.filePath,
+      isAsset: candidate.isAsset,
       isDjTab: isDj,
       initialTitle: candidate.title,
       initialDopagakiRandom: false,
@@ -494,6 +480,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     await _showButtonConfigDialog(
       dialogTitle: '${btn.title} の設定',
       filePath: btn.filePath,
+      isAsset: btn.isAsset,
       isDjTab: isDj,
       initialTitle: btn.title,
       initialDopagakiRandom: btn.dopagakiRandom,
@@ -533,6 +520,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
   Future<void> _showButtonConfigDialog({
     required String dialogTitle,
     required String filePath,
+    required bool isAsset,
     required bool isDjTab,
     required String initialTitle,
     required bool initialDopagakiRandom,
@@ -578,6 +566,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       debounce = Timer(const Duration(milliseconds: 120), () {
         controller.previewAudio(
           filePath: filePath,
+          isAsset: isAsset,
           seekMs: (seekSec * 1000).round(),
           volume: vol,
           durationMs: durationMs,
@@ -675,7 +664,11 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                         if (thumb == 'start') {
                           schedulePreview(s, volume);
                         } else {
-                          schedulePreview(max(s, e - 2.0), volume, durationMs: 2200);
+                          schedulePreview(
+                            max(s, e - 2.0),
+                            volume,
+                            durationMs: 2200,
+                          );
                         }
                       },
                     ),
@@ -835,47 +828,70 @@ class _MuseumHomePageState extends State<MuseumHomePage>
   Future<void> _showRevivalClippingModal() async {
     await controller.stopAllPlayback();
 
-    final bufSec = max(1, controller.recordedBufferSec);
-    final previewFilePath = controller.recordingSourceFilePath ??
-        (controller.allAvailableButtons.isNotEmpty
-            ? controller.allAvailableButtons.first.filePath
-            : null);
+    final events = controller.recordedEvents;
+    if (events.isEmpty) {
+      controller.clearRecordedBuffer();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('録音中にアプリ内で音声が再生されなかったため、切り抜きデータがありません。'),
+          ),
+        );
+      }
+      return;
+    }
 
-    final clipRange = _initialInsetRange(
-      0.0,
-      min(
-        MuseumController.maxClipDurationSec.toDouble(),
-        bufSec.toDouble(),
-      ),
-      bufSec.toDouble(),
-      minGap: 0.5,
-    );
-    double startVal = clipRange.$1;
-    double endVal = clipRange.$2;
+    int selectedEventIndex = events.length - 1;
     double vol = 1.0;
-    double lastPreviewSec = startVal;
     Timer? debounce;
 
+    RecordedAudioEvent currentEvent() => events[selectedEventIndex];
+
+    double eventSpanSec(RecordedAudioEvent ev) {
+      final span = (ev.endMs - ev.startMs) / 1000.0;
+      return max(1.0, span);
+    }
+
+    (double, double) initialRelRange(RecordedAudioEvent ev) {
+      final maxSpan = eventSpanSec(ev);
+      return _initialInsetRange(
+        0.0,
+        min(MuseumController.maxClipDurationSec.toDouble(), maxSpan),
+        maxSpan,
+        minGap: 0.5,
+      );
+    }
+
+    var relRange = initialRelRange(currentEvent());
+    double startRelSec = relRange.$1;
+    double endRelSec = relRange.$2;
+    double lastPreviewRelSec = startRelSec;
+
     final titleCtrl = TextEditingController(
-      text: '奇跡の15秒 #${controller.revivalClips.length + 1}',
+      text: '${currentEvent().title}（切り抜き #${controller.revivalClips.length + 1}）',
     );
 
     void scheduleClipPreview(
-      double seekSec,
+      RecordedAudioEvent ev,
+      double relSeekSec,
       double volumeVal, {
       int durMs = 2500,
     }) {
-      lastPreviewSec = seekSec;
+      lastPreviewRelSec = relSeekSec;
       debounce?.cancel();
       debounce = Timer(const Duration(milliseconds: 120), () {
+        final actualSeekMs = ev.startMs + (relSeekSec * 1000).round();
         controller.previewAudio(
-          filePath: previewFilePath,
-          seekMs: (seekSec * 1000).round(),
+          filePath: ev.filePath,
+          isAsset: ev.isAsset,
+          seekMs: actualSeekMs,
           volume: volumeVal,
           durationMs: durMs,
         );
       });
     }
+
+    scheduleClipPreview(currentEvent(), startRelSec, vol, durationMs: 2000);
 
     Future<bool> confirmExitClipping(BuildContext dialogCtx) async {
       final shouldExit = await showDialog<bool>(
@@ -884,7 +900,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
           backgroundColor: const Color(0xFF1B1B2B),
           title: const Text('切り抜きを終了しますか？'),
           content: const Text(
-            '画面を閉じると今回の録音データは破棄され、あとから切り抜けなくなります。\n終了してもよろしいですか？',
+            '画面を閉じると今回の録音履歴は破棄され、あとから切り抜けなくなります。\n終了してもよろしいですか？',
             style: TextStyle(fontSize: 13.5, height: 1.5),
           ),
           actions: [
@@ -923,15 +939,17 @@ class _MuseumHomePageState extends State<MuseumHomePage>
         },
         child: StatefulBuilder(
           builder: (sCtx, setLocal) {
+            final ev = currentEvent();
+            final spanSec = eventSpanSec(ev);
             final maxEndForStart = min(
-              bufSec.toDouble(),
-              startVal + MuseumController.maxClipDurationSec,
+              spanSec,
+              startRelSec + MuseumController.maxClipDurationSec,
             );
-            if (endVal > maxEndForStart) {
-              endVal = maxEndForStart;
+            if (endRelSec > maxEndForStart) {
+              endRelSec = maxEndForStart;
             }
-            if (endVal <= startVal) {
-              endVal = min(bufSec.toDouble(), startVal + 1.0);
+            if (endRelSec <= startRelSec) {
+              endRelSec = min(spanSec, startRelSec + 0.5);
             }
 
             return Padding(
@@ -968,9 +986,46 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                     ],
                   ),
                   Text(
-                    '録音バッファ: ${bufSec}秒（スライダーを動かすとその箇所を再生します）',
+                    '録音中に鳴らした音源: ${events.length}件（バーを動かすと該当箇所を試聴できます）',
                     style: const TextStyle(fontSize: 12, color: Colors.white70),
                   ),
+                  if (events.length > 1) ...[
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      height: 34,
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        itemCount: events.length,
+                        separatorBuilder: (_, __) => const SizedBox(width: 6),
+                        itemBuilder: (_, idx) {
+                          final item = events[idx];
+                          final selected = idx == selectedEventIndex;
+                          return ChoiceChip(
+                            label: Text(
+                              '${idx + 1}. ${item.title}',
+                              style: const TextStyle(fontSize: 11.5),
+                            ),
+                            selected: selected,
+                            onSelected: (_) {
+                              setLocal(() {
+                                selectedEventIndex = idx;
+                                final nextRange = initialRelRange(currentEvent());
+                                startRelSec = nextRange.$1;
+                                endRelSec = nextRange.$2;
+                                titleCtrl.text =
+                                    '${currentEvent().title}（切り抜き #${controller.revivalClips.length + 1}）';
+                              });
+                              scheduleClipPreview(
+                                currentEvent(),
+                                startRelSec,
+                                vol,
+                              );
+                            },
+                          );
+                        },
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 8),
                   TextField(
                     controller: titleCtrl,
@@ -979,16 +1034,16 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                   const SizedBox(height: 10),
                   _AlignedRangeBar(
                     labelText: '切り抜き範囲',
-                    startValue: startVal,
-                    endValue: endVal,
+                    startValue: startRelSec,
+                    endValue: endRelSec,
                     minBound: 0.0,
-                    maxBound: bufSec.toDouble(),
+                    maxBound: spanSec,
                     minGap: 0.5,
                     summaryBuilder: (s, e) {
                       final clampedE = min(
                         e,
                         min(
-                          bufSec.toDouble(),
+                          spanSec,
                           s + MuseumController.maxClipDurationSec,
                         ),
                       );
@@ -996,26 +1051,24 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                     },
                     onChanged: (s, e, thumb) {
                       setLocal(() {
-                        startVal = s;
-                        endVal = min(
+                        startRelSec = s;
+                        endRelSec = min(
                           e,
                           min(
-                            bufSec.toDouble(),
+                            spanSec,
                             s + MuseumController.maxClipDurationSec,
                           ),
                         );
-                        if (endVal - startVal < 0.5) {
-                          endVal = min(
-                            bufSec.toDouble(),
-                            startVal + 0.5,
-                          );
+                        if (endRelSec - startRelSec < 0.5) {
+                          endRelSec = min(spanSec, startRelSec + 0.5);
                         }
                       });
                       if (thumb == 'start') {
-                        scheduleClipPreview(startVal, vol);
+                        scheduleClipPreview(ev, startRelSec, vol);
                       } else {
                         scheduleClipPreview(
-                          max(startVal, endVal - 2.0),
+                          ev,
+                          max(startRelSec, endRelSec - 2.0),
                           vol,
                           durMs: 2200,
                         );
@@ -1029,7 +1082,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                     value: vol,
                     onChanged: (v) {
                       setLocal(() => vol = v);
-                      scheduleClipPreview(lastPreviewSec, vol);
+                      scheduleClipPreview(ev, lastPreviewRelSec, vol);
                     },
                   ),
                   const SizedBox(height: 8),
@@ -1037,14 +1090,21 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                     width: double.infinity,
                     child: FilledButton.icon(
                       onPressed: () async {
-                        await controller.saveRevivalClipFromBuffer(
+                        final absStartMs =
+                            ev.startMs + (startRelSec * 1000).round();
+                        final absEndMs = max(
+                          absStartMs + 500,
+                          ev.startMs + (endRelSec * 1000).round(),
+                        );
+                        await controller.saveRevivalClipFromEvent(
+                          event: ev,
                           title: titleCtrl.text,
-                          startSec: startVal.round(),
-                          endSec: max(startVal.round() + 1, endVal.round()),
+                          startMs: absStartMs,
+                          endMs: absEndMs,
                           volume: vol,
                         );
                         titleCtrl.text =
-                            '奇跡の15秒 #${controller.revivalClips.length + 1}';
+                            '${ev.title}（切り抜き #${controller.revivalClips.length + 1}）';
                         if (mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
                             const SnackBar(
@@ -1083,9 +1143,10 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       debounce = Timer(const Duration(milliseconds: 120), () {
         controller.previewAudio(
           filePath: clip.sourceFilePath,
-          seekMs: clip.startSec * 1000,
+          isAsset: clip.isAsset,
+          seekMs: clip.startMs,
           volume: v,
-          durationMs: clip.durationSec * 1000,
+          durationMs: clip.durationMs,
         );
       });
     }
@@ -1182,322 +1243,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     }
   }
 
-  Future<void> _showTurntableSettingsDialog() async {
-    await controller.stopAllPlayback();
-
-    int selectedSlot = controller.activeTurntableSlot;
-    final List<DjTrackSlot?> draftTracks = List<DjTrackSlot?>.generate(
-      MuseumController.maxTurntableTracks,
-      (i) {
-        final t = controller.turntableTracks[i];
-        return t == null
-            ? null
-            : DjTrackSlot(
-                title: t.title,
-                filePath: t.filePath,
-                durationMs: t.durationMs,
-                volume: t.volume,
-              );
-      },
-    );
-
-    double sens = controller.turntableSensitivity;
-    DjTrackSlot? activeDraft() => draftTracks[selectedSlot];
-
-    double maxSec = activeDraft()?.durationMs != null
-        ? max(1.0, activeDraft()!.durationMs! / 1000)
-        : 60.0;
-    double startSec =
-        (controller.turntableStartMs / 1000).clamp(0.0, maxSec);
-    double endSec = (controller.turntableEndMs != null
-            ? controller.turntableEndMs! / 1000
-            : maxSec)
-        .clamp(startSec, maxSec);
-    double vol = activeDraft()?.volume ?? 1.0;
-
-    Timer? debounce;
-
-    void scheduleTrackPreview(double seekSec, double volumeVal, {int durMs = 2200}) {
-      final t = activeDraft();
-      if (t == null || t.filePath.isEmpty) return;
-      debounce?.cancel();
-      debounce = Timer(const Duration(milliseconds: 120), () {
-        controller.previewAudio(
-          filePath: t.filePath,
-          seekMs: (seekSec * 1000).round(),
-          volume: volumeVal,
-          durationMs: durMs,
-        );
-      });
-    }
-
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (sCtx, setLocal) {
-          final currentDraft = activeDraft();
-          return AlertDialog(
-            backgroundColor: const Color(0xFF151522),
-            title: const Text('ターンテーブル設定（最大3曲）'),
-            content: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    '登録スロット（1〜3）',
-                    style: TextStyle(fontSize: 12, color: Colors.white70),
-                  ),
-                  const SizedBox(height: 6),
-                  Row(
-                    children: List.generate(
-                      MuseumController.maxTurntableTracks,
-                      (idx) {
-                        final isSelected = selectedSlot == idx;
-                        final hasTrack = draftTracks[idx] != null;
-                        return Expanded(
-                          child: Padding(
-                            padding: EdgeInsets.only(
-                              right: idx < MuseumController.maxTurntableTracks - 1
-                                  ? 6
-                                  : 0,
-                            ),
-                            child: ChoiceChip(
-                              label: Text(
-                                '${idx + 1}${hasTrack ? '●' : ''}',
-                                style: const TextStyle(fontSize: 12),
-                              ),
-                              selected: isSelected,
-                              onSelected: (_) {
-                                setLocal(() {
-                                  selectedSlot = idx;
-                                  final t = activeDraft();
-                                  maxSec = t?.durationMs != null
-                                      ? max(1.0, t!.durationMs! / 1000)
-                                      : 60.0;
-                                  startSec = 0.0;
-                                  endSec = maxSec;
-                                  vol = t?.volume ?? 1.0;
-                                });
-                              },
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF1E1E30),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: Colors.white12),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          currentDraft?.title ?? 'スロット ${selectedSlot + 1}：未登録',
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: FilledButton.icon(
-                                style: FilledButton.styleFrom(
-                                  backgroundColor: const Color(0xFF00F0FF),
-                                  foregroundColor: Colors.black,
-                                ),
-                                onPressed: () async {
-                                  final (cand, err) =
-                                      await controller.pickAudioFile();
-                                  if (err != null && mounted) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(content: Text(err)),
-                                    );
-                                    return;
-                                  }
-                                  if (cand == null) return;
-                                  setLocal(() {
-                                    final newSlot = DjTrackSlot(
-                                      title: cand.title,
-                                      filePath: cand.filePath,
-                                      durationMs: cand.durationMs,
-                                      volume: 1.0,
-                                    );
-                                    draftTracks[selectedSlot] = newSlot;
-                                    maxSec = cand.durationMs != null
-                                        ? max(1.0, cand.durationMs! / 1000)
-                                        : 60.0;
-                                    startSec = 0.0;
-                                    endSec = maxSec;
-                                    vol = 1.0;
-                                  });
-                                  scheduleTrackPreview(0.0, 1.0);
-                                },
-                                icon: const Icon(Icons.audio_file, size: 16),
-                                label: Text(
-                                  currentDraft == null ? '音楽登録' : '曲を変更',
-                                  style: const TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            if (currentDraft != null) ...[
-                              const SizedBox(width: 8),
-                              IconButton(
-                                tooltip: 'スロット解除',
-                                onPressed: () {
-                                  setLocal(() {
-                                    draftTracks[selectedSlot] = null;
-                                    startSec = 0.0;
-                                    endSec = 60.0;
-                                    maxSec = 60.0;
-                                  });
-                                },
-                                icon: const Icon(
-                                  Icons.delete_outline,
-                                  color: Colors.redAccent,
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Text('開始位置: ${startSec.toStringAsFixed(1)}秒'),
-                  Slider(
-                    min: 0.0,
-                    max: max(0.5, maxSec - 0.5),
-                    value: startSec.clamp(0.0, max(0.5, maxSec - 0.5)),
-                    onChanged: (v) {
-                      setLocal(() {
-                        startSec = v;
-                        if (endSec < startSec + 0.5) {
-                          endSec = min(maxSec, startSec + 0.5);
-                        }
-                      });
-                      scheduleTrackPreview(startSec, vol);
-                    },
-                  ),
-                  Text('終了位置: ${endSec.toStringAsFixed(1)}秒'),
-                  Slider(
-                    min: min(maxSec, startSec + 0.5),
-                    max: max(1.0, maxSec),
-                    value: endSec.clamp(
-                      min(maxSec, startSec + 0.5),
-                      max(1.0, maxSec),
-                    ),
-                    onChanged: (v) {
-                      setLocal(() {
-                        endSec = max(startSec + 0.5, v).clamp(0.0, maxSec);
-                      });
-                      scheduleTrackPreview(max(startSec, endSec - 2.0), vol);
-                    },
-                  ),
-                  Text('音量: ${(vol * 100).round()}%'),
-                  Slider(
-                    min: 0.0,
-                    max: 1.0,
-                    value: vol,
-                    onChanged: (v) {
-                      setLocal(() => vol = v);
-                      scheduleTrackPreview(startSec, vol);
-                    },
-                  ),
-                  Text('スクラッチ感度: ${sens.toStringAsFixed(1)}x'),
-                  Slider(
-                    min: 0.5,
-                    max: 3.0,
-                    divisions: 25,
-                    value: sens,
-                    onChanged: (v) => setLocal(() => sens = v),
-                  ),
-                ],
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('キャンセル'),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(ctx, true),
-                child: const Text('適用（読込）'),
-              ),
-            ],
-          );
-        },
-      ),
-    );
-
-    debounce?.cancel();
-    await controller.stopPreviewPlayback();
-
-    if (ok == true) {
-      for (int i = 0; i < MuseumController.maxTurntableTracks; i++) {
-        final existing = controller.turntableTracks[i];
-        final next = draftTracks[i];
-        if (next == null) {
-          if (existing != null) {
-            await controller.clearTurntableSlot(i);
-          }
-        } else {
-          final changed = existing == null ||
-              existing.filePath != next.filePath ||
-              existing.title != next.title;
-          if (changed) {
-            await controller.registerTurntableTrack(
-              i,
-              next,
-              selectAfterRegister: i == selectedSlot,
-            );
-          } else {
-            existing.volume = next.volume;
-          }
-        }
-      }
-
-      if (controller.activeTurntableSlot != selectedSlot) {
-        await controller.selectTurntableSlot(selectedSlot);
-      }
-
-      await controller.updateTurntableConfig(
-        startMs: (startSec * 1000).round(),
-        endMs: (endSec * 1000).round(),
-        sensitivity: sens,
-        volume: vol,
-      );
-    }
-  }
-
-  Future<void> _quickPickSlotTrack(int slotIndex) async {
-    await controller.stopAllPlayback();
-    final ok = await controller.pickAndRegisterTurntableTrack(slotIndex);
-    if (ok && mounted) {
-      final track = controller.turntableTracks[slotIndex];
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'スロット${slotIndex + 1}に「${track?.title ?? ''}」を登録・読込しました',
-          ),
-        ),
-      );
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final screenHeight = MediaQuery.of(context).size.height;
@@ -1534,12 +1279,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                             if (controller.currentMode == PlayMode.autoTimer)
                               _buildAutoTimerBar(),
                             Expanded(child: _buildMainContent()),
-                            if (controller.currentMode == PlayMode.dj)
-                              SizedBox(
-                                height:
-                                    max(190.0, screenHeight * 0.31).toDouble(),
-                                child: _buildSingleTurntable(),
-                              ),
                           ],
                         ),
                       ),
@@ -1974,7 +1713,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                   ),
                 ),
                 Text(
-                  '${clip.durationSec}秒 / Vol ${(clip.volume * 100).round()}%',
+                  '${(clip.durationMs / 1000.0).toStringAsFixed(1)}秒 / Vol ${(clip.volume * 100).round()}%',
                   style: const TextStyle(fontSize: 10, color: Colors.white54),
                 ),
               ],
@@ -2017,7 +1756,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       onPointerUp: (e) => controller.handleDjPointerEnd(e.pointer),
       onPointerCancel: (e) => controller.handleDjPointerEnd(e.pointer),
       child: GridView.builder(
-        padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
+        padding: const EdgeInsets.fromLTRB(10, 6, 10, 24),
         gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
           crossAxisCount: cols,
           crossAxisSpacing: 8,
@@ -2131,6 +1870,25 @@ class _MuseumHomePageState extends State<MuseumHomePage>
               children: [
                 Row(
                   children: [
+                    if (btn.isAsset)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 5,
+                          vertical: 1,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.white12,
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: const Text(
+                          'SAMPLE',
+                          style: TextStyle(
+                            fontSize: 9,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.white70,
+                          ),
+                        ),
+                      ),
                     const Spacer(),
                     InkWell(
                       onTap: () => _openButtonSettings(btn),
@@ -2196,239 +1954,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       },
     );
   }
-
-  Widget _buildSingleTurntable() {
-    final activeSlot = controller.activeTurntableSlot;
-    final activeTrack = controller.activeTurntableTrack;
-    final isPlaying = controller.turntablePlaying;
-
-    return Container(
-      padding: const EdgeInsets.fromLTRB(10, 6, 10, 10),
-      decoration: const BoxDecoration(
-        color: Color(0xFF11111C),
-        border: Border(top: BorderSide(color: Colors.white12)),
-      ),
-      child: Container(
-        padding: const EdgeInsets.all(8),
-        decoration: BoxDecoration(
-          color: const Color(0xFF19192B),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: isPlaying ? const Color(0xFFFF2A85) : Colors.white12,
-            width: isPlaying ? 2 : 1,
-          ),
-        ),
-        child: Column(
-          children: [
-            Row(
-              children: [
-                ...List.generate(MuseumController.maxTurntableTracks, (idx) {
-                  final hasTrack = controller.turntableTracks[idx] != null;
-                  final selected = activeSlot == idx;
-                  return Padding(
-                    padding: const EdgeInsets.only(right: 4),
-                    child: InkWell(
-                      onTap: () => controller.selectTurntableSlot(idx),
-                      borderRadius: BorderRadius.circular(6),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 7,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: selected
-                              ? const Color(0xFF00F0FF)
-                              : (hasTrack
-                                  ? const Color(0xFF282840)
-                                  : Colors.white10),
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Text(
-                          '曲${idx + 1}',
-                          style: TextStyle(
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.bold,
-                            color: selected
-                                ? Colors.black
-                                : (hasTrack ? Colors.white : Colors.white38),
-                          ),
-                        ),
-                      ),
-                    ),
-                  );
-                }),
-                const SizedBox(width: 4),
-                Expanded(
-                  child: Text(
-                    activeTrack?.title ?? '未登録（中央または曲変更から登録）',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                      color: activeTrack != null ? Colors.white : Colors.white38,
-                    ),
-                  ),
-                ),
-                InkWell(
-                  onTap: () => _quickPickSlotTrack(activeSlot),
-                  borderRadius: BorderRadius.circular(6),
-                  child: const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.swap_horiz,
-                          size: 15,
-                          color: Color(0xFF00F0FF),
-                        ),
-                        SizedBox(width: 2),
-                        Text(
-                          '変更',
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
-                            color: Color(0xFF00F0FF),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 4),
-                InkWell(
-                  onTap: _showTurntableSettingsDialog,
-                  child: const Icon(
-                    Icons.settings,
-                    size: 16,
-                    color: Colors.white70,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 5),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(4),
-              child: LinearProgressIndicator(
-                minHeight: 6,
-                value: controller.turntableProgress.clamp(0.0, 1.0),
-                backgroundColor: Colors.black45,
-                valueColor:
-                    const AlwaysStoppedAnimation<Color>(Color(0xFF00F0FF)),
-              ),
-            ),
-            const SizedBox(height: 6),
-            Expanded(
-              child: Center(
-                child: LayoutBuilder(
-                  builder: (_, constraints) {
-                    final side = min(constraints.maxWidth, constraints.maxHeight);
-                    final deckSize = Size(side, side);
-                    final centerDiameter = max(68.0, min(92.0, side * 0.56));
-
-                    return SizedBox(
-                      width: side,
-                      height: side,
-                      child: Listener(
-                        onPointerDown: (e) => controller.onTurntablePointerDown(
-                          e.localPosition,
-                          deckSize,
-                        ),
-                        onPointerMove: (e) => controller.onTurntablePointerMove(
-                          e.localPosition,
-                          deckSize,
-                        ),
-                        onPointerUp: (e) =>
-                            controller.onTurntablePointerUp(e.localPosition),
-                        onPointerCancel: (e) =>
-                            controller.onTurntablePointerUp(e.localPosition),
-                        child: Stack(
-                          alignment: Alignment.center,
-                          children: [
-                            RotationTransition(
-                              turns: _turntableSpinController,
-                              child: Container(
-                                width: side,
-                                height: side,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  gradient: const SweepGradient(
-                                    colors: [
-                                      Color(0xFF2D2D48),
-                                      Color(0xFF101018),
-                                      Color(0xFF00F0FF),
-                                      Color(0xFF101018),
-                                      Color(0xFFFF2A85),
-                                      Color(0xFF101018),
-                                    ],
-                                  ),
-                                  border: Border.all(
-                                    color: Colors.white38,
-                                    width: 2,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            GestureDetector(
-                              onTap: () => _quickPickSlotTrack(activeSlot),
-                              onLongPress: _showTurntableSettingsDialog,
-                              child: Container(
-                                width: centerDiameter,
-                                height: centerDiameter,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 6,
-                                ),
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: const Color(0xFF0C0C16).withOpacity(0.92),
-                                  border: Border.all(
-                                    color: isPlaying
-                                        ? const Color(0xFFFF2A85)
-                                        : const Color(0xFF00F0FF),
-                                    width: 2,
-                                  ),
-                                ),
-                                child: Column(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    const Icon(
-                                      Icons.library_music,
-                                      size: 16,
-                                      color: Color(0xFF00F0FF),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      activeTrack == null
-                                          ? '曲登録'
-                                          : '曲${activeSlot + 1}変更',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontSize: 10.5,
-                                        fontWeight: FontWeight.bold,
-                                        color: Colors.white,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 }
-
 
 class _AlignedRangeBar extends StatefulWidget {
   final String labelText;
@@ -2458,8 +1984,7 @@ class _AlignedRangeBar extends StatefulWidget {
 }
 
 class _AlignedRangeBarState extends State<_AlignedRangeBar> {
-  String? _draggingThumb; // 'start' or 'end'
-  double? _lastDx;
+  String? _draggingThumb;
 
   double get _span => max(0.001, widget.maxBound - widget.minBound);
   double get _effectiveGap => min(widget.minGap, _span * 0.45);
@@ -2498,7 +2023,6 @@ class _AlignedRangeBarState extends State<_AlignedRangeBar> {
   void _finishDrag() {
     final thumb = _draggingThumb;
     _draggingThumb = null;
-    _lastDx = null;
     if (thumb != null && widget.onChangeEnd != null) {
       widget.onChangeEnd!(widget.startValue, widget.endValue, thumb);
     }
@@ -2539,7 +2063,6 @@ class _AlignedRangeBarState extends State<_AlignedRangeBar> {
                   final distStart = (event.localPosition.dx - startCenterX).abs();
                   final distEnd = (event.localPosition.dx - endCenterX).abs();
 
-                  // Pick nearest thumb without allowing overlap lock
                   if ((distStart - distEnd).abs() < 4.0) {
                     _draggingThumb =
                         event.localPosition.dx <= (startCenterX + endCenterX) * 0.5
@@ -2548,13 +2071,11 @@ class _AlignedRangeBarState extends State<_AlignedRangeBar> {
                   } else {
                     _draggingThumb = distStart <= distEnd ? 'start' : 'end';
                   }
-                  _lastDx = dx;
                   _updateFromLocalDx(dx, trackWidth);
                 },
                 onPointerMove: (event) {
                   if (_draggingThumb == null) return;
                   final dx = clampDxToTrack(event.localPosition.dx);
-                  _lastDx = dx;
                   _updateFromLocalDx(dx, trackWidth);
                 },
                 onPointerUp: (_) => _finishDrag(),
@@ -2562,7 +2083,6 @@ class _AlignedRangeBarState extends State<_AlignedRangeBar> {
                 child: Stack(
                   alignment: Alignment.centerLeft,
                   children: [
-                    // Base rail
                     Positioned(
                       left: thumbRadius,
                       right: thumbRadius,
@@ -2574,7 +2094,6 @@ class _AlignedRangeBarState extends State<_AlignedRangeBar> {
                         ),
                       ),
                     ),
-                    // Selected range highlight
                     Positioned(
                       left: min(startCenterX, endCenterX),
                       width: max(4.0, (endCenterX - startCenterX).abs()),
@@ -2586,7 +2105,6 @@ class _AlignedRangeBarState extends State<_AlignedRangeBar> {
                         ),
                       ),
                     ),
-                    // Start thumb
                     Positioned(
                       left: startCenterX - thumbRadius,
                       child: Container(
@@ -2616,7 +2134,6 @@ class _AlignedRangeBarState extends State<_AlignedRangeBar> {
                         ),
                       ),
                     ),
-                    // End thumb
                     Positioned(
                       left: endCenterX - thumbRadius,
                       child: Container(

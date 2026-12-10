@@ -117,7 +117,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       case PlayMode.multi:
         return '最大5つまでの音声を同時に重ねて再生できます。複数のSEやボイスを組み合わせて鳴らしたい時に最適です。';
       case PlayMode.autoTimer:
-        return '設定した間隔（3秒〜120秒）ごとに、現在のタブ内にあるボタンからランダムで自動再生を行います。';
+        return '設定した間隔（3秒〜120秒）ごとに自動再生を行います。自動間隔バー右端のアイコンから5種類の再生パターンを切り替えられます。';
       case PlayMode.dj:
         return '押している間だけ鳴るホールド再生と、タッチ後に指定時間ぶん独立して重ね再生できるDJボタンで演奏できるモードです。';
       case PlayMode.revival:
@@ -137,6 +137,36 @@ class _MuseumHomePageState extends State<MuseumHomePage>
         return 'assets/images/mode_dj.png';
       case PlayMode.revival:
         return 'assets/images/mode_revival.png';
+    }
+  }
+
+  IconData _autoPatternIcon(AutoTimerPattern pattern) {
+    switch (pattern) {
+      case AutoTimerPattern.singleRepeat:
+        return Icons.repeat_one;
+      case AutoTimerPattern.sequenceOnce:
+        return Icons.playlist_play;
+      case AutoTimerPattern.sequenceRepeat:
+        return Icons.repeat;
+      case AutoTimerPattern.randomOnce:
+        return Icons.shuffle;
+      case AutoTimerPattern.randomRepeat:
+        return Icons.all_inclusive;
+    }
+  }
+
+  String _autoPatternLabel(AutoTimerPattern pattern) {
+    switch (pattern) {
+      case AutoTimerPattern.singleRepeat:
+        return '1ボタンリピート（タップで対象指定）';
+      case AutoTimerPattern.sequenceOnce:
+        return '順番に1度（押したボタンから1周）';
+      case AutoTimerPattern.sequenceRepeat:
+        return '順番にリピート（押したボタンから周回）';
+      case AutoTimerPattern.randomOnce:
+        return 'ランダムに1度（押したボタンから1周）';
+      case AutoTimerPattern.randomRepeat:
+        return 'ランダムリピート';
     }
   }
 
@@ -215,8 +245,8 @@ class _MuseumHomePageState extends State<MuseumHomePage>
               ),
               const SizedBox(height: 12),
               _buildGuideSection(
-                '3. ドパガキ機能（ランダム区間再生）',
-                '設定画面からドパガキ機能をONにすると、指定した開始〜終了位置の間でランダムな位置から再生されます。',
+                '3. 自動タイマーの5パターン',
+                '自動間隔バー右端のアイコンをタップすると、1ボタンリピート／順番に1度／順番にリピート／ランダムに1度／ランダムリピートを切り替えます。',
               ),
               const SizedBox(height: 12),
               _buildGuideSection(
@@ -471,8 +501,9 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       initialTitle: btn.title,
       initialDopagakiRandom: btn.dopagakiRandom,
       initialStartSec: (btn.rangeStartMs / 1000).clamp(0.0, maxSec),
-      initialEndSec:
-          btn.rangeEndMs != null ? (btn.rangeEndMs! / 1000).clamp(0.0, maxSec) : maxSec,
+      initialEndSec: btn.rangeEndMs != null
+          ? (btn.rangeEndMs! / 1000).clamp(0.0, maxSec)
+          : maxSec,
       maxSec: maxSec,
       initialVolume: btn.volume,
       initialDjPlayType: btn.djPlayType,
@@ -533,7 +564,8 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     bool dopagakiRandom = isDjTab ? false : initialDopagakiRandom;
     final safeMaxSec = max(1.0, maxSec);
     double startSec = initialStartSec.clamp(0.0, max(0.0, safeMaxSec - 0.5));
-    double endSec = initialEndSec.clamp(min(safeMaxSec, startSec + 0.5), safeMaxSec);
+    double endSec =
+        initialEndSec.clamp(min(safeMaxSec, startSec + 0.5), safeMaxSec);
     double volume = initialVolume.clamp(0.0, 1.0);
     DjButtonPlayType djPlayType = initialDjPlayType;
     double djTouchSec =
@@ -666,7 +698,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                       title: const Text('ドパガキ機能（ランダム再生）'),
                       subtitle: Text(
                         dopagakiRandom
-                            ? 'ON: 開始位置〜終了位置の間でランダム再生'
+                            ? 'ON: 開始位置〜終了位置の間で自動間隔までリピート'
                             : 'OFF: 開始位置から終了位置まで再生',
                       ),
                       value: dopagakiRandom,
@@ -677,7 +709,8 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                             endSec = min(safeMaxSec, startSec + 0.5);
                           }
                         });
-                        final remainMs = max(200, ((endSec - startSec) * 1000).round());
+                        final remainMs =
+                            max(200, ((endSec - startSec) * 1000).round());
                         schedulePreview(startSec, volume, durationMs: remainMs);
                       },
                     ),
@@ -836,7 +869,8 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     double lastPreviewRelSec = startRelSec;
 
     final titleCtrl = TextEditingController(
-      text: '${currentEvent().title}（切り抜き #${controller.revivalClips.length + 1}）',
+      text:
+          '${currentEvent().title}（切り抜き #${controller.revivalClips.length + 1}）',
     );
 
     void scheduleClipPreview(
@@ -1034,11 +1068,13 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                         }
                       });
                       if (thumb == 'start') {
-                        final remainMs = max(200, ((endRelSec - startRelSec) * 1000).round());
+                        final remainMs =
+                            max(200, ((endRelSec - startRelSec) * 1000).round());
                         scheduleClipPreview(ev, startRelSec, vol, durMs: remainMs);
                       } else {
                         final seekSec = max(startRelSec, endRelSec - 2.0);
-                        final spanMs = max(200, ((endRelSec - seekSec) * 1000).round());
+                        final spanMs =
+                            max(200, ((endRelSec - seekSec) * 1000).round());
                         scheduleClipPreview(
                           ev,
                           seekSec,
@@ -1611,8 +1647,9 @@ class _MuseumHomePageState extends State<MuseumHomePage>
   }
 
   Widget _buildAutoTimerBar() {
+    final pattern = controller.autoTimerPattern;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
       color: const Color(0xFF181828).withOpacity(0.88),
       child: Row(
         children: [
@@ -1626,6 +1663,28 @@ class _MuseumHomePageState extends State<MuseumHomePage>
               max: 120,
               value: controller.autoIntervalSec.toDouble(),
               onChanged: (v) => controller.setAutoIntervalSec(v.round()),
+            ),
+          ),
+          Tooltip(
+            message: _autoPatternLabel(pattern),
+            child: InkWell(
+              onTap: () => controller.cycleAutoTimerPattern(),
+              borderRadius: BorderRadius.circular(8),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF24243A),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: const Color(0xFF00F0FF).withOpacity(0.6),
+                  ),
+                ),
+                child: Icon(
+                  _autoPatternIcon(pattern),
+                  size: 18,
+                  color: const Color(0xFF00F0FF),
+                ),
+              ),
             ),
           ),
         ],
@@ -1657,14 +1716,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                   blurRadius: 12,
                 ),
               ]
-            : (isPlaying
-                ? [
-                    BoxShadow(
-                      color: const Color(0xFFFF2A85).withOpacity(0.55),
-                      blurRadius: 12,
-                    ),
-                  ]
-                : null),
+            : null,
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(14),
@@ -1674,17 +1726,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
               : 'assets/images/button_red_normal.png',
           fit: BoxFit.contain,
           gaplessPlayback: true,
-          errorBuilder: (_, __, ___) => Container(
-            decoration: BoxDecoration(
-              color: isPlaying
-                  ? const Color(0xFFFF2A85).withOpacity(0.4)
-                  : const Color(0xFF2A1422),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(
-                color: isPlaying ? const Color(0xFFFF2A85) : Colors.white24,
-              ),
-            ),
-          ),
+          errorBuilder: (_, __, ___) => const SizedBox.shrink(),
         ),
       ),
     );

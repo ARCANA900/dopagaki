@@ -15,6 +15,14 @@ enum PlayMode {
   revival, // リバイバル（アプリ内再生履歴からの切り抜き展示再生）
 }
 
+enum AutoTimerPattern {
+  singleRepeat, // 1つのボタンリピート
+  sequenceOnce, // ボタンを順番に1度
+  sequenceRepeat, // ボタンを順番にリピート
+  randomOnce, // ボタンをランダムに1度
+  randomRepeat, // ボタンをランダムリピート
+}
+
 enum DjButtonPlayType {
   hold, // 押している間再生
   timed, // 指定時間再生（重ね再生対応）
@@ -56,7 +64,7 @@ class SoundButtonModel {
   final String filePath;
   final int? durationMs;
   final bool isAsset;
-  bool dopagakiRandom; // 通常モード用：ドパガキ機能（ランダム再生）の有無
+  bool dopagakiRandom; // 通常モード用：ドパガキ機能（ランダム再生／自動間隔リピート）の有無
   int rangeStartMs; // 開始位置（ms）
   int? rangeEndMs; // 終了位置（ms）
   double volume; // 0.0〜1.0
@@ -308,7 +316,6 @@ class MuseumController extends ChangeNotifier {
 
   final List<_ActivePlayback> _activePlaybacks = [];
 
-  // DJ鍵盤ポインター＆プレイヤー一元管理（ホールド再生＋指定時間重ね再生）
   final Map<String, AudioPlayer> _djKeyPlayers = {};
   final Map<String, AudioPlayer> _djPreloadedPlayers = {};
   final Set<String> _djPreloadingIds = {};
@@ -317,7 +324,6 @@ class MuseumController extends ChangeNotifier {
   final Set<String> _pressedDjButtonIds = {};
   final List<_ActiveDjTimedSession> _djTimedSessions = [];
 
-  // ライブ試聴プレイヤー
   final AudioPlayer _previewPlayer = AudioPlayer();
   Timer? _previewStopTimer;
 
@@ -331,7 +337,17 @@ class MuseumController extends ChangeNotifier {
 
   PlayMode currentMode = PlayMode.single;
   int autoIntervalSec = 30;
+  AutoTimerPattern autoTimerPattern = AutoTimerPattern.singleRepeat;
   bool isFullScreen = false;
+
+  // 自動タイマー状態管理
+  String? _autoSingleTargetButtonId;
+  final List<String> _autoQueueButtonIds = [];
+  DateTime? _autoCycleStartedAt;
+  Timer? _autoStepTimer;
+  Timer? _autoCycleTimer;
+  String? _currentAutoPlayingButtonId;
+  bool _currentAutoButtonHasDopagaki = false;
 
   // アプリ内再生履歴ベースの録音管理
   bool isRecordingBuffer = false;
@@ -344,7 +360,6 @@ class MuseumController extends ChangeNotifier {
   String? playingRevivalClipId;
   Timer? _revivalTimer;
 
-  Timer? _autoTimer;
   int glitchNonce = 0;
   String? lastGlitchedButtonId;
 
@@ -506,7 +521,7 @@ class MuseumController extends ChangeNotifier {
     } else {
       activeStandardLabelId = labelId;
       if (currentMode == PlayMode.autoTimer) {
-        _restartAutoTimer();
+        _resetAutoTimerState(waitForUserTap: autoTimerPattern == AutoTimerPattern.singleRepeat);
       }
     }
     await _saveToStorage();
@@ -722,10 +737,295 @@ class MuseumController extends ChangeNotifier {
     await releaseDjKey(buttonId);
     await _stopDjTimedSessionsByButtonId(buttonId);
     await _disposePreloadedDjPlayers(onlyButtonId: buttonId);
+    _autoQueueButtonIds.removeWhere((id) => id == buttonId);
+    if (_autoSingleTargetButtonId == buttonId) {
+      _autoSingleTargetButtonId = null;
+    }
     for (final lbl in [...standardLabels, ...djLabels]) {
       lbl.buttons.removeWhere((b) => b.id == buttonId);
     }
     await _saveToStorage();
+    notifyListeners();
+  }
+
+  // =========================================================================
+  // 自動タイマー5パターン制御
+  // =========================================================================
+
+  Future<void> cycleAutoTimerPattern() async {
+    final values = AutoTimerPattern.values;
+    final nextIdx = (values.indexOf(autoTimerPattern) + 1) % values.length;
+    autoTimerPattern = values[nextIdx];
+
+    await _stopAllPlaybacks();
+    _stopAutoTimersOnly();
+    _autoSingleTargetButtonId = null;
+    _autoQueueButtonIds.clear();
+    _autoCycleStartedAt = null;
+    _currentAutoPlayingButtonId = null;
+    _currentAutoButtonHasDopagaki = false;
+
+    notifyListeners();
+  }
+
+  void _stopAutoTimersOnly() {
+    _autoStepTimer?.cancel();
+    _autoStepTimer = null;
+    _autoCycleTimer?.cancel();
+    _autoCycleTimer = null;
+  }
+
+  void _resetAutoTimerState({required bool waitForUserTap}) {
+    _stopAutoTimersOnly();
+    _autoQueueButtonIds.clear();
+    _autoCycleStartedAt = null;
+    _currentAutoPlayingButtonId = null;
+    _currentAutoButtonHasDopagaki = false;
+    if (waitForUserTap) {
+      _autoSingleTargetButtonId = null;
+    }
+  }
+
+  int get _autoIntervalMs => max(3000, autoIntervalSec * 1000);
+
+  void _buildQueueFromAnchor(SoundButtonModel anchor) {
+    final btns = currentLabel.buttons;
+    _autoQueueButtonIds.clear();
+    if (btns.isEmpty) return;
+
+    final startIdx = btns.indexWhere((b) => b.id == anchor.id);
+    if (startIdx == -1) return;
+
+    if (autoTimerPattern == AutoTimerPattern.sequenceOnce ||
+        autoTimerPattern == AutoTimerPattern.sequenceRepeat) {
+      for (int offset = 1; offset < btns.length; offset++) {
+        final nextBtn = btns[(startIdx + offset) % btns.length];
+        _autoQueueButtonIds.add(nextBtn.id);
+      }
+    } else if (autoTimerPattern == AutoTimerPattern.randomOnce) {
+      final others = [
+        for (final b in btns)
+          if (b.id != anchor.id) b.id,
+      ];
+      others.shuffle(_rng);
+      _autoQueueButtonIds.addAll(others);
+    }
+  }
+
+  Future<void> _onAutoButtonTapped(SoundButtonModel button) async {
+    await _stopAllPlaybacks();
+    _stopAutoTimersOnly();
+
+    if (autoTimerPattern == AutoTimerPattern.singleRepeat) {
+      _autoSingleTargetButtonId = button.id;
+      await _startAutoButtonPlayback(button, isUserInitialTap: true);
+      notifyListeners();
+      return;
+    }
+
+    if (autoTimerPattern == AutoTimerPattern.sequenceOnce ||
+        autoTimerPattern == AutoTimerPattern.sequenceRepeat ||
+        autoTimerPattern == AutoTimerPattern.randomOnce) {
+      _buildQueueFromAnchor(button);
+    }
+
+    await _startAutoButtonPlayback(button, isUserInitialTap: true);
+    notifyListeners();
+  }
+
+  int? _resolveNonDopagakiAutoDurationMs(
+    SoundButtonModel button,
+    int? actualDurationMs,
+    int startMs,
+  ) {
+    final int maxByIntervalMs = _autoIntervalMs;
+    int? targetEndMs = button.rangeEndMs ?? actualDurationMs;
+    if (targetEndMs != null && actualDurationMs != null) {
+      targetEndMs = min<int>(targetEndMs, actualDurationMs);
+    }
+    if (targetEndMs != null && targetEndMs > startMs) {
+      final spanMs = targetEndMs - startMs;
+      return min<int>(spanMs, maxByIntervalMs);
+    }
+    return maxByIntervalMs;
+  }
+
+  Future<void> _startAutoButtonPlayback(
+    SoundButtonModel button, {
+    required bool isUserInitialTap,
+  }) async {
+    _stopAutoTimersOnly();
+    _currentAutoPlayingButtonId = button.id;
+    _currentAutoButtonHasDopagaki = button.dopagakiRandom;
+
+    final vol = button.volume.clamp(0.0, 1.0).toDouble();
+
+    while (_activePlaybacks.length >= maxConcurrentPlayers) {
+      final oldest = _activePlaybacks.removeAt(0);
+      oldest.stopTimer?.cancel();
+      await oldest.player.dispose();
+    }
+
+    final player = AudioPlayer();
+    try {
+      final loadedDur = await _setAudioSource(
+        player,
+        filePath: button.filePath,
+        isAsset: button.isAsset,
+      );
+      final int? actualDurationMs = player.duration?.inMilliseconds ??
+          loadedDur?.inMilliseconds ??
+          button.durationMs;
+
+      final startMs = _resolveStartMs(button, actualDurationMs);
+
+      _recordPlaybackEvent(
+        title: button.title,
+        filePath: button.filePath,
+        isAsset: button.isAsset,
+        startMs: startMs,
+        maxDurationMs: _autoIntervalMs,
+        volume: vol,
+      );
+
+      final playback = _ActivePlayback(
+        player: player,
+        buttonId: button.id,
+        startMs: startMs,
+      );
+
+      await player.setVolume(vol);
+      await player.setLoopMode(LoopMode.off);
+      await player.seek(Duration(milliseconds: startMs));
+      _activePlaybacks.add(playback);
+      _emitGlitch(button.id);
+      unawaited(player.play());
+
+      if (button.dopagakiRandom) {
+        // ドパガキON：自動間隔の時間まで繰り返し再生
+        if (isUserInitialTap || _autoCycleStartedAt == null) {
+          _autoCycleStartedAt = DateTime.now();
+        }
+        final elapsedMs =
+            DateTime.now().difference(_autoCycleStartedAt!).inMilliseconds;
+        final remainingCycleMs = max(100, _autoIntervalMs - elapsedMs);
+
+        // 開始〜終了区間の終端（または自動間隔残り）でループ
+        int? segEndMs = button.rangeEndMs ?? actualDurationMs;
+        if (segEndMs != null && actualDurationMs != null) {
+          segEndMs = min<int>(segEndMs, actualDurationMs);
+        }
+        final int segSpanMs = (segEndMs != null && segEndMs > startMs)
+            ? min<int>(segEndMs - startMs, remainingCycleMs)
+            : remainingCycleMs;
+
+        playback.stopTimer = Timer(
+          Duration(milliseconds: max(100, segSpanMs)),
+          () {
+            unawaited(_handleDopagakiSegmentTick(button));
+          },
+        );
+      } else {
+        // ドパガキOFF：終了位置（または自動間隔）に到達後、無音なしで次のボタンへ
+        _autoCycleStartedAt = null;
+        final int playMs = max(
+          100,
+          _resolveNonDopagakiAutoDurationMs(button, actualDurationMs, startMs) ??
+              _autoIntervalMs,
+        );
+        playback.stopTimer = Timer(Duration(milliseconds: playMs), () {
+          unawaited(_advanceToNextAutoButton());
+        });
+      }
+    } catch (_) {
+      await player.dispose();
+    }
+  }
+
+  Future<void> _handleDopagakiSegmentTick(SoundButtonModel button) async {
+    if (currentMode != PlayMode.autoTimer ||
+        _currentAutoPlayingButtonId != button.id) {
+      return;
+    }
+
+    final startedAt = _autoCycleStartedAt ?? DateTime.now();
+    final elapsedMs = DateTime.now().difference(startedAt).inMilliseconds;
+
+    if (elapsedMs >= _autoIntervalMs) {
+      _autoCycleStartedAt = null;
+      await _advanceToNextAutoButton();
+      return;
+    }
+
+    await _stopAllPlaybacks();
+    await _startAutoButtonPlayback(button, isUserInitialTap: false);
+    notifyListeners();
+  }
+
+  SoundButtonModel? _pickNextAutoButton() {
+    final btns = currentLabel.buttons;
+    if (btns.isEmpty) return null;
+
+    switch (autoTimerPattern) {
+      case AutoTimerPattern.singleRepeat:
+        if (_autoSingleTargetButtonId == null) return null;
+        return btns.firstWhere(
+          (b) => b.id == _autoSingleTargetButtonId,
+          orElse: () => btns.first,
+        );
+
+      case AutoTimerPattern.sequenceOnce:
+        while (_autoQueueButtonIds.isNotEmpty) {
+          final nextId = _autoQueueButtonIds.removeAt(0);
+          final idx = btns.indexWhere((b) => b.id == nextId);
+          if (idx != -1) return btns[idx];
+        }
+        return null;
+
+      case AutoTimerPattern.sequenceRepeat:
+        if (_autoQueueButtonIds.isEmpty) {
+          final currentId = _currentAutoPlayingButtonId;
+          final currentIdx =
+              currentId != null ? btns.indexWhere((b) => b.id == currentId) : -1;
+          final baseIdx = currentIdx >= 0 ? currentIdx : -1;
+          for (int offset = 1; offset <= btns.length; offset++) {
+            _autoQueueButtonIds.add(btns[(baseIdx + offset) % btns.length].id);
+          }
+        }
+        while (_autoQueueButtonIds.isNotEmpty) {
+          final nextId = _autoQueueButtonIds.removeAt(0);
+          final idx = btns.indexWhere((b) => b.id == nextId);
+          if (idx != -1) return btns[idx];
+        }
+        return btns.first;
+
+      case AutoTimerPattern.randomOnce:
+        while (_autoQueueButtonIds.isNotEmpty) {
+          final nextId = _autoQueueButtonIds.removeAt(0);
+          final idx = btns.indexWhere((b) => b.id == nextId);
+          if (idx != -1) return btns[idx];
+        }
+        return null;
+
+      case AutoTimerPattern.randomRepeat:
+        return btns[_rng.nextInt(btns.length)];
+    }
+  }
+
+  Future<void> _advanceToNextAutoButton() async {
+    if (currentMode != PlayMode.autoTimer) return;
+    await _stopAllPlaybacks();
+
+    final nextBtn = _pickNextAutoButton();
+    if (nextBtn == null) {
+      _stopAutoTimersOnly();
+      _currentAutoPlayingButtonId = null;
+      _currentAutoButtonHasDopagaki = false;
+      notifyListeners();
+      return;
+    }
+
+    await _startAutoButtonPlayback(nextBtn, isUserInitialTap: true);
     notifyListeners();
   }
 
@@ -744,11 +1044,9 @@ class MuseumController extends ChangeNotifier {
 
     await stopAllPlayback();
     currentMode = mode;
-    _stopAutoTimer();
+    _resetAutoTimerState(waitForUserTap: true);
 
-    if (mode == PlayMode.autoTimer) {
-      _restartAutoTimer();
-    } else if (mode == PlayMode.dj) {
+    if (mode == PlayMode.dj) {
       preloadCurrentDjTabButtons();
     }
 
@@ -758,9 +1056,25 @@ class MuseumController extends ChangeNotifier {
 
   void setAutoIntervalSec(int sec) {
     autoIntervalSec = sec.clamp(3, 300).toInt();
-    if (currentMode == PlayMode.autoTimer) {
-      _restartAutoTimer();
+    if (currentMode == PlayMode.autoTimer &&
+        _currentAutoPlayingButtonId != null &&
+        _currentAutoButtonHasDopagaki) {
+      // 再生中に自動間隔を操作したら測り直し
+      _autoCycleStartedAt = DateTime.now();
+      final btn = findButtonById(_currentAutoPlayingButtonId!);
+      if (btn != null) {
+        unawaited(_restartCurrentDopagakiWithNewInterval(btn));
+      }
     }
+    notifyListeners();
+  }
+
+  Future<void> _restartCurrentDopagakiWithNewInterval(
+    SoundButtonModel button,
+  ) async {
+    if (currentMode != PlayMode.autoTimer) return;
+    await _stopAllPlaybacks();
+    await _startAutoButtonPlayback(button, isUserInitialTap: true);
     notifyListeners();
   }
 
@@ -794,8 +1108,8 @@ class MuseumController extends ChangeNotifier {
       await _previewPlayer.seek(Duration(milliseconds: safeSeek));
       unawaited(_previewPlayer.play());
 
-      final totalMs = _previewPlayer.duration?.inMilliseconds ??
-          loadedDur?.inMilliseconds;
+      final totalMs =
+          _previewPlayer.duration?.inMilliseconds ?? loadedDur?.inMilliseconds;
       int? stopAfterMs = durationMs;
       if (stopAfterMs == null && totalMs != null && totalMs > safeSeek) {
         stopAfterMs = totalMs - safeSeek;
@@ -843,10 +1157,7 @@ class MuseumController extends ChangeNotifier {
         break;
 
       case PlayMode.autoTimer:
-        await _stopAllPlaybacks();
-        await _playConfiguredButton(button);
-        _emitGlitch(button.id);
-        _restartAutoTimer();
+        await _onAutoButtonTapped(button);
         break;
 
       case PlayMode.dj:
@@ -1359,30 +1670,14 @@ class MuseumController extends ChangeNotifier {
   }
 
   Future<void> stopAllPlayback() async {
-    _stopAutoTimer();
+    _stopAutoTimersOnly();
+    _currentAutoPlayingButtonId = null;
+    _currentAutoButtonHasDopagaki = false;
     _revivalTimer?.cancel();
     playingRevivalClipId = null;
     await _releaseAllDjKeys();
     await _stopAllPlaybacks();
     notifyListeners();
-  }
-
-  void _restartAutoTimer() {
-    _stopAutoTimer();
-    _autoTimer = Timer.periodic(Duration(seconds: autoIntervalSec), (_) async {
-      final pool = currentLabel.buttons;
-      if (pool.isEmpty) return;
-      final btn = pool[_rng.nextInt(pool.length)];
-      await _stopAllPlaybacks();
-      await _playConfiguredButton(btn);
-      _emitGlitch(btn.id);
-      notifyListeners();
-    });
-  }
-
-  void _stopAutoTimer() {
-    _autoTimer?.cancel();
-    _autoTimer = null;
   }
 
   int _resolveStartMs(SoundButtonModel button, int? totalDurationMs) {
@@ -1510,7 +1805,7 @@ class MuseumController extends ChangeNotifier {
 
   @override
   void dispose() {
-    _stopAutoTimer();
+    _stopAutoTimersOnly();
     _recordingTimer?.cancel();
     _revivalTimer?.cancel();
     _previewStopTimer?.cancel();

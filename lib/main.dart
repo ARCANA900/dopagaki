@@ -38,6 +38,10 @@ class MuseumHomePage extends StatefulWidget {
 
 class _MuseumHomePageState extends State<MuseumHomePage>
     with TickerProviderStateMixin, WidgetsBindingObserver {
+  static const String _bgAssetPath = 'assets/images/bg_main.png';
+  static const String _buttonNormalAssetPath = 'assets/images/button_red_normal.png';
+  static const String _buttonActiveAssetPath = 'assets/images/button_red_active.gif';
+
   final MuseumController controller = MuseumController();
 
   late final AnimationController _shakeController;
@@ -205,18 +209,18 @@ class _MuseumHomePageState extends State<MuseumHomePage>
             mainAxisSize: MainAxisSize.min,
             children: [
               _buildGuideSection(
-                '1. 音源の配置とボタン設定',
-                '「ボタン配置」から手持ちの音声ファイルを追加できます。ボタン下のボタン名をダブルタップすると、再生区間や音量などの設定を開けます。',
+                '1. 音源の配置',
+                '「ボタン配置」から手持ちの音声ファイルを選んで、ボタンに配置できます。',
               ),
               const SizedBox(height: 12),
               _buildGuideSection(
                 '2. ドパガキ機能（ランダム区間再生）',
-                'ボタン名をダブルタップして設定を開き、ドパガキ機能をONにすると、指定した開始〜終了位置の間でランダムな位置から再生されます。',
+                '各ボタン右上の「⋮」メニューから設定を開き、ドパガキ機能をONにすると、指定した開始〜終了位置の間でランダムな位置から再生されます。',
               ),
               const SizedBox(height: 12),
               _buildGuideSection(
                 '3. DJモードの操作',
-                'ボタンの大きな枠を押す・なぞることで演奏できます。設定はボタン下のボタン名をダブルタップすると開けます。',
+                'DJボタンは設定から「押している間再生」または「指定時間再生（重ね再生）」を選べます。指を滑らせて次々と鳴らす演奏にも対応しています。',
               ),
               const SizedBox(height: 12),
               _buildGuideSection(
@@ -241,6 +245,40 @@ class _MuseumHomePageState extends State<MuseumHomePage>
         ],
       ),
     );
+  }
+
+  (double, double) _initialInsetRange(
+    double rawStart,
+    double? rawEnd,
+    double maxSec, {
+    double minGap = 0.5,
+  }) {
+    final safeMax = max(1.0, maxSec);
+    final gap = min(minGap, safeMax * 0.25);
+    final insetMin = min(safeMax * 0.08, safeMax * 0.2);
+    final insetMax = max(insetMin + gap, safeMax - insetMin);
+
+    double s = rawStart;
+    double e = rawEnd ?? safeMax;
+
+    if (s <= 0.001 && safeMax > gap * 2) {
+      s = insetMin;
+    }
+    if ((e >= safeMax - 0.001 || rawEnd == null) && safeMax > gap * 2) {
+      e = insetMax;
+    }
+
+    s = s.clamp(0.0, max(0.0, safeMax - gap));
+    e = e.clamp(min(safeMax, s + gap), safeMax);
+    if (e - s < gap) {
+      if (s + gap <= safeMax) {
+        e = s + gap;
+      } else {
+        s = max(0.0, safeMax - gap);
+        e = safeMax;
+      }
+    }
+    return (s, e);
   }
 
   Widget _buildGuideSection(String heading, String body) {
@@ -467,7 +505,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       initialDopagakiRandom: btn.dopagakiRandom,
       initialStartSec: (btn.rangeStartMs / 1000).clamp(0.0, maxSec),
       initialEndSec:
-          btn.rangeEndMs != null ? (btn.rangeEndMs! / 1000).clamp(0.0, maxSec) : maxSec,
+          btn.rangeEndMs != null ? btn.rangeEndMs! / 1000 : maxSec,
       maxSec: maxSec,
       initialVolume: btn.volume,
       initialDjPlayType: btn.djPlayType,
@@ -524,16 +562,16 @@ class _MuseumHomePageState extends State<MuseumHomePage>
   }) async {
     await controller.stopAllPlayback();
 
-    final safeMax = max(1.0, maxSec);
     final titleCtrl = TextEditingController(text: initialTitle);
     bool dopagakiRandom = isDjTab ? false : initialDopagakiRandom;
-
-    double startSec = initialStartSec.clamp(0.0, safeMax);
-    double endSec = initialEndSec.clamp(0.0, safeMax);
-    if (endSec <= startSec) {
-      endSec = safeMax;
-    }
-
+    final insetRange = _initialInsetRange(
+      initialStartSec,
+      initialEndSec,
+      maxSec,
+      minGap: 0.5,
+    );
+    double startSec = insetRange.$1;
+    double endSec = insetRange.$2;
     double volume = initialVolume.clamp(0.0, 1.0);
     DjButtonPlayType djPlayType = initialDjPlayType;
     double djTouchSec =
@@ -541,36 +579,27 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     double lastPreviewPosSec = startSec;
     Timer? debounce;
 
-    int remainingToEndMs(double seekSec, double targetEndSec) {
-      final spanMs = ((targetEndSec - seekSec) * 1000).round();
-      return max(300, spanMs);
-    }
-
-    void schedulePreview(
-      double seekSec,
-      double vol, {
-      int? durationMs,
-      double? targetEndSec,
-    }) {
+    void schedulePreview(double seekSec, double vol, {int durationMs = 2500}) {
       lastPreviewPosSec = seekSec;
       debounce?.cancel();
       debounce = Timer(const Duration(milliseconds: 120), () {
-        final computedDur = durationMs ??
-            remainingToEndMs(seekSec, targetEndSec ?? safeMax);
         controller.previewAudio(
           filePath: filePath,
           isAsset: isAsset,
           seekMs: (seekSec * 1000).round(),
           volume: vol,
-          durationMs: computedDur,
+          durationMs: durationMs,
         );
       });
     }
+
+    schedulePreview(startSec, volume, durationMs: 2000);
 
     final result = await showDialog<String>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (sCtx, setLocal) {
+          final hasEnd = isDjTab || dopagakiRandom;
           return AlertDialog(
             backgroundColor: const Color(0xFF151522),
             title: Text(dialogTitle),
@@ -636,32 +665,48 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                     ],
                     const SizedBox(height: 10),
                   ],
-                  _AlignedRangeBar(
-                    labelText: '再生区間',
-                    startValue: startSec,
-                    endValue: endSec,
-                    minBound: 0.0,
-                    maxBound: safeMax,
-                    minGap: 0.2,
-                    summaryBuilder: (s, e) =>
-                        '開始: ${s.toStringAsFixed(1)}秒  〜  終了: ${e.toStringAsFixed(1)}秒',
-                    onChanged: (s, e, thumb) {
-                      setLocal(() {
-                        startSec = s;
-                        endSec = e;
-                      });
-                      if (thumb == 'start') {
-                        schedulePreview(s, volume, targetEndSec: e);
-                      } else {
-                        final seekFrom = max(s, e - 2.0);
-                        schedulePreview(
-                          seekFrom,
-                          volume,
-                          durationMs: remainingToEndMs(seekFrom, e),
-                        );
-                      }
-                    },
-                  ),
+                  if (hasEnd) ...[
+                    _AlignedRangeBar(
+                      labelText: '再生区間',
+                      startValue: startSec,
+                      endValue: endSec,
+                      minBound: 0.0,
+                      maxBound: max(1.0, maxSec),
+                      minGap: 0.5,
+                      summaryBuilder: (s, e) =>
+                          '開始: ${s.toStringAsFixed(1)}秒  〜  終了: ${e.toStringAsFixed(1)}秒',
+                      onChanged: (s, e, thumb) {
+                        setLocal(() {
+                          startSec = s;
+                          endSec = e;
+                        });
+                        if (thumb == 'start') {
+                          schedulePreview(s, volume);
+                        } else {
+                          schedulePreview(
+                            max(s, e - 2.0),
+                            volume,
+                            durationMs: 2200,
+                          );
+                        }
+                      },
+                    ),
+                  ] else ...[
+                    _AlignedRangeBar(
+                      labelText: '開始位置',
+                      startValue: startSec,
+                      endValue: max(startSec + 0.5, maxSec),
+                      minBound: 0.0,
+                      maxBound: max(1.0, maxSec),
+                      minGap: 0.5,
+                      summaryBuilder: (s, _) =>
+                          '開始位置: ${s.toStringAsFixed(1)}秒',
+                      onChanged: (s, _, __) {
+                        setLocal(() => startSec = s);
+                        schedulePreview(s, volume);
+                      },
+                    ),
+                  ],
                   if (!isDjTab) ...[
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
@@ -669,17 +714,17 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                       subtitle: Text(
                         dopagakiRandom
                             ? 'ON: 開始位置〜終了位置の間でランダム再生'
-                            : 'OFF: 開始位置〜終了位置の区間で再生',
+                            : 'OFF: 開始位置からそのまま再生',
                       ),
                       value: dopagakiRandom,
                       onChanged: (v) {
                         setLocal(() {
                           dopagakiRandom = v;
                           if (dopagakiRandom && endSec < startSec + 0.5) {
-                            endSec = min(safeMax, startSec + 0.5);
+                            endSec = min(maxSec, startSec + 0.5);
                           }
                         });
-                        schedulePreview(startSec, volume, targetEndSec: endSec);
+                        schedulePreview(startSec, volume);
                       },
                     ),
                   ],
@@ -691,11 +736,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                     value: volume,
                     onChanged: (v) {
                       setLocal(() => volume = v);
-                      schedulePreview(
-                        lastPreviewPosSec,
-                        volume,
-                        targetEndSec: endSec,
-                      );
+                      schedulePreview(lastPreviewPosSec, volume);
                     },
                   ),
                   if (onDelete != null) ...[
@@ -762,11 +803,12 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     if (result == 'delete' && onDelete != null) {
       await onDelete();
     } else if (result == 'save') {
+      final allowEnd = isDjTab || dopagakiRandom;
       await onSave(
         titleCtrl.text,
         isDjTab ? false : dopagakiRandom,
         (startSec * 1000).round(),
-        (endSec * 1000).round(),
+        allowEnd ? (endSec * 1000).round() : null,
         volume,
         djPlayType,
         (djTouchSec * 1000).round(),
@@ -829,11 +871,19 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       return max(1.0, span);
     }
 
-    double startRelSec = 0.0;
-    double endRelSec = min(
-      MuseumController.maxClipDurationSec.toDouble(),
-      eventSpanSec(currentEvent()),
-    );
+    (double, double) initialRelRange(RecordedAudioEvent ev) {
+      final maxSpan = eventSpanSec(ev);
+      return _initialInsetRange(
+        0.0,
+        min(MuseumController.maxClipDurationSec.toDouble(), maxSpan),
+        maxSpan,
+        minGap: 0.5,
+      );
+    }
+
+    var relRange = initialRelRange(currentEvent());
+    double startRelSec = relRange.$1;
+    double endRelSec = relRange.$2;
     double lastPreviewRelSec = startRelSec;
 
     final titleCtrl = TextEditingController(
@@ -844,23 +894,23 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       RecordedAudioEvent ev,
       double relSeekSec,
       double volumeVal, {
-      int? durMs,
+      int durMs = 2500,
     }) {
       lastPreviewRelSec = relSeekSec;
       debounce?.cancel();
       debounce = Timer(const Duration(milliseconds: 120), () {
         final actualSeekMs = ev.startMs + (relSeekSec * 1000).round();
-        final computedDur = durMs ??
-            max(300, ((endRelSec - relSeekSec) * 1000).round());
         controller.previewAudio(
           filePath: ev.filePath,
           isAsset: ev.isAsset,
           seekMs: actualSeekMs,
           volume: volumeVal,
-          durationMs: computedDur,
+          durationMs: durMs,
         );
       });
     }
+
+    scheduleClipPreview(currentEvent(), startRelSec, vol, durMs: 2000);
 
     Future<bool> confirmExitClipping(BuildContext dialogCtx) async {
       final shouldExit = await showDialog<bool>(
@@ -978,11 +1028,9 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                             onSelected: (_) {
                               setLocal(() {
                                 selectedEventIndex = idx;
-                                startRelSec = 0.0;
-                                endRelSec = min(
-                                  MuseumController.maxClipDurationSec.toDouble(),
-                                  eventSpanSec(currentEvent()),
-                                );
+                                final nextRange = initialRelRange(currentEvent());
+                                startRelSec = nextRange.$1;
+                                endRelSec = nextRange.$2;
                                 titleCtrl.text =
                                     '${currentEvent().title}（切り抜き #${controller.revivalClips.length + 1}）';
                               });
@@ -1037,12 +1085,11 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                       if (thumb == 'start') {
                         scheduleClipPreview(ev, startRelSec, vol);
                       } else {
-                        final seekFrom = max(startRelSec, endRelSec - 2.0);
                         scheduleClipPreview(
                           ev,
-                          seekFrom,
+                          max(startRelSec, endRelSec - 2.0),
                           vol,
-                          durMs: max(300, ((endRelSec - seekFrom) * 1000).round()),
+                          durMs: 2200,
                         );
                       }
                     },
@@ -1215,6 +1262,153 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     }
   }
 
+  Widget _buildBackgroundLayer() {
+    return Positioned.fill(
+      child: IgnorePointer(
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            const ColoredBox(color: Color(0xFF0A0A10)),
+            Image.asset(
+              _bgAssetPath,
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+            ),
+            Container(
+              color: Colors.black.withOpacity(0.45),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildArtworkButtonCard({
+    required String title,
+    required bool isPlaying,
+    String? badgeText,
+    Color badgeColor = Colors.white70,
+    Color badgeBg = Colors.black54,
+    String? subText,
+    VoidCallback? onMoreTap,
+    bool dragging = false,
+  }) {
+    final assetPath = isPlaying ? _buttonActiveAssetPath : _buttonNormalAssetPath;
+    return Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: const Color(0xFF171724).withOpacity(0.85),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: dragging
+              ? Colors.amber
+              : (isPlaying ? const Color(0xFFFF2A85) : Colors.white24),
+          width: isPlaying || dragging ? 2.0 : 1.0,
+        ),
+      ),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 22, 8, 24),
+            child: Image.asset(
+              assetPath,
+              key: ValueKey<String>('$assetPath-$isPlaying'),
+              fit: BoxFit.contain,
+              gaplessPlayback: true,
+              errorBuilder: (_, __, ___) => Icon(
+                isPlaying ? Icons.bolt : Icons.radio_button_checked,
+                size: 40,
+                color: isPlaying ? const Color(0xFFFF2A85) : Colors.redAccent,
+              ),
+            ),
+          ),
+          Positioned(
+            top: 4,
+            left: 6,
+            right: 4,
+            child: Row(
+              children: [
+                if (badgeText != null)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 5,
+                      vertical: 1,
+                    ),
+                    decoration: BoxDecoration(
+                      color: badgeBg,
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    child: Text(
+                      badgeText,
+                      style: TextStyle(
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.bold,
+                        color: badgeColor,
+                      ),
+                    ),
+                  ),
+                const Spacer(),
+                if (onMoreTap != null)
+                  InkWell(
+                    onTap: onMoreTap,
+                    borderRadius: BorderRadius.circular(12),
+                    child: Container(
+                      padding: const EdgeInsets.all(2),
+                      decoration: BoxDecoration(
+                        color: Colors.black54,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Icon(Icons.more_vert, size: 16),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          Positioned(
+            left: 4,
+            right: 4,
+            bottom: 3,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+              decoration: BoxDecoration(
+                color: Colors.black.withOpacity(0.72),
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white,
+                    ),
+                  ),
+                  if (subText != null)
+                    Text(
+                      subText,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: 9.5,
+                        color: Colors.white70,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final screenHeight = MediaQuery.of(context).size.height;
@@ -1233,8 +1427,10 @@ class _MuseumHomePageState extends State<MuseumHomePage>
             : 0.0;
 
         return Scaffold(
+          backgroundColor: Colors.transparent,
           body: Stack(
             children: [
+              _buildBackgroundLayer(),
               Transform.translate(
                 offset: Offset(shakeDx, 0),
                 child: SafeArea(
@@ -1275,7 +1471,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     if (controller.isFullScreen) {
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 10),
-        color: const Color(0xFF12121D),
+        color: const Color(0xFF12121D).withOpacity(0.88),
         child: Row(
           children: [
             InkWell(
@@ -1321,9 +1517,9 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     final activeTabId = controller.currentLabel.id;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: const BoxDecoration(
-        color: Color(0xFF12121D),
-        border: Border(bottom: BorderSide(color: Colors.white12)),
+      decoration: BoxDecoration(
+        color: const Color(0xFF12121D).withOpacity(0.88),
+        border: const Border(bottom: BorderSide(color: Colors.white12)),
       ),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -1508,7 +1704,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-      color: const Color(0xFF0E0E17),
+      color: const Color(0xFF0E0E17).withOpacity(0.82),
       child: Row(
         children: [
           if (!isRevival) ...[
@@ -1586,6 +1782,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
           ],
           OutlinedButton(
             style: OutlinedButton.styleFrom(
+              backgroundColor: const Color(0xFF151522).withOpacity(0.75),
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               minimumSize: const Size(0, 30),
             ),
@@ -1603,7 +1800,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
   Widget _buildAutoTimerBar() {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-      color: const Color(0xFF181828),
+      color: const Color(0xFF181828).withOpacity(0.85),
       child: Row(
         children: [
           Text(
@@ -1633,59 +1830,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     return _buildStandardButtonsGrid();
   }
 
-  double _gridAspectRatioForColumns(int cols) {
-    switch (cols) {
-      case 2:
-        return 1.05;
-      case 3:
-        return 0.92;
-      case 4:
-      default:
-        return 0.82;
-    }
-  }
-
-  Widget _buildButtonWithBottomTitle({
-    required Widget padWidget,
-    required String title,
-    required VoidCallback onDoubleTapTitle,
-    bool isPlaying = false,
-  }) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Expanded(child: padWidget),
-        const SizedBox(height: 4),
-        GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onDoubleTap: onDoubleTapTitle,
-          child: Container(
-            height: 22,
-            padding: const EdgeInsets.symmetric(horizontal: 6),
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: const Color(0xFF12121C),
-              borderRadius: BorderRadius.circular(6),
-              border: Border.all(
-                color: isPlaying
-                    ? const Color(0xFF00F0FF).withOpacity(0.75)
-                    : Colors.white12,
-              ),
-            ),
-            child: _AutoScrollingSingleLineTitle(
-              text: title,
-              style: TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w700,
-                color: isPlaying ? const Color(0xFF00F0FF) : Colors.white,
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
   Widget _buildRevivalExhibitionGrid() {
     final clips = controller.revivalClips;
     if (clips.isEmpty) {
@@ -1693,86 +1837,36 @@ class _MuseumHomePageState extends State<MuseumHomePage>
         child: Text(
           '他のモードで録音・切り抜き保存した\n「15秒の奇跡」がここに展示されます',
           textAlign: TextAlign.center,
-          style: TextStyle(color: Colors.white54, height: 1.5),
+          style: TextStyle(color: Colors.white70, height: 1.5),
         ),
       );
     }
 
-    final cols = controller.currentLabel.gridColumns.clamp(2, 4);
+    final cols = controller.currentLabel.gridColumns;
     return GridView.builder(
       padding: const EdgeInsets.fromLTRB(10, 8, 10, 24),
       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: cols,
         crossAxisSpacing: 8,
-        mainAxisSpacing: 10,
-        childAspectRatio: _gridAspectRatioForColumns(cols),
+        mainAxisSpacing: 8,
+        childAspectRatio: cols == 2 ? 1.35 : 1.15,
       ),
       itemCount: clips.length,
       itemBuilder: (_, idx) {
         final clip = clips[idx];
         final isPlaying = controller.playingRevivalClipId == clip.id;
-
-        final pad = GestureDetector(
+        return GestureDetector(
           onTap: () => controller.playRevivalClip(clip),
-          child: Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: isPlaying
-                  ? const Color(0xFFFF2A85).withOpacity(0.32)
-                  : const Color(0xFF171724),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: isPlaying ? const Color(0xFFFF2A85) : Colors.white12,
-                width: isPlaying ? 2.0 : 1.0,
-              ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (clip.isNew)
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 1,
-                    ),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF00F0FF),
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                    child: const Text(
-                      'NEW',
-                      style: TextStyle(
-                        fontSize: 9.5,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.black,
-                      ),
-                    ),
-                  ),
-                const Spacer(),
-                Center(
-                  child: Icon(
-                    isPlaying ? Icons.graphic_eq : Icons.play_arrow_rounded,
-                    size: cols >= 4 ? 26 : 34,
-                    color: isPlaying ? const Color(0xFF00F0FF) : Colors.white70,
-                  ),
-                ),
-                const Spacer(),
-                Text(
-                  '${(clip.durationMs / 1000.0).toStringAsFixed(1)}s / ${(clip.volume * 100).round()}%',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 10, color: Colors.white54),
-                ),
-              ],
-            ),
+          child: _buildArtworkButtonCard(
+            title: clip.title,
+            isPlaying: isPlaying,
+            badgeText: clip.isNew ? 'NEW' : null,
+            badgeColor: Colors.black,
+            badgeBg: const Color(0xFF00F0FF),
+            subText:
+                '${(clip.durationMs / 1000.0).toStringAsFixed(1)}秒 / Vol ${(clip.volume * 100).round()}%',
+            onMoreTap: () => _openRevivalClipSettings(clip),
           ),
-        );
-
-        return _buildButtonWithBottomTitle(
-          padWidget: pad,
-          title: clip.title,
-          isPlaying: isPlaying,
-          onDoubleTapTitle: () => _openRevivalClipSettings(clip),
         );
       },
     );
@@ -1780,12 +1874,12 @@ class _MuseumHomePageState extends State<MuseumHomePage>
 
   Widget _buildDjKeyboardGrid() {
     final buttons = controller.currentLabel.buttons;
-    final cols = controller.currentLabel.gridColumns.clamp(2, 4);
-    final padKeys = List.generate(buttons.length, (_) => GlobalKey());
+    final cols = controller.currentLabel.gridColumns;
+    final keys = List.generate(buttons.length, (_) => GlobalKey());
 
     String? hitTestButtonId(Offset globalPos) {
-      for (int i = 0; i < padKeys.length; i++) {
-        final ctx = padKeys[i].currentContext;
+      for (int i = 0; i < keys.length; i++) {
+        final ctx = keys[i].currentContext;
         if (ctx == null) continue;
         final box = ctx.findRenderObject() as RenderBox?;
         if (box == null || !box.hasSize) continue;
@@ -1798,7 +1892,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     }
 
     return Listener(
-      behavior: HitTestBehavior.translucent,
+      behavior: HitTestBehavior.opaque,
       onPointerDown: (e) => controller.handleDjPointerMove(
         e.pointer,
         hitTestButtonId(e.position),
@@ -1814,81 +1908,26 @@ class _MuseumHomePageState extends State<MuseumHomePage>
         gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
           crossAxisCount: cols,
           crossAxisSpacing: 8,
-          mainAxisSpacing: 10,
-          childAspectRatio: _gridAspectRatioForColumns(cols),
+          mainAxisSpacing: 8,
+          childAspectRatio: cols == 2 ? 1.35 : 1.15,
         ),
         itemCount: buttons.length,
         itemBuilder: (_, idx) {
           final btn = buttons[idx];
           final isPlaying = controller.activeButtonIds.contains(btn.id);
           final isTimed = btn.djPlayType == DjButtonPlayType.timed;
-
-          final pad = Container(
-            key: padKeys[idx],
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: isPlaying
-                  ? const Color(0xFFFF2A85).withOpacity(0.36)
-                  : const Color(0xFF171724),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: isPlaying ? const Color(0xFFFF2A85) : Colors.white12,
-                width: isPlaying ? 2.0 : 1.0,
-              ),
-              boxShadow: isPlaying
-                  ? [
-                      BoxShadow(
-                        color: const Color(0xFFFF2A85).withOpacity(0.35),
-                        blurRadius: 10,
-                      ),
-                    ]
-                  : null,
+          return KeyedSubtree(
+            key: keys[idx],
+            child: _buildArtworkButtonCard(
+              title: btn.title,
+              isPlaying: isPlaying,
+              badgeText: isTimed
+                  ? '${(btn.djTouchDurationMs / 1000).toStringAsFixed(1)}s重ね'
+                  : '押下中',
+              badgeColor:
+                  isTimed ? const Color(0xFF00F0FF) : Colors.white70,
+              onMoreTap: () => _openButtonSettings(btn),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 5,
-                    vertical: 1,
-                  ),
-                  decoration: BoxDecoration(
-                    color: isTimed
-                        ? const Color(0xFF00F0FF).withOpacity(0.2)
-                        : Colors.white12,
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                  child: Text(
-                    isTimed
-                        ? '${(btn.djTouchDurationMs / 1000).toStringAsFixed(1)}s重ね'
-                        : '押下中',
-                    style: TextStyle(
-                      fontSize: 9.5,
-                      fontWeight: FontWeight.bold,
-                      color: isTimed
-                          ? const Color(0xFF00F0FF)
-                          : Colors.white70,
-                    ),
-                  ),
-                ),
-                const Spacer(),
-                Center(
-                  child: Icon(
-                    isPlaying ? Icons.graphic_eq : Icons.piano,
-                    size: cols >= 4 ? 26 : 34,
-                    color: isPlaying ? Colors.white : Colors.white54,
-                  ),
-                ),
-                const Spacer(),
-              ],
-            ),
-          );
-
-          return _buildButtonWithBottomTitle(
-            padWidget: pad,
-            title: btn.title,
-            isPlaying: isPlaying,
-            onDoubleTapTitle: () => _openButtonSettings(btn),
           );
         },
       ),
@@ -1897,96 +1936,32 @@ class _MuseumHomePageState extends State<MuseumHomePage>
 
   Widget _buildStandardButtonsGrid() {
     final buttons = controller.currentLabel.buttons;
-    final cols = controller.currentLabel.gridColumns.clamp(2, 4);
+    final cols = controller.currentLabel.gridColumns;
 
     return GridView.builder(
       padding: const EdgeInsets.fromLTRB(10, 6, 10, 24),
       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: cols,
         crossAxisSpacing: 8,
-        mainAxisSpacing: 10,
-        childAspectRatio: _gridAspectRatioForColumns(cols),
+        mainAxisSpacing: 8,
+        childAspectRatio: cols == 2 ? 1.35 : 1.15,
       ),
       itemCount: buttons.length,
       itemBuilder: (_, idx) {
         final btn = buttons[idx];
         final isPlaying = controller.activeButtonIds.contains(btn.id);
 
-        Widget pad({bool dragging = false}) {
-          return Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: isPlaying
-                  ? const Color(0xFFFF2A85).withOpacity(0.32)
-                  : const Color(0xFF171724),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: dragging
-                    ? Colors.amber
-                    : (isPlaying ? const Color(0xFFFF2A85) : Colors.white12),
-                width: isPlaying ? 2.0 : 1.0,
-              ),
-              boxShadow: isPlaying
-                  ? [
-                      BoxShadow(
-                        color: const Color(0xFFFF2A85).withOpacity(0.35),
-                        blurRadius: 10,
-                      ),
-                    ]
-                  : null,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    if (btn.isAsset)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 5,
-                          vertical: 1,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.white12,
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                        child: const Text(
-                          'SAMPLE',
-                          style: TextStyle(
-                            fontSize: 9,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.white70,
-                          ),
-                        ),
-                      ),
-                    const Spacer(),
-                    Text(
-                      btn.dopagakiRandom ? 'RANDOM' : 'RANGE',
-                      style: TextStyle(
-                        fontSize: 9,
-                        fontWeight: FontWeight.bold,
-                        color: btn.dopagakiRandom
-                            ? const Color(0xFF00F0FF)
-                            : Colors.white38,
-                      ),
-                    ),
-                  ],
-                ),
-                const Spacer(),
-                Center(
-                  child: Icon(
-                    isPlaying ? Icons.graphic_eq : Icons.volume_up_rounded,
-                    size: cols >= 4 ? 26 : 34,
-                    color: isPlaying ? Colors.white : Colors.white54,
-                  ),
-                ),
-                const Spacer(),
-              ],
-            ),
+        Widget card({bool dragging = false}) {
+          return _buildArtworkButtonCard(
+            title: btn.title,
+            isPlaying: isPlaying,
+            subText: btn.dopagakiRandom ? 'ドパガキON' : 'ドパガキOFF',
+            onMoreTap: () => _openButtonSettings(btn),
+            dragging: dragging,
           );
         }
 
-        final interactivePad = DragTarget<int>(
+        return DragTarget<int>(
           onAcceptWithDetails: (details) =>
               controller.moveOrSwapButton(details.data, idx),
           builder: (_, candidateData, __) {
@@ -1995,18 +1970,18 @@ class _MuseumHomePageState extends State<MuseumHomePage>
               feedback: Material(
                 color: Colors.transparent,
                 child: SizedBox(
-                  width: 110,
+                  width: 120,
                   height: 90,
-                  child: pad(dragging: true),
+                  child: card(dragging: true),
                 ),
               ),
-              childWhenDragging: Opacity(opacity: 0.35, child: pad()),
+              childWhenDragging: Opacity(opacity: 0.35, child: card()),
               child: GestureDetector(
                 onTap: () => controller.onButtonTapped(btn),
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 120),
                   decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(14),
                     boxShadow: candidateData.isNotEmpty
                         ? [
                             BoxShadow(
@@ -2016,119 +1991,13 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                           ]
                         : null,
                   ),
-                  child: pad(),
+                  child: card(),
                 ),
               ),
             );
           },
         );
-
-        return _buildButtonWithBottomTitle(
-          padWidget: interactivePad,
-          title: btn.title,
-          isPlaying: isPlaying,
-          onDoubleTapTitle: () => _openButtonSettings(btn),
-        );
       },
-    );
-  }
-}
-
-class _AutoScrollingSingleLineTitle extends StatefulWidget {
-  final String text;
-  final TextStyle style;
-
-  const _AutoScrollingSingleLineTitle({
-    required this.text,
-    required this.style,
-  });
-
-  @override
-  State<_AutoScrollingSingleLineTitle> createState() =>
-      _AutoScrollingSingleLineTitleState();
-}
-
-class _AutoScrollingSingleLineTitleState
-    extends State<_AutoScrollingSingleLineTitle> {
-  final ScrollController _scrollController = ScrollController();
-  Timer? _loopTimer;
-  bool _isDisposed = false;
-  bool _overflows = false;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _startScrollLoopIfNeeded());
-  }
-
-  @override
-  void didUpdateWidget(covariant _AutoScrollingSingleLineTitle oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.text != widget.text) {
-      _loopTimer?.cancel();
-      if (_scrollController.hasClients) {
-        _scrollController.jumpTo(0);
-      }
-      WidgetsBinding.instance.addPostFrameCallback((_) => _startScrollLoopIfNeeded());
-    }
-  }
-
-  void _startScrollLoopIfNeeded() {
-    if (_isDisposed || !_scrollController.hasClients) return;
-    final maxExtent = _scrollController.position.maxScrollExtent;
-    final hasOverflow = maxExtent > 1.0;
-    if (_overflows != hasOverflow && mounted) {
-      setState(() => _overflows = hasOverflow);
-    }
-    if (!hasOverflow) return;
-
-    _loopTimer?.cancel();
-    _loopTimer = Timer.periodic(const Duration(seconds: 4), (_) async {
-      if (_isDisposed || !_scrollController.hasClients) return;
-      final target = _scrollController.position.maxScrollExtent;
-      if (target <= 1.0) return;
-
-      final durationMs = (target * 35).round().clamp(900, 4500);
-      await _scrollController.animateTo(
-        target,
-        duration: Duration(milliseconds: durationMs),
-        curve: Curves.easeInOut,
-      );
-      if (_isDisposed || !_scrollController.hasClients) return;
-      await Future.delayed(const Duration(milliseconds: 700));
-      if (_isDisposed || !_scrollController.hasClients) return;
-      await _scrollController.animateTo(
-        0.0,
-        duration: const Duration(milliseconds: 500),
-        curve: Curves.easeOut,
-      );
-    });
-  }
-
-  @override
-  void dispose() {
-    _isDisposed = true;
-    _loopTimer?.cancel();
-    _scrollController.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      controller: _scrollController,
-      scrollDirection: Axis.horizontal,
-      physics: const NeverScrollableScrollPhysics(),
-      child: Align(
-        alignment: _overflows ? Alignment.centerLeft : Alignment.center,
-        child: Text(
-          widget.text,
-          maxLines: 1,
-          softWrap: false,
-          overflow: TextOverflow.visible,
-          style: widget.style,
-        ),
-      ),
     );
   }
 }

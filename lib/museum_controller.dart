@@ -298,23 +298,7 @@ class MuseumController extends ChangeNotifier {
   static const int maxDjTimedOverlays = 8;
   static const int maxRecordingBufferSec = 60;
   static const int maxClipDurationSec = 15;
-  static const String _storageKey = 'dopagaki_museum_state_v10';
-
-  // デフォルト配置用のフリー音源アセット定義（pubspec.yaml に assets/audio/ を登録して使用）
-  static final List<PickedAudioCandidate> defaultSampleTracks = [
-    PickedAudioCandidate(
-      title: 'フリー音源サンプル 1',
-      filePath: 'assets/audio/sample1.mp3',
-      durationMs: 30000,
-      isAsset: true,
-    ),
-    PickedAudioCandidate(
-      title: 'フリー音源サンプル 2',
-      filePath: 'assets/audio/sample2.mp3',
-      durationMs: 30000,
-      isAsset: true,
-    ),
-  ];
+  static const String _storageKey = 'dopagaki_museum_state_v11';
 
   final MonetizationGateway monetization;
   final Random _rng = Random();
@@ -364,10 +348,8 @@ class MuseumController extends ChangeNotifier {
   int glitchNonce = 0;
   String? lastGlitchedButtonId;
 
-  void _applyDefaultSamplesAndTabs() {
-    audioLibrary
-      ..clear()
-      ..addAll(defaultSampleTracks);
+  void _applyDefaultTabsOnly() {
+    audioLibrary.clear();
 
     const stdId = 'lbl_std_1';
     const djId = 'lbl_dj_1';
@@ -378,32 +360,7 @@ class MuseumController extends ChangeNotifier {
         name: 'メイン展示',
         isDjTab: false,
         ownedCapacity: defaultOwnedPerTab,
-        buttons: [
-          SoundButtonModel(
-            id: 'btn_default_std_1',
-            labelId: stdId,
-            title: defaultSampleTracks[0].title,
-            filePath: defaultSampleTracks[0].filePath,
-            durationMs: defaultSampleTracks[0].durationMs,
-            isAsset: true,
-            dopagakiRandom: true,
-            rangeStartMs: 0,
-            rangeEndMs: defaultSampleTracks[0].durationMs,
-            volume: 1.0,
-          ),
-          SoundButtonModel(
-            id: 'btn_default_std_2',
-            labelId: stdId,
-            title: defaultSampleTracks[1].title,
-            filePath: defaultSampleTracks[1].filePath,
-            durationMs: defaultSampleTracks[1].durationMs,
-            isAsset: true,
-            dopagakiRandom: false,
-            rangeStartMs: 0,
-            rangeEndMs: defaultSampleTracks[1].durationMs,
-            volume: 1.0,
-          ),
-        ],
+        buttons: [],
       ),
     ];
     activeStandardLabelId = stdId;
@@ -414,36 +371,7 @@ class MuseumController extends ChangeNotifier {
         name: 'DJフロア1',
         isDjTab: true,
         ownedCapacity: defaultOwnedPerTab,
-        buttons: [
-          SoundButtonModel(
-            id: 'btn_default_dj_1',
-            labelId: djId,
-            title: defaultSampleTracks[0].title,
-            filePath: defaultSampleTracks[0].filePath,
-            durationMs: defaultSampleTracks[0].durationMs,
-            isAsset: true,
-            dopagakiRandom: false,
-            rangeStartMs: 0,
-            rangeEndMs: defaultSampleTracks[0].durationMs,
-            volume: 1.0,
-            djPlayType: DjButtonPlayType.hold,
-            djTouchDurationMs: 1500,
-          ),
-          SoundButtonModel(
-            id: 'btn_default_dj_2',
-            labelId: djId,
-            title: defaultSampleTracks[1].title,
-            filePath: defaultSampleTracks[1].filePath,
-            durationMs: defaultSampleTracks[1].durationMs,
-            isAsset: true,
-            dopagakiRandom: false,
-            rangeStartMs: 0,
-            rangeEndMs: defaultSampleTracks[1].durationMs,
-            volume: 1.0,
-            djPlayType: DjButtonPlayType.timed,
-            djTouchDurationMs: 2500,
-          ),
-        ],
+        buttons: [],
       ),
     ];
     activeDjLabelId = djId;
@@ -482,7 +410,7 @@ class MuseumController extends ChangeNotifier {
   }
 
   Future<void> init() async {
-    _applyDefaultSamplesAndTabs();
+    _applyDefaultTabsOnly();
     await _loadFromStorage();
     if (currentMode == PlayMode.dj) {
       preloadCurrentDjTabButtons();
@@ -515,11 +443,9 @@ class MuseumController extends ChangeNotifier {
           )
           .where((c) => c.filePath.isNotEmpty)
           .toList();
-      if (loadedLib.isNotEmpty) {
-        audioLibrary
-          ..clear()
-          ..addAll(loadedLib);
-      }
+      audioLibrary
+        ..clear()
+        ..addAll(loadedLib);
 
       final loadedStd = ((data['standardLabels'] as List?) ?? [])
           .map((e) => LabelModel.fromJson(Map<String, dynamic>.from(e)))
@@ -547,7 +473,7 @@ class MuseumController extends ChangeNotifier {
         ..clear()
         ..addAll(loadedClips);
     } catch (_) {
-      _applyDefaultSamplesAndTabs();
+      _applyDefaultTabsOnly();
     }
   }
 
@@ -803,10 +729,6 @@ class MuseumController extends ChangeNotifier {
     notifyListeners();
   }
 
-  // =========================================================================
-  // モード切替・試聴・通常ボタン再生
-  // =========================================================================
-
   Future<bool> setPlayMode(PlayMode mode) async {
     if (currentMode == mode) return false;
 
@@ -935,10 +857,6 @@ class MuseumController extends ChangeNotifier {
 
     notifyListeners();
   }
-
-  // =========================================================================
-  // DJボタン再生（押している間再生 / 指定時間重ね再生）
-  // =========================================================================
 
   Future<void> handleDjPointerMove(int pointerId, String? targetButtonId) async {
     final prevId = _djPointerToButtonId[pointerId];
@@ -1249,10 +1167,6 @@ class MuseumController extends ChangeNotifier {
     await _releaseAllHoldDjKeys();
     await _stopAllDjTimedSessions();
   }
-
-  // =========================================================================
-  // アプリ内再生履歴の記録 ＆ リバイバル切り抜き管理
-  // =========================================================================
 
   void _recordPlaybackEvent({
     required String title,

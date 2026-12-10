@@ -858,18 +858,17 @@ class MuseumController extends ChangeNotifier {
     final safeVol = volume.clamp(0.0, 1.0).toDouble();
 
     try {
-      final loadedDur = await _setAudioSource(
-        _previewPlayer,
-        filePath: filePath,
-        isAsset: isAsset,
-      );
+      if (isAsset) {
+        await _previewPlayer.setAsset(filePath);
+      } else {
+        await _previewPlayer.setFilePath(filePath);
+      }
       await _previewPlayer.setVolume(safeVol);
       await _previewPlayer.setSpeed(1.0);
       await _previewPlayer.seek(Duration(milliseconds: safeSeek));
       unawaited(_previewPlayer.play());
 
-      final totalMs = _previewPlayer.duration?.inMilliseconds ??
-          loadedDur?.inMilliseconds;
+      final totalMs = _previewPlayer.duration?.inMilliseconds;
       int? stopAfterMs = durationMs;
       if (stopAfterMs == null && totalMs != null && totalMs > safeSeek) {
         stopAfterMs = totalMs - safeSeek;
@@ -1486,21 +1485,22 @@ class MuseumController extends ChangeNotifier {
 
     final player = AudioPlayer();
     try {
-      final loadedDur = await _setAudioSource(
+      await _setAudioSource(
         player,
         filePath: button.filePath,
         isAsset: button.isAsset,
       );
-      final actualDurationMs =
-          player.duration?.inMilliseconds ?? loadedDur?.inMilliseconds ?? button.durationMs;
+      final int? actualDurationMs =
+          player.duration?.inMilliseconds ?? button.durationMs;
 
       final startMs = _resolveStartMs(button, actualDurationMs);
 
       int? stopAfterMs;
-      if (button.rangeEndMs != null && button.rangeEndMs! > startMs) {
-        final effectiveEndMs = actualDurationMs != null
-            ? min(button.rangeEndMs!, actualDurationMs)
-            : button.rangeEndMs!;
+      final int? rawEndMs = button.rangeEndMs;
+      if (rawEndMs != null && rawEndMs > startMs) {
+        final int effectiveEndMs = actualDurationMs != null
+            ? min<int>(rawEndMs, actualDurationMs)
+            : rawEndMs;
         if (effectiveEndMs > startMs) {
           stopAfterMs = effectiveEndMs - startMs;
         }

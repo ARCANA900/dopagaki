@@ -125,6 +125,21 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     }
   }
 
+  String _modeAssetPath(PlayMode mode) {
+    switch (mode) {
+      case PlayMode.single:
+        return 'assets/images/mode_single.png';
+      case PlayMode.multi:
+        return 'assets/images/mode_multi.png';
+      case PlayMode.autoTimer:
+        return 'assets/images/mode_auto_timer.png';
+      case PlayMode.dj:
+        return 'assets/images/mode_dj.png';
+      case PlayMode.revival:
+        return 'assets/images/mode_revival.png';
+    }
+  }
+
   Future<void> _showModeDescriptionDialog(PlayMode mode) async {
     await showDialog<void>(
       context: context,
@@ -891,7 +906,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       });
     }
 
-    scheduleClipPreview(currentEvent(), startRelSec, vol, durMs: 2000);
+    scheduleClipPreview(currentEvent(), startRelSec, vol, durationMs: 2000);
 
     Future<bool> confirmExitClipping(BuildContext dialogCtx) async {
       final shouldExit = await showDialog<bool>(
@@ -1418,28 +1433,56 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                   },
                   child: Container(
                     width: 88,
-                    alignment: Alignment.center,
-                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    clipBehavior: Clip.antiAlias,
                     decoration: BoxDecoration(
-                      color: selected
-                          ? const Color(0xFFFF2A85)
-                          : const Color(0xFF1E1E2E),
+                      color: const Color(0xFF1E1E2E),
                       borderRadius: BorderRadius.circular(10),
                       border: Border.all(
                         color: selected
                             ? const Color(0xFFFF2A85)
                             : Colors.white24,
+                        width: selected ? 2.0 : 1.0,
                       ),
                     ),
-                    child: Text(
-                      _modeLabel(mode),
-                      textAlign: TextAlign.center,
-                      maxLines: 2,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight:
-                            selected ? FontWeight.bold : FontWeight.w600,
-                      ),
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        Image.asset(
+                          _modeAssetPath(mode),
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                        ),
+                        if (!selected)
+                          Container(
+                            color: Colors.black.withOpacity(0.28),
+                          ),
+                        Align(
+                          alignment: Alignment.bottomCenter,
+                          child: Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 4,
+                              vertical: 2,
+                            ),
+                            color: selected
+                                ? const Color(0xFFFF2A85).withOpacity(0.88)
+                                : Colors.black.withOpacity(0.68),
+                            child: Text(
+                              _modeLabel(mode),
+                              textAlign: TextAlign.center,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: selected
+                                    ? FontWeight.bold
+                                    : FontWeight.w600,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 );

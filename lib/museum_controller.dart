@@ -349,7 +349,7 @@ class MuseumController extends ChangeNotifier {
   int autoIntervalSec = 30;
   bool isFullScreen = false;
 
-  // アプリ内再生履歴ベースの録音管理（マイク／無関係な別曲フォールバックを排除）
+  // アプリ内再生履歴ベースの録音管理
   bool isRecordingBuffer = false;
   int recordedBufferSec = 0;
   Timer? _recordingTimer;
@@ -388,7 +388,7 @@ class MuseumController extends ChangeNotifier {
             isAsset: true,
             dopagakiRandom: true,
             rangeStartMs: 0,
-            rangeEndMs: 15000,
+            rangeEndMs: defaultSampleTracks[0].durationMs,
             volume: 1.0,
           ),
           SoundButtonModel(
@@ -400,7 +400,7 @@ class MuseumController extends ChangeNotifier {
             isAsset: true,
             dopagakiRandom: false,
             rangeStartMs: 0,
-            rangeEndMs: null,
+            rangeEndMs: defaultSampleTracks[1].durationMs,
             volume: 1.0,
           ),
         ],
@@ -424,7 +424,7 @@ class MuseumController extends ChangeNotifier {
             isAsset: true,
             dopagakiRandom: false,
             rangeStartMs: 0,
-            rangeEndMs: 12000,
+            rangeEndMs: defaultSampleTracks[0].durationMs,
             volume: 1.0,
             djPlayType: DjButtonPlayType.hold,
             djTouchDurationMs: 1500,
@@ -438,7 +438,7 @@ class MuseumController extends ChangeNotifier {
             isAsset: true,
             dopagakiRandom: false,
             rangeStartMs: 0,
-            rangeEndMs: 12000,
+            rangeEndMs: defaultSampleTracks[1].durationMs,
             volume: 1.0,
             djPlayType: DjButtonPlayType.timed,
             djTouchDurationMs: 2500,
@@ -687,6 +687,17 @@ class MuseumController extends ChangeNotifier {
     return (candidate, null);
   }
 
+  int _normalizeEndMs(int startMs, int? rangeEndMs, int? durationMs) {
+    final effectiveEnd = rangeEndMs ?? durationMs;
+    if (effectiveEnd == null || effectiveEnd <= startMs) {
+      return startMs + 200;
+    }
+    if (durationMs != null && durationMs > startMs) {
+      return min(durationMs, max(startMs + 200, effectiveEnd));
+    }
+    return max(startMs + 200, effectiveEnd);
+  }
+
   Future<bool> placeButtonInCurrentLabel({
     required PickedAudioCandidate candidate,
     required String title,
@@ -704,9 +715,7 @@ class MuseumController extends ChangeNotifier {
 
     final isDj = lbl.isDjTab;
     final safeStart = max(0, rangeStartMs);
-    final safeEnd = (isDj || dopagakiRandom) && rangeEndMs != null
-        ? max(safeStart + 200, rangeEndMs)
-        : null;
+    final safeEnd = _normalizeEndMs(safeStart, rangeEndMs, candidate.durationMs);
 
     final trimmed = title.trim();
     final button = SoundButtonModel(
@@ -762,12 +771,9 @@ class MuseumController extends ChangeNotifier {
           final trimmed = title.trim();
           if (trimmed.isNotEmpty) btn.title = trimmed;
           final safeStart = max(0, rangeStartMs);
-          final allowEnd = lbl.isDjTab || dopagakiRandom;
           btn.dopagakiRandom = lbl.isDjTab ? false : dopagakiRandom;
           btn.rangeStartMs = safeStart;
-          btn.rangeEndMs = allowEnd && rangeEndMs != null
-              ? max(safeStart + 200, rangeEndMs)
-              : null;
+          btn.rangeEndMs = _normalizeEndMs(safeStart, rangeEndMs, btn.durationMs);
           btn.volume = volume.clamp(0.0, 1.0);
           if (lbl.isDjTab) {
             if (djPlayType != null) {
@@ -842,7 +848,7 @@ class MuseumController extends ChangeNotifier {
     bool isAsset = false,
     required int seekMs,
     required double volume,
-    int durationMs = 2500,
+    int? durationMs,
   }) async {
     if (filePath == null || filePath.isEmpty) return;
     await stopAllPlayback();
@@ -852,7 +858,7 @@ class MuseumController extends ChangeNotifier {
     final safeVol = volume.clamp(0.0, 1.0).toDouble();
 
     try {
-      await _setAudioSource(
+      final loadedDur = await _setAudioSource(
         _previewPlayer,
         filePath: filePath,
         isAsset: isAsset,
@@ -862,12 +868,21 @@ class MuseumController extends ChangeNotifier {
       await _previewPlayer.seek(Duration(milliseconds: safeSeek));
       unawaited(_previewPlayer.play());
 
-      _previewStopTimer = Timer(
-        Duration(milliseconds: max(400, durationMs)),
-        () {
-          stopPreviewPlayback();
-        },
-      );
+      final totalMs = _previewPlayer.duration?.inMilliseconds ??
+          loadedDur?.inMilliseconds;
+      int? stopAfterMs = durationMs;
+      if (stopAfterMs == null && totalMs != null && totalMs > safeSeek) {
+        stopAfterMs = totalMs - safeSeek;
+      }
+
+      if (stopAfterMs != null && stopAfterMs > 0) {
+        _previewStopTimer = Timer(
+          Duration(milliseconds: max(200, stopAfterMs)),
+          () {
+            stopPreviewPlayback();
+          },
+        );
+      }
     } catch (_) {}
   }
 
@@ -1444,13 +1459,14 @@ class MuseumController extends ChangeNotifier {
     _autoTimer = null;
   }
 
-  int _resolveStartMs(SoundButtonModel button) {
-    final total = button.durationMs ?? 60000;
+  int _resolveStartMs(SoundButtonModel button, int? totalDurationMs) {
+    final total = totalDurationMs ?? button.durationMs ?? 60000;
     final startBound =
         button.rangeStartMs.clamp(0, max(0, total - 300)).toInt();
 
     if (button.dopagakiRandom) {
-      final endBound = (button.rangeEndMs ?? total)
+      final rawEnd = button.rangeEndMs ?? total;
+      final endBound = rawEnd
           .clamp(startBound + 300, max(startBound + 300, total))
           .toInt();
       final span = max(1, endBound - startBound);
@@ -1460,23 +1476,7 @@ class MuseumController extends ChangeNotifier {
   }
 
   Future<void> _playConfiguredButton(SoundButtonModel button) async {
-    final startMs = _resolveStartMs(button);
-    int? maxPlayMs;
-    if (button.dopagakiRandom &&
-        button.rangeEndMs != null &&
-        button.rangeEndMs! > startMs) {
-      maxPlayMs = button.rangeEndMs! - startMs;
-    }
-
     final vol = button.volume.clamp(0.0, 1.0).toDouble();
-    _recordPlaybackEvent(
-      title: button.title,
-      filePath: button.filePath,
-      isAsset: button.isAsset,
-      startMs: startMs,
-      maxDurationMs: maxPlayMs ?? (maxClipDurationSec * 1000),
-      volume: vol,
-    );
 
     while (_activePlaybacks.length >= maxConcurrentPlayers) {
       final oldest = _activePlaybacks.removeAt(0);
@@ -1485,24 +1485,51 @@ class MuseumController extends ChangeNotifier {
     }
 
     final player = AudioPlayer();
-    final playback = _ActivePlayback(
-      player: player,
-      buttonId: button.id,
-      startMs: startMs,
-    );
-
     try {
-      await _setAudioSource(
+      final loadedDur = await _setAudioSource(
         player,
         filePath: button.filePath,
         isAsset: button.isAsset,
       );
+      final actualDurationMs =
+          player.duration?.inMilliseconds ?? loadedDur?.inMilliseconds ?? button.durationMs;
+
+      final startMs = _resolveStartMs(button, actualDurationMs);
+
+      int? stopAfterMs;
+      if (button.rangeEndMs != null && button.rangeEndMs! > startMs) {
+        final effectiveEndMs = actualDurationMs != null
+            ? min(button.rangeEndMs!, actualDurationMs)
+            : button.rangeEndMs!;
+        if (effectiveEndMs > startMs) {
+          stopAfterMs = effectiveEndMs - startMs;
+        }
+      } else if (actualDurationMs != null && actualDurationMs > startMs) {
+        stopAfterMs = actualDurationMs - startMs;
+      }
+
+      _recordPlaybackEvent(
+        title: button.title,
+        filePath: button.filePath,
+        isAsset: button.isAsset,
+        startMs: startMs,
+        maxDurationMs: stopAfterMs ?? (maxClipDurationSec * 1000),
+        volume: vol,
+      );
+
+      final playback = _ActivePlayback(
+        player: player,
+        buttonId: button.id,
+        startMs: startMs,
+      );
+
       await player.setVolume(vol);
+      await player.setLoopMode(LoopMode.off);
       await player.seek(Duration(milliseconds: startMs));
       _activePlaybacks.add(playback);
 
-      if (maxPlayMs != null && maxPlayMs > 0) {
-        playback.stopTimer = Timer(Duration(milliseconds: maxPlayMs), () {
+      if (stopAfterMs != null && stopAfterMs > 0) {
+        playback.stopTimer = Timer(Duration(milliseconds: stopAfterMs), () {
           _stopPlaybacks([playback]);
           notifyListeners();
         });
@@ -1510,7 +1537,6 @@ class MuseumController extends ChangeNotifier {
 
       unawaited(player.play());
     } catch (_) {
-      playback.stopTimer?.cancel();
       await player.dispose();
     }
   }

@@ -348,9 +348,7 @@ class MuseumController extends ChangeNotifier {
   int glitchNonce = 0;
   String? lastGlitchedButtonId;
 
-  void _applyDefaultTabsOnly() {
-    audioLibrary.clear();
-
+  void _applyDefaultTabs() {
     const stdId = 'lbl_std_1';
     const djId = 'lbl_dj_1';
 
@@ -410,7 +408,7 @@ class MuseumController extends ChangeNotifier {
   }
 
   Future<void> init() async {
-    _applyDefaultTabsOnly();
+    _applyDefaultTabs();
     await _loadFromStorage();
     if (currentMode == PlayMode.dj) {
       preloadCurrentDjTabButtons();
@@ -418,15 +416,15 @@ class MuseumController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> _setAudioSource(
+  Future<Duration?> _setAudioSource(
     AudioPlayer player, {
     required String filePath,
     required bool isAsset,
   }) async {
     if (isAsset) {
-      await player.setAsset(filePath);
+      return await player.setAsset(filePath);
     } else {
-      await player.setFilePath(filePath);
+      return await player.setFilePath(filePath);
     }
   }
 
@@ -443,9 +441,11 @@ class MuseumController extends ChangeNotifier {
           )
           .where((c) => c.filePath.isNotEmpty)
           .toList();
-      audioLibrary
-        ..clear()
-        ..addAll(loadedLib);
+      if (loadedLib.isNotEmpty) {
+        audioLibrary
+          ..clear()
+          ..addAll(loadedLib);
+      }
 
       final loadedStd = ((data['standardLabels'] as List?) ?? [])
           .map((e) => LabelModel.fromJson(Map<String, dynamic>.from(e)))
@@ -473,7 +473,7 @@ class MuseumController extends ChangeNotifier {
         ..clear()
         ..addAll(loadedClips);
     } catch (_) {
-      _applyDefaultTabsOnly();
+      _applyDefaultTabs();
     }
   }
 
@@ -729,6 +729,10 @@ class MuseumController extends ChangeNotifier {
     notifyListeners();
   }
 
+  // =========================================================================
+  // モード切替・試聴・通常ボタン再生
+  // =========================================================================
+
   Future<bool> setPlayMode(PlayMode mode) async {
     if (currentMode == mode) return false;
 
@@ -780,17 +784,18 @@ class MuseumController extends ChangeNotifier {
     final safeVol = volume.clamp(0.0, 1.0).toDouble();
 
     try {
-      if (isAsset) {
-        await _previewPlayer.setAsset(filePath);
-      } else {
-        await _previewPlayer.setFilePath(filePath);
-      }
+      final loadedDur = await _setAudioSource(
+        _previewPlayer,
+        filePath: filePath,
+        isAsset: isAsset,
+      );
       await _previewPlayer.setVolume(safeVol);
       await _previewPlayer.setSpeed(1.0);
       await _previewPlayer.seek(Duration(milliseconds: safeSeek));
       unawaited(_previewPlayer.play());
 
-      final totalMs = _previewPlayer.duration?.inMilliseconds;
+      final totalMs = _previewPlayer.duration?.inMilliseconds ??
+          loadedDur?.inMilliseconds;
       int? stopAfterMs = durationMs;
       if (stopAfterMs == null && totalMs != null && totalMs > safeSeek) {
         stopAfterMs = totalMs - safeSeek;
@@ -857,6 +862,10 @@ class MuseumController extends ChangeNotifier {
 
     notifyListeners();
   }
+
+  // =========================================================================
+  // DJボタン再生（押している間再生 / 指定時間重ね再生）
+  // =========================================================================
 
   Future<void> handleDjPointerMove(int pointerId, String? targetButtonId) async {
     final prevId = _djPointerToButtonId[pointerId];
@@ -1168,6 +1177,10 @@ class MuseumController extends ChangeNotifier {
     await _stopAllDjTimedSessions();
   }
 
+  // =========================================================================
+  // アプリ内再生履歴の記録 ＆ リバイバル切り抜き管理
+  // =========================================================================
+
   void _recordPlaybackEvent({
     required String title,
     required String filePath,
@@ -1399,22 +1412,22 @@ class MuseumController extends ChangeNotifier {
 
     final player = AudioPlayer();
     try {
-      await _setAudioSource(
+      final loadedDur = await _setAudioSource(
         player,
         filePath: button.filePath,
         isAsset: button.isAsset,
       );
-      final int? actualDurationMs =
-          player.duration?.inMilliseconds ?? button.durationMs;
+      final int? actualDurationMs = player.duration?.inMilliseconds ??
+          loadedDur?.inMilliseconds ??
+          button.durationMs;
 
       final startMs = _resolveStartMs(button, actualDurationMs);
 
       int? stopAfterMs;
-      final int? rawEndMs = button.rangeEndMs;
-      if (rawEndMs != null && rawEndMs > startMs) {
+      if (button.rangeEndMs != null && button.rangeEndMs! > startMs) {
         final int effectiveEndMs = actualDurationMs != null
-            ? min<int>(rawEndMs, actualDurationMs)
-            : rawEndMs;
+            ? min<int>(button.rangeEndMs!, actualDurationMs)
+            : button.rangeEndMs!;
         if (effectiveEndMs > startMs) {
           stopAfterMs = effectiveEndMs - startMs;
         }

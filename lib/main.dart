@@ -121,7 +121,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       case PlayMode.dj:
         return '押している間だけ鳴るホールド再生と、タッチ後に指定時間ぶん独立して重ね再生できるDJボタンで演奏できるモードです。';
       case PlayMode.revival:
-        return 'アプリ内で録音（再生履歴・区間記録）して切り抜いた音声を展示・再生する特別モードです。';
+        return 'アプリ内で録音（再生履歴・タイムライン記録）して切り抜いた音声を展示・再生する特別モードです。';
     }
   }
 
@@ -168,6 +168,19 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       case AutoTimerPattern.randomRepeat:
         return 'ランダムリピート';
     }
+  }
+
+  void _showInstantSnackBar(String message, {bool isError = false}) {
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.clearSnackBars();
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(message),
+        duration: const Duration(milliseconds: 1400),
+        backgroundColor: isError ? Colors.redAccent : const Color(0xFF1E293B),
+      ),
+    );
   }
 
   Future<void> _showModeDescriptionDialog(PlayMode mode) async {
@@ -245,18 +258,13 @@ class _MuseumHomePageState extends State<MuseumHomePage>
               ),
               const SizedBox(height: 12),
               _buildGuideSection(
-                '3. 自動タイマーの5パターン',
-                '自動間隔バー右端のアイコンをタップすると、1ボタンリピート／順番に1度／順番にリピート／ランダムに1度／ランダムリピートを切り替えます。',
+                '3. 時間軸の切り抜き保存',
+                '録音（最大60秒）中に鳴らした再生履歴をタイムライン上で最大15秒まで切り抜き、タイトルを入力してリバイバルに保存できます。',
               ),
               const SizedBox(height: 12),
               _buildGuideSection(
-                '4. DJモードの操作',
-                'DJボタンは設定から「押している間再生」または「指定時間再生（重ね再生）」を選べます。指を滑らせて次々と鳴らす演奏にも対応しています。',
-              ),
-              const SizedBox(height: 12),
-              _buildGuideSection(
-                '5. アプリ内音声の録音とリバイバル切り抜き',
-                '「録音」を押してからアプリ内でボタンを鳴らし、「停止」すると鳴らした区間を切り抜いてリバイバルモードに保存できます。',
+                '4. 選択削除',
+                '停止ボタンの右隣にある「選択削除」から複数ボタンを選んで一括削除できます。',
               ),
             ],
           ),
@@ -442,7 +450,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
 
     final (candidate, err) = await controller.pickAudioFile();
     if (err != null && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err)));
+      _showInstantSnackBar(err, isError: true);
       return;
     }
     if (candidate == null || !mounted) return;
@@ -484,6 +492,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
           djPlayType: djPlayType,
           djTouchDurationMs: djTouchDurationMs,
         );
+        _showInstantSnackBar('保存しました。');
       },
     );
   }
@@ -527,6 +536,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
           djPlayType: djPlayType,
           djTouchDurationMs: djTouchDurationMs,
         );
+        _showInstantSnackBar('保存しました。');
       },
       onDelete: () async {
         await controller.deleteButton(btn.id);
@@ -834,66 +844,100 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     }
   }
 
+  Future<void> _promptTitleAndSaveClip({
+    required BuildContext sheetContext,
+    required double startRelSec,
+    required double endRelSec,
+    required double volume,
+    required String defaultTitle,
+    required VoidCallback onSavedSuccess,
+  }) async {
+    final startMs = (startRelSec * 1000).round();
+    final endMs = max(startMs + 500, (endRelSec * 1000).round());
+
+    if (controller.isClipRangeAlreadySaved(startMs: startMs, endMs: endMs)) {
+      _showInstantSnackBar('保存済みです');
+      return;
+    }
+
+    final titleInputCtrl = TextEditingController(text: defaultTitle);
+    final confirmedTitle = await showDialog<String?>(
+      context: sheetContext,
+      builder: (dCtx) => AlertDialog(
+        backgroundColor: const Color(0xFF1B1B2B),
+        title: const Text('タイトルを入力して保存'),
+        content: TextField(
+          controller: titleInputCtrl,
+          autofocus: true,
+          decoration: const InputDecoration(
+            labelText: 'タイトル',
+            hintText: '例: 最高のドロップ区間',
+          ),
+          onSubmitted: (val) => Navigator.pop(dCtx, val),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dCtx, null),
+            child: const Text('キャンセル'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dCtx, titleInputCtrl.text),
+            child: const Text('保存する'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmedTitle == null) return;
+
+    _showInstantSnackBar('保存しました。');
+    unawaited(
+      controller.saveTimelineClip(
+        title: confirmedTitle,
+        startRelMs: startMs,
+        endRelMs: endMs,
+        volume: volume,
+      ),
+    );
+    onSavedSuccess();
+  }
+
   Future<void> _showRevivalClippingModal() async {
     await controller.stopAllPlayback();
 
     final events = controller.recordedEvents;
     if (events.isEmpty) {
       controller.clearRecordedBuffer();
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('録音中にアプリ内で音声が再生されなかったため、切り抜きデータがありません。'),
-          ),
-        );
-      }
+      _showInstantSnackBar('録音中にアプリ内で音声が再生されなかったため、切り抜きデータがありません。');
       return;
     }
 
-    int selectedEventIndex = events.length - 1;
-    double vol = 1.0;
-    Timer? debounce;
-
-    RecordedAudioEvent currentEvent() => events[selectedEventIndex];
-
-    double eventSpanSec(RecordedAudioEvent ev) {
-      final span = (ev.endMs - ev.startMs) / 1000.0;
-      return max(1.0, span);
-    }
-
+    final totalTimelineSec = max(
+      1.0,
+      controller.recordedTimelineDurationMs / 1000.0,
+    );
     double startRelSec = 0.0;
     double endRelSec = min(
       MuseumController.maxClipDurationSec.toDouble(),
-      eventSpanSec(currentEvent()),
+      totalTimelineSec,
     );
-    double lastPreviewRelSec = startRelSec;
+    double vol = 1.0;
+    Timer? debounce;
 
-    final titleCtrl = TextEditingController(
-      text:
-          '${currentEvent().title}（切り抜き #${controller.revivalClips.length + 1}）',
-    );
-
-    void scheduleClipPreview(
-      RecordedAudioEvent ev,
-      double relSeekSec,
-      double volumeVal, {
-      int? durMs,
-    }) {
-      lastPreviewRelSec = relSeekSec;
+    void scheduleTimelinePreview(double seekSec, double volumeVal, {int? durMs}) {
       debounce?.cancel();
       debounce = Timer(const Duration(milliseconds: 120), () {
-        final actualSeekMs = ev.startMs + (relSeekSec * 1000).round();
-        controller.previewAudio(
-          filePath: ev.filePath,
-          isAsset: ev.isAsset,
-          seekMs: actualSeekMs,
+        controller.previewTimelineRange(
+          startRelMs: (seekSec * 1000).round(),
+          endRelMs: durMs != null
+              ? ((seekSec * 1000).round() + durMs)
+              : (endRelSec * 1000).round(),
           volume: volumeVal,
-          durationMs: durMs,
         );
       });
     }
 
-    scheduleClipPreview(currentEvent(), startRelSec, vol);
+    scheduleTimelinePreview(startRelSec, vol);
 
     Future<bool> confirmExitClipping(BuildContext dialogCtx) async {
       final shouldExit = await showDialog<bool>(
@@ -941,18 +985,28 @@ class _MuseumHomePageState extends State<MuseumHomePage>
         },
         child: StatefulBuilder(
           builder: (sCtx, setLocal) {
-            final ev = currentEvent();
-            final spanSec = eventSpanSec(ev);
             final maxEndForStart = min(
-              spanSec,
+              totalTimelineSec,
               startRelSec + MuseumController.maxClipDurationSec,
             );
             if (endRelSec > maxEndForStart) {
               endRelSec = maxEndForStart;
             }
             if (endRelSec <= startRelSec) {
-              endRelSec = min(spanSec, startRelSec + 0.5);
+              endRelSec = min(totalTimelineSec, startRelSec + 0.5);
             }
+
+            final activeInWindow = controller.eventsInTimelineWindow(
+              startRelMs: (startRelSec * 1000).round(),
+              endRelMs: (endRelSec * 1000).round(),
+            );
+            final alreadySaved = controller.isClipRangeAlreadySaved(
+              startMs: (startRelSec * 1000).round(),
+              endMs: max(
+                (startRelSec * 1000).round() + 500,
+                (endRelSec * 1000).round(),
+              ),
+            );
 
             return Padding(
               padding: EdgeInsets.fromLTRB(
@@ -969,7 +1023,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                     children: [
                       const Expanded(
                         child: Text(
-                          'リバイバル切り抜き保存（最大15秒・複数保存可）',
+                          '時間軸切り抜き保存（最大15秒・同時再生まとめ）',
                           style: TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.bold,
@@ -988,70 +1042,38 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                     ],
                   ),
                   Text(
-                    '録音中に鳴らした音源: ${events.length}件（バーを動かすと該当箇所を試聴できます）',
+                    '録音タイムライン: ${totalTimelineSec.toStringAsFixed(1)}秒 / 該当区間の再生: ${activeInWindow.length}件',
                     style: const TextStyle(fontSize: 12, color: Colors.white70),
                   ),
-                  if (events.length > 1) ...[
-                    const SizedBox(height: 8),
-                    SizedBox(
-                      height: 34,
-                      child: ListView.separated(
-                        scrollDirection: Axis.horizontal,
-                        itemCount: events.length,
-                        separatorBuilder: (_, __) => const SizedBox(width: 6),
-                        itemBuilder: (_, idx) {
-                          final item = events[idx];
-                          final selected = idx == selectedEventIndex;
-                          return ChoiceChip(
-                            label: Text(
-                              '${idx + 1}. ${item.title}',
-                              style: const TextStyle(fontSize: 11.5),
-                            ),
-                            selected: selected,
-                            onSelected: (_) {
-                              setLocal(() {
-                                selectedEventIndex = idx;
-                                startRelSec = 0.0;
-                                endRelSec = min(
-                                  MuseumController.maxClipDurationSec.toDouble(),
-                                  eventSpanSec(currentEvent()),
-                                );
-                                titleCtrl.text =
-                                    '${currentEvent().title}（切り抜き #${controller.revivalClips.length + 1}）';
-                              });
-                              scheduleClipPreview(
-                                currentEvent(),
-                                startRelSec,
-                                vol,
-                              );
-                            },
-                          );
-                        },
+                  if (activeInWindow.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      '鳴っていた音源: ${activeInWindow.map((e) => e.title).toSet().join(" + ")}',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        color: Color(0xFF00F0FF),
                       ),
                     ),
                   ],
-                  const SizedBox(height: 8),
-                  TextField(
-                    controller: titleCtrl,
-                    decoration: const InputDecoration(labelText: '保存名'),
-                  ),
                   const SizedBox(height: 10),
                   _AlignedRangeBar(
-                    labelText: '切り抜き範囲',
+                    labelText: '切り抜き時間軸',
                     startValue: startRelSec,
                     endValue: endRelSec,
                     minBound: 0.0,
-                    maxBound: spanSec,
+                    maxBound: totalTimelineSec,
                     minGap: 0.5,
                     summaryBuilder: (s, e) {
                       final clampedE = min(
                         e,
                         min(
-                          spanSec,
+                          totalTimelineSec,
                           s + MuseumController.maxClipDurationSec,
                         ),
                       );
-                      return '開始: ${s.toStringAsFixed(1)}s  終了: ${clampedE.toStringAsFixed(1)}s（${(clampedE - s).toStringAsFixed(1)}s / 最大15s）';
+                      return '開始: ${s.toStringAsFixed(1)}s  〜  終了: ${clampedE.toStringAsFixed(1)}s（${(clampedE - s).toStringAsFixed(1)}s / 最大15s）';
                     },
                     onChanged: (s, e, thumb) {
                       setLocal(() {
@@ -1059,27 +1081,20 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                         endRelSec = min(
                           e,
                           min(
-                            spanSec,
+                            totalTimelineSec,
                             s + MuseumController.maxClipDurationSec,
                           ),
                         );
                         if (endRelSec - startRelSec < 0.5) {
-                          endRelSec = min(spanSec, startRelSec + 0.5);
+                          endRelSec = min(totalTimelineSec, startRelSec + 0.5);
                         }
                       });
                       if (thumb == 'start') {
-                        final remainMs =
-                            max(200, ((endRelSec - startRelSec) * 1000).round());
-                        scheduleClipPreview(ev, startRelSec, vol, durMs: remainMs);
+                        scheduleTimelinePreview(startRelSec, vol);
                       } else {
-                        final seekSec = max(startRelSec, endRelSec - 2.0);
-                        final spanMs =
-                            max(200, ((endRelSec - seekSec) * 1000).round());
-                        scheduleClipPreview(
-                          ev,
-                          seekSec,
+                        scheduleTimelinePreview(
+                          max(startRelSec, endRelSec - 2.0),
                           vol,
-                          durMs: spanMs,
                         );
                       }
                     },
@@ -1091,41 +1106,38 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                     value: vol,
                     onChanged: (v) {
                       setLocal(() => vol = v);
-                      scheduleClipPreview(ev, lastPreviewRelSec, vol);
+                      scheduleTimelinePreview(startRelSec, vol);
                     },
                   ),
                   const SizedBox(height: 8),
                   SizedBox(
                     width: double.infinity,
                     child: FilledButton.icon(
-                      onPressed: () async {
-                        final absStartMs =
-                            ev.startMs + (startRelSec * 1000).round();
-                        final absEndMs = max(
-                          absStartMs + 500,
-                          ev.startMs + (endRelSec * 1000).round(),
-                        );
-                        await controller.saveRevivalClipFromEvent(
-                          event: ev,
-                          title: titleCtrl.text,
-                          startMs: absStartMs,
-                          endMs: absEndMs,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: alreadySaved
+                            ? Colors.white24
+                            : const Color(0xFFFF2A85),
+                      ),
+                      onPressed: () {
+                        final defaultTitle =
+                            '切り抜き ${startRelSec.toStringAsFixed(1)}s-${endRelSec.toStringAsFixed(1)}s';
+                        _promptTitleAndSaveClip(
+                          sheetContext: sCtx,
+                          startRelSec: startRelSec,
+                          endRelSec: endRelSec,
                           volume: vol,
+                          defaultTitle: defaultTitle,
+                          onSavedSuccess: () {
+                            if (sCtx.mounted) setLocal(() {});
+                          },
                         );
-                        titleCtrl.text =
-                            '${ev.title}（切り抜き #${controller.revivalClips.length + 1}）';
-                        if (mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text(
-                                'リバイバルモードに保存しました。続けて別の範囲も保存できます',
-                              ),
-                            ),
-                          );
-                        }
                       },
-                      icon: const Icon(Icons.content_cut),
-                      label: const Text('この範囲を切り抜き保存'),
+                      icon: Icon(
+                        alreadySaved ? Icons.check : Icons.content_cut,
+                      ),
+                      label: Text(
+                        alreadySaved ? '保存済みです' : 'タイトルを入力して保存',
+                      ),
                     ),
                   ),
                 ],
@@ -1150,12 +1162,11 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     void previewVol(double v) {
       debounce?.cancel();
       debounce = Timer(const Duration(milliseconds: 120), () {
-        controller.previewAudio(
-          filePath: clip.sourceFilePath,
-          isAsset: clip.isAsset,
-          seekMs: clip.startMs,
+        controller.previewTimelineRange(
+          startRelMs: clip.startRelMs,
+          endRelMs: clip.endRelMs,
           volume: v,
-          durationMs: clip.durationMs,
+          layers: clip.layers,
         );
       });
     }
@@ -1243,12 +1254,47 @@ class _MuseumHomePageState extends State<MuseumHomePage>
 
     if (action == 'delete') {
       await controller.deleteRevivalClip(clip.id);
+      _showInstantSnackBar('削除しました。');
     } else if (action == 'save') {
       controller.updateRevivalClip(
         clip.id,
         title: nameCtrl.text,
         volume: vol,
       );
+      _showInstantSnackBar('保存しました。');
+    }
+  }
+
+  Future<void> _onDeleteActionButtonPressed() async {
+    final count = controller.selectedDeleteCount;
+    if (count == 0) {
+      controller.exitSelectionDeleteMode();
+      return;
+    }
+
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF1B1B2B),
+        title: const Text('選択削除の確認'),
+        content: Text('選択した $count 件を削除しますか？'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('キャンセル'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.redAccent),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('削除する'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm == true && mounted) {
+      await controller.confirmSelectionDelete();
+      _showInstantSnackBar('$count 件を削除しました。');
     }
   }
 
@@ -1296,7 +1342,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                           children: [
                             if (controller.currentMode == PlayMode.autoTimer)
                               _buildAutoTimerBar(),
-                            Expanded(child: _buildMainContent()),
+                            Expanded(child: _buildMainContentWithDeleteOverlay()),
                           ],
                         ),
                       ),
@@ -1318,6 +1364,8 @@ class _MuseumHomePageState extends State<MuseumHomePage>
   }
 
   Widget _buildTopHeader() {
+    final lockNavigation = controller.isSelectionDeleteMode;
+
     if (controller.isFullScreen) {
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -1416,130 +1464,143 @@ class _MuseumHomePageState extends State<MuseumHomePage>
           ),
           SizedBox(
             height: 52,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: PlayMode.values.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 6),
-              itemBuilder: (_, idx) {
-                final mode = PlayMode.values[idx];
-                final selected = controller.currentMode == mode;
-                return GestureDetector(
-                  onTap: () async {
-                    final openClip = await controller.setPlayMode(mode);
-                    if (openClip && mounted) {
-                      await _showRevivalClippingModal();
-                    }
-                  },
-                  onLongPress: () {
-                    HapticFeedback.mediumImpact();
-                    _showModeDescriptionDialog(mode);
-                  },
-                  child: Container(
-                    width: 96,
-                    clipBehavior: Clip.antiAlias,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF1E1E2E),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: selected
-                            ? const Color(0xFFFF2A85)
-                            : Colors.white24,
-                        width: selected ? 2.0 : 1.0,
-                      ),
-                    ),
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        Image.asset(
-                          _modeAssetPath(mode),
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-                        ),
-                        if (!selected)
-                          Container(
-                            color: Colors.black.withOpacity(0.28),
-                          ),
-                        Align(
-                          alignment: Alignment.bottomCenter,
-                          child: Container(
-                            width: double.infinity,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 4,
-                              vertical: 2,
-                            ),
+            child: Opacity(
+              opacity: lockNavigation ? 0.45 : 1.0,
+              child: IgnorePointer(
+                ignoring: lockNavigation,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: PlayMode.values.length,
+                  separatorBuilder: (_, __) => const SizedBox(width: 6),
+                  itemBuilder: (_, idx) {
+                    final mode = PlayMode.values[idx];
+                    final selected = controller.currentMode == mode;
+                    return GestureDetector(
+                      onTap: () async {
+                        final openClip = await controller.setPlayMode(mode);
+                        if (openClip && mounted) {
+                          await _showRevivalClippingModal();
+                        }
+                      },
+                      onLongPress: () {
+                        HapticFeedback.mediumImpact();
+                        _showModeDescriptionDialog(mode);
+                      },
+                      child: Container(
+                        width: 96,
+                        clipBehavior: Clip.antiAlias,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF1E1E2E),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
                             color: selected
-                                ? const Color(0xFFFF2A85).withOpacity(0.88)
-                                : Colors.black.withOpacity(0.68),
-                            child: Text(
-                              _modeLabel(mode),
-                              textAlign: TextAlign.center,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 10.5,
-                                fontWeight: selected
-                                    ? FontWeight.bold
-                                    : FontWeight.w600,
-                                color: Colors.white,
+                                ? const Color(0xFFFF2A85)
+                                : Colors.white24,
+                            width: selected ? 2.0 : 1.0,
+                          ),
+                        ),
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            Image.asset(
+                              _modeAssetPath(mode),
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, __, ___) =>
+                                  const SizedBox.shrink(),
+                            ),
+                            if (!selected)
+                              Container(
+                                color: Colors.black.withOpacity(0.28),
+                              ),
+                            Align(
+                              alignment: Alignment.bottomCenter,
+                              child: Container(
+                                width: double.infinity,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 4,
+                                  vertical: 2,
+                                ),
+                                color: selected
+                                    ? const Color(0xFFFF2A85).withOpacity(0.88)
+                                    : Colors.black.withOpacity(0.68),
+                                child: Text(
+                                  _modeLabel(mode),
+                                  textAlign: TextAlign.center,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 10.5,
+                                    fontWeight: selected
+                                        ? FontWeight.bold
+                                        : FontWeight.w600,
+                                    color: Colors.white,
+                                  ),
+                                ),
                               ),
                             ),
-                          ),
+                          ],
                         ),
-                      ],
-                    ),
-                  ),
-                );
-              },
+                      ),
+                    );
+                  },
+                ),
+              ),
             ),
           ),
           SizedBox(
             height: 20,
-            child: Row(
-              children: [
-                Expanded(
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    itemCount: controller.visibleTabs.length,
-                    separatorBuilder: (_, __) => const SizedBox(width: 6),
-                    itemBuilder: (_, idx) {
-                      final tab = controller.visibleTabs[idx];
-                      final isCurrent = tab.id == activeTabId;
-                      return GestureDetector(
-                        onTap: () => controller.selectLabel(tab.id),
-                        child: Container(
-                          alignment: Alignment.center,
-                          padding: const EdgeInsets.symmetric(horizontal: 8),
-                          decoration: BoxDecoration(
-                            color: isCurrent
-                                ? const Color(0xFF00F0FF).withOpacity(0.18)
-                                : Colors.transparent,
-                            borderRadius: BorderRadius.circular(5),
-                          ),
-                          child: Text(
-                            tab.name,
-                            style: TextStyle(
-                              fontSize: 10.5,
-                              fontWeight: isCurrent
-                                  ? FontWeight.bold
-                                  : FontWeight.normal,
-                              color: isCurrent
-                                  ? const Color(0xFF00F0FF)
-                                  : Colors.white70,
+            child: Opacity(
+              opacity: lockNavigation ? 0.45 : 1.0,
+              child: IgnorePointer(
+                ignoring: lockNavigation,
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        itemCount: controller.visibleTabs.length,
+                        separatorBuilder: (_, __) => const SizedBox(width: 6),
+                        itemBuilder: (_, idx) {
+                          final tab = controller.visibleTabs[idx];
+                          final isCurrent = tab.id == activeTabId;
+                          return GestureDetector(
+                            onTap: () => controller.selectLabel(tab.id),
+                            child: Container(
+                              alignment: Alignment.center,
+                              padding: const EdgeInsets.symmetric(horizontal: 8),
+                              decoration: BoxDecoration(
+                                color: isCurrent
+                                    ? const Color(0xFF00F0FF).withOpacity(0.18)
+                                    : Colors.transparent,
+                                borderRadius: BorderRadius.circular(5),
+                              ),
+                              child: Text(
+                                tab.name,
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: isCurrent
+                                      ? FontWeight.bold
+                                      : FontWeight.normal,
+                                  color: isCurrent
+                                      ? const Color(0xFF00F0FF)
+                                      : Colors.white70,
+                                ),
+                              ),
                             ),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
+                          );
+                        },
+                      ),
+                    ),
+                    InkWell(
+                      onTap: _showAddTabDialog,
+                      child: const Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 4),
+                        child: Icon(Icons.add, size: 15, color: Colors.white70),
+                      ),
+                    ),
+                  ],
                 ),
-                InkWell(
-                  onTap: _showAddTabDialog,
-                  child: const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 4),
-                    child: Icon(Icons.add, size: 15, color: Colors.white70),
-                  ),
-                ),
-              ],
+              ),
             ),
           ),
         ],
@@ -1551,13 +1612,15 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     final lbl = controller.currentLabel;
     final remaining = lbl.remainingButtons;
     final isRevival = controller.currentMode == PlayMode.revival;
+    final inDeleteMode = controller.isSelectionDeleteMode;
+    final deleteCount = controller.selectedDeleteCount;
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
       color: const Color(0xFF0E0E17).withOpacity(0.82),
       child: Row(
         children: [
-          if (!isRevival) ...[
+          if (!isRevival && !inDeleteMode) ...[
             FilledButton.icon(
               style: FilledButton.styleFrom(
                 backgroundColor: controller.isRecordingBuffer
@@ -1595,22 +1658,51 @@ class _MuseumHomePageState extends State<MuseumHomePage>
             ),
             const SizedBox(width: 6),
           ],
+          if (!inDeleteMode) ...[
+            FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFFD62839),
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                minimumSize: const Size(0, 30),
+              ),
+              onPressed: () => controller.stopAllPlayback(),
+              icon: const Icon(Icons.stop, size: 14),
+              label: const Text(
+                '停止',
+                style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
+              ),
+            ),
+            const SizedBox(width: 6),
+          ],
           FilledButton.icon(
             style: FilledButton.styleFrom(
-              backgroundColor: const Color(0xFFD62839),
+              backgroundColor: inDeleteMode
+                  ? (deleteCount > 0
+                      ? Colors.redAccent
+                      : const Color(0xFF334155))
+                  : const Color(0xFF2A2A40),
               foregroundColor: Colors.white,
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               minimumSize: const Size(0, 30),
             ),
-            onPressed: () => controller.stopAllPlayback(),
-            icon: const Icon(Icons.stop, size: 14),
-            label: const Text(
-              '停止',
-              style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
+            onPressed: inDeleteMode
+                ? _onDeleteActionButtonPressed
+                : () => controller.enterSelectionDeleteMode(),
+            icon: Icon(
+              inDeleteMode ? Icons.delete_sweep : Icons.check_box_outlined,
+              size: 14,
+            ),
+            label: Text(
+              inDeleteMode ? '$deleteCount件削除' : '選択削除',
+              style: const TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.bold,
+              ),
             ),
           ),
           const Spacer(),
-          if (!isRevival) ...[
+          if (!isRevival && !inDeleteMode) ...[
             FilledButton.icon(
               style: FilledButton.styleFrom(
                 backgroundColor: const Color(0xFFFF2A85),
@@ -1630,17 +1722,18 @@ class _MuseumHomePageState extends State<MuseumHomePage>
             ),
             const SizedBox(width: 6),
           ],
-          OutlinedButton(
-            style: OutlinedButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              minimumSize: const Size(0, 30),
+          if (!inDeleteMode)
+            OutlinedButton(
+              style: OutlinedButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                minimumSize: const Size(0, 30),
+              ),
+              onPressed: _showColumnPickerDialog,
+              child: Text(
+                '列(${lbl.gridColumns})',
+                style: const TextStyle(fontSize: 11),
+              ),
             ),
-            onPressed: _showColumnPickerDialog,
-            child: Text(
-              '列(${lbl.gridColumns})',
-              style: const TextStyle(fontSize: 11),
-            ),
-          ),
         ],
       ),
     );
@@ -1692,6 +1785,46 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     );
   }
 
+  Widget _buildMainContentWithDeleteOverlay() {
+    return Stack(
+      children: [
+        _buildMainContent(),
+        if (controller.isSelectionDeleteMode)
+          Positioned(
+            top: 8,
+            left: 0,
+            right: 0,
+            child: IgnorePointer(
+              child: Center(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF1B1B2B).withOpacity(0.92),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: const Color(0xFFFF2A85),
+                      width: 1.2,
+                    ),
+                  ),
+                  child: const Text(
+                    '選択削除中です',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
   Widget _buildMainContent() {
     if (controller.currentMode == PlayMode.revival) {
       return _buildRevivalExhibitionGrid();
@@ -1732,6 +1865,30 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     );
   }
 
+  Widget _buildDeleteCheckboxOverlay({required bool checked}) {
+    return Positioned(
+      top: 4,
+      left: 4,
+      child: Container(
+        width: 22,
+        height: 22,
+        decoration: BoxDecoration(
+          color: checked
+              ? const Color(0xFFFF2A85)
+              : const Color(0xFF12121D).withOpacity(0.85),
+          borderRadius: BorderRadius.circular(5),
+          border: Border.all(
+            color: checked ? const Color(0xFFFF2A85) : Colors.white70,
+            width: 1.8,
+          ),
+        ),
+        child: checked
+            ? const Icon(Icons.check, size: 15, color: Colors.white)
+            : null,
+      ),
+    );
+  }
+
   Widget _buildSingleLineButtonTitle({
     required String title,
     required VoidCallback onDoubleTap,
@@ -1760,6 +1917,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       );
     }
 
+    final inDeleteMode = controller.isSelectionDeleteMode;
     final cols = controller.currentLabel.gridColumns;
     return GridView.builder(
       padding: const EdgeInsets.fromLTRB(10, 8, 10, 24),
@@ -1773,11 +1931,18 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       itemBuilder: (_, idx) {
         final clip = clips[idx];
         final isPlaying = controller.playingRevivalClipId == clip.id;
+        final checked = controller.isSelectedForDelete(clip.id);
         return Column(
           children: [
             Expanded(
               child: GestureDetector(
-                onTap: () => controller.playRevivalClip(clip),
+                onTap: () {
+                  if (inDeleteMode) {
+                    controller.toggleDeleteSelection(clip.id);
+                  } else {
+                    controller.playRevivalClip(clip);
+                  }
+                },
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
@@ -1785,10 +1950,10 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                       isPlaying: isPlaying,
                       isHighlighted: false,
                     ),
-                    if (clip.isNew)
+                    if (clip.isNew && !inDeleteMode)
                       Positioned(
                         top: 6,
-                        left: 6,
+                        right: 6,
                         child: Container(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 6,
@@ -1808,6 +1973,8 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                           ),
                         ),
                       ),
+                    if (inDeleteMode)
+                      _buildDeleteCheckboxOverlay(checked: checked),
                   ],
                 ),
               ),
@@ -1815,7 +1982,9 @@ class _MuseumHomePageState extends State<MuseumHomePage>
             const SizedBox(height: 4),
             _buildSingleLineButtonTitle(
               title: clip.title,
-              onDoubleTap: () => _openRevivalClipSettings(clip),
+              onDoubleTap: () {
+                if (!inDeleteMode) _openRevivalClipSettings(clip);
+              },
             ),
           ],
         );
@@ -1826,6 +1995,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
   Widget _buildDjKeyboardGrid() {
     final buttons = controller.currentLabel.buttons;
     final cols = controller.currentLabel.gridColumns;
+    final inDeleteMode = controller.isSelectionDeleteMode;
     final keys = List.generate(buttons.length, (_) => GlobalKey());
 
     String? hitTestButtonId(Offset globalPos) {
@@ -1844,16 +2014,24 @@ class _MuseumHomePageState extends State<MuseumHomePage>
 
     return Listener(
       behavior: HitTestBehavior.opaque,
-      onPointerDown: (e) => controller.handleDjPointerMove(
-        e.pointer,
-        hitTestButtonId(e.position),
-      ),
-      onPointerMove: (e) => controller.handleDjPointerMove(
-        e.pointer,
-        hitTestButtonId(e.position),
-      ),
-      onPointerUp: (e) => controller.handleDjPointerEnd(e.pointer),
-      onPointerCancel: (e) => controller.handleDjPointerEnd(e.pointer),
+      onPointerDown: inDeleteMode
+          ? null
+          : (e) => controller.handleDjPointerMove(
+                e.pointer,
+                hitTestButtonId(e.position),
+              ),
+      onPointerMove: inDeleteMode
+          ? null
+          : (e) => controller.handleDjPointerMove(
+                e.pointer,
+                hitTestButtonId(e.position),
+              ),
+      onPointerUp: inDeleteMode
+          ? null
+          : (e) => controller.handleDjPointerEnd(e.pointer),
+      onPointerCancel: inDeleteMode
+          ? null
+          : (e) => controller.handleDjPointerEnd(e.pointer),
       child: GridView.builder(
         padding: const EdgeInsets.fromLTRB(10, 6, 10, 24),
         gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
@@ -1866,21 +2044,36 @@ class _MuseumHomePageState extends State<MuseumHomePage>
         itemBuilder: (_, idx) {
           final btn = buttons[idx];
           final isPlaying = controller.activeButtonIds.contains(btn.id);
+          final checked = controller.isSelectedForDelete(btn.id);
           return Column(
             children: [
               Expanded(
-                child: SizedBox.expand(
-                  key: keys[idx],
-                  child: _buildButtonPadGraphic(
-                    isPlaying: isPlaying,
-                    isHighlighted: false,
+                child: GestureDetector(
+                  onTap: inDeleteMode
+                      ? () => controller.toggleDeleteSelection(btn.id)
+                      : null,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      SizedBox.expand(
+                        key: keys[idx],
+                        child: _buildButtonPadGraphic(
+                          isPlaying: isPlaying,
+                          isHighlighted: false,
+                        ),
+                      ),
+                      if (inDeleteMode)
+                        _buildDeleteCheckboxOverlay(checked: checked),
+                    ],
                   ),
                 ),
               ),
               const SizedBox(height: 4),
               _buildSingleLineButtonTitle(
                 title: btn.title,
-                onDoubleTap: () => _openButtonSettings(btn),
+                onDoubleTap: () {
+                  if (!inDeleteMode) _openButtonSettings(btn);
+                },
               ),
             ],
           );
@@ -1892,6 +2085,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
   Widget _buildStandardButtonsGrid() {
     final buttons = controller.currentLabel.buttons;
     final cols = controller.currentLabel.gridColumns;
+    final inDeleteMode = controller.isSelectionDeleteMode;
 
     return GridView.builder(
       padding: const EdgeInsets.fromLTRB(10, 6, 10, 24),
@@ -1905,6 +2099,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       itemBuilder: (_, idx) {
         final btn = buttons[idx];
         final isPlaying = controller.activeButtonIds.contains(btn.id);
+        final checked = controller.isSelectedForDelete(btn.id);
 
         Widget buildTile({bool isHighlighted = false, bool dragging = false}) {
           return Column(
@@ -1912,18 +2107,34 @@ class _MuseumHomePageState extends State<MuseumHomePage>
               Expanded(
                 child: Opacity(
                   opacity: dragging ? 0.85 : 1.0,
-                  child: _buildButtonPadGraphic(
-                    isPlaying: isPlaying,
-                    isHighlighted: isHighlighted,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      _buildButtonPadGraphic(
+                        isPlaying: isPlaying,
+                        isHighlighted: isHighlighted,
+                      ),
+                      if (inDeleteMode)
+                        _buildDeleteCheckboxOverlay(checked: checked),
+                    ],
                   ),
                 ),
               ),
               const SizedBox(height: 4),
               _buildSingleLineButtonTitle(
                 title: btn.title,
-                onDoubleTap: () => _openButtonSettings(btn),
+                onDoubleTap: () {
+                  if (!inDeleteMode) _openButtonSettings(btn);
+                },
               ),
             ],
+          );
+        }
+
+        if (inDeleteMode) {
+          return GestureDetector(
+            onTap: () => controller.toggleDeleteSelection(btn.id),
+            child: buildTile(),
           );
         }
 

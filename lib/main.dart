@@ -130,7 +130,6 @@ class _StartupSplashPageState extends State<StartupSplashPage>
                           gaplessPlayback: true,
                           errorBuilder: (_, __, ___) => const SizedBox.shrink(),
                         ),
-                        // Let's play! / SHOP / 遊び方 のタップ領域配置
                         Align(
                           alignment: const Alignment(0, 0.34),
                           child: FractionallySizedBox(
@@ -286,6 +285,17 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     }
   }
 
+  Future<void> _returnToTitleScreen() async {
+    await controller.stopAllPlayback();
+    await controller.stopPreviewPlayback();
+    if (!mounted) return;
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute<void>(
+        builder: (_) => const StartupSplashPage(),
+      ),
+    );
+  }
+
   Future<void> _showModeDescriptionDialog(PlayMode mode) async {
     await showDialog<void>(
       context: context,
@@ -333,14 +343,29 @@ class _MuseumHomePageState extends State<MuseumHomePage>
           borderRadius: BorderRadius.circular(14),
           side: const BorderSide(color: Color(0xFF00F0FF), width: 1.2),
         ),
-        title: const Row(
+        title: Row(
           children: [
-            Icon(Icons.album, color: Color(0xFF00F0FF), size: 22),
-            SizedBox(width: 8),
-            Expanded(
+            const Icon(Icons.album, color: Color(0xFF00F0FF), size: 22),
+            const SizedBox(width: 8),
+            const Expanded(
               child: Text(
                 'ドパガキミュージアム ガイド',
                 style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              ),
+            ),
+            TextButton.icon(
+              onPressed: () async {
+                Navigator.pop(ctx);
+                await _returnToTitleScreen();
+              },
+              icon: const Icon(Icons.home, size: 16, color: Color(0xFFFF2A85)),
+              label: const Text(
+                'タイトルに戻る',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFFFF2A85),
+                ),
               ),
             ),
           ],
@@ -351,13 +376,13 @@ class _MuseumHomePageState extends State<MuseumHomePage>
             mainAxisSize: MainAxisSize.min,
             children: [
               _buildGuideSection(
-                '1. 音源の配置',
-                '「ボタン配置」から手持ちの音声ファイルを選んで、ボタンを配置できます。最初はボタン0個からスタートします。',
+                '1. 音源の配置と着せ替え',
+                '「ボタン配置」から手持ちの音声ファイルや、SHOPで入手した着せ替えボタンを配置できます。着せ替えボタンは開始・終了位置が固定されます。',
               ),
               const SizedBox(height: 12),
               _buildGuideSection(
-                '2. ボタン名のダブルタップ設定',
-                'ボタン下のボタン名をダブルタップすると設定画面を開けます。',
+                '2. ボタン名のダブルタップ設定・タブ名変更',
+                'ボタン下のボタン名をダブルタップすると設定画面を開けます。タブを長押しするとタブ名を変更でき、#ねこ# を含めると猫背景に切り替わります（#...# は非表示）。',
               ),
               const SizedBox(height: 12),
               _buildGuideSection(
@@ -416,6 +441,284 @@ class _MuseumHomePageState extends State<MuseumHomePage>
           ),
         ),
       ],
+    );
+  }
+
+  Future<void> _showRenameTabDialog(LabelModel tab) async {
+    final nameCtrl = TextEditingController(text: tab.name);
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => PopScope(
+        canPop: false,
+        child: AlertDialog(
+          backgroundColor: const Color(0xFF151522),
+          title: const Text('タブ名を変更'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextField(
+                controller: nameCtrl,
+                autofocus: true,
+                decoration: const InputDecoration(
+                  hintText: '例: #ねこ# や いや#ねこ#し',
+                ),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                '※ #...# で囲んだ文字は表示から消えます。
+※ #ねこ# を含めると背景が猫背景に変わります。',
+                style: TextStyle(fontSize: 11.5, color: Colors.white60, height: 1.4),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('キャンセル'),
+            ),
+            FilledButton(
+              onPressed: () {
+                final raw = nameCtrl.text;
+                if (raw.trim().isEmpty) return;
+                controller.renameTab(tab.id, raw);
+                Navigator.pop(ctx);
+              },
+              child: const Text('変更'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showCostumeShopDialog() async {
+    await controller.stopAllPlayback();
+    if (!mounted) return;
+
+    String selectedAnimal = 'cat';
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => PopScope(
+        canPop: false,
+        child: StatefulBuilder(
+          builder: (sCtx, setLocal) {
+            final animalTabs = controller.shopAnimalTabs;
+            final voiceItems = controller.shopItemsForAnimal(
+              selectedAnimal,
+              category: CostumeCategory.voice,
+            );
+            final songItems = controller.shopItemsForAnimal(
+              selectedAnimal,
+              category: CostumeCategory.song,
+            );
+
+            Widget buildShopCard(CostumeItemModel item) {
+              final owned = controller.isCostumeOwned(item.id);
+              final usedToday = controller.todayPreviewCount(item.id);
+              final remainPreview =
+                  max(0, MuseumController.maxDailyPreviewsPerItem - usedToday);
+              final activeAsset = item.category == CostumeCategory.song
+                  ? 'assets/images/button_red_active_cat2.gif'
+                  : 'assets/images/button_red_active_cat.gif';
+
+              return Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF1D1D2E),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: owned ? const Color(0xFF00F0FF) : Colors.white24,
+                  ),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SizedBox(
+                      height: 68,
+                      child: Image.asset(
+                        owned ? activeAsset : 'assets/images/button_red_normal_cat.png',
+                        fit: BoxFit.contain,
+                        gaplessPlayback: true,
+                        errorBuilder: (_, __, ___) => const Icon(
+                          Icons.pets,
+                          color: Color(0xFFFF2A85),
+                          size: 32,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      item.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '¥${item.priceYen} / 試聴残$remainPreview回',
+                      style: const TextStyle(
+                        fontSize: 10.5,
+                        color: Colors.white70,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton(
+                            style: OutlinedButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(vertical: 4),
+                              minimumSize: const Size(0, 28),
+                            ),
+                            onPressed: remainPreview <= 0
+                                ? null
+                                : () async {
+                                    await controller.previewCostumeItem(item);
+                                    setLocal(() {});
+                                  },
+                            child: const Text(
+                              '試聴',
+                              style: TextStyle(fontSize: 10.5),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: FilledButton(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: owned
+                                  ? Colors.white24
+                                  : const Color(0xFFFF2A85),
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(vertical: 4),
+                              minimumSize: const Size(0, 28),
+                            ),
+                            onPressed: owned
+                                ? null
+                                : () async {
+                                    await controller.purchaseCostumeItem(item.id);
+                                    setLocal(() {});
+                                  },
+                            child: Text(
+                              owned ? '所持済' : '入手',
+                              style: const TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              );
+            }
+
+            Widget buildTwoColumnSection(
+              String sectionTitle,
+              List<CostumeItemModel> list,
+            ) {
+              final rows = <Widget>[];
+              for (int i = 0; i < list.length; i += 2) {
+                final left = list[i];
+                final right = (i + 1 < list.length) ? list[i + 1] : null;
+                rows.add(
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(child: buildShopCard(left)),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: right != null
+                              ? buildShopCard(right)
+                              : const SizedBox.shrink(),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              }
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    sectionTitle,
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.bold,
+                      color: Color(0xFF00F0FF),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  ...rows,
+                ],
+              );
+            }
+
+            return AlertDialog(
+              backgroundColor: const Color(0xFF151522),
+              title: const Text('着せ替え SHOP'),
+              content: SizedBox(
+                width: double.maxFinite,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: animalTabs.map((tabInfo) {
+                          final isSel = tabInfo.animalId == selectedAnimal;
+                          return Padding(
+                            padding: const EdgeInsets.only(right: 6),
+                            child: ChoiceChip(
+                              label: Text(tabInfo.label),
+                              selected: isSel,
+                              onSelected: (_) {
+                                setLocal(() => selectedAnimal = tabInfo.animalId);
+                              },
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Flexible(
+                      child: SingleChildScrollView(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            buildTwoColumnSection('VOICE（起動GIF: active_cat）', voiceItems),
+                            const SizedBox(height: 8),
+                            buildTwoColumnSection('SONG（起動GIF: active_cat2）', songItems),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                FilledButton(
+                  onPressed: () async {
+                    await controller.stopPreviewPlayback();
+                    if (ctx.mounted) Navigator.pop(ctx);
+                  },
+                  child: const Text('閉じる'),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
     );
   }
 
@@ -517,7 +820,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
             controller: nameCtrl,
             autofocus: true,
             decoration: InputDecoration(
-              hintText: isDj ? '例: 鍵盤セットA' : '例: ボス戦、SE集',
+              hintText: isDj ? '例: 鍵盤セットA' : '例: #ねこ# や ボス戦',
             ),
           ),
           actions: [
@@ -557,6 +860,116 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     );
   }
 
+  Future<CostumeItemModel?> _pickOwnedCostumeDialog() async {
+    final ownedAnimals = controller.ownedCostumeAnimals;
+    if (ownedAnimals.isEmpty) return null;
+
+    String selectedAnimal = ownedAnimals.first.animalId;
+    CostumeCategory? selectedCategory;
+
+    return await showDialog<CostumeItemModel>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => PopScope(
+        canPop: false,
+        child: StatefulBuilder(
+          builder: (sCtx, setLocal) {
+            final items = controller.ownedCostumesSorted(
+              animalId: selectedAnimal,
+              category: selectedCategory,
+            );
+
+            return AlertDialog(
+              backgroundColor: const Color(0xFF151522),
+              title: const Text('着せ替えボタンを選択'),
+              content: SizedBox(
+                width: double.maxFinite,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: ownedAnimals.map((a) {
+                          return Padding(
+                            padding: const EdgeInsets.only(right: 6),
+                            child: ChoiceChip(
+                              label: Text(a.label),
+                              selected: a.animalId == selectedAnimal,
+                              onSelected: (_) {
+                                setLocal(() => selectedAnimal = a.animalId);
+                              },
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        ChoiceChip(
+                          label: const Text('すべて'),
+                          selected: selectedCategory == null,
+                          onSelected: (_) =>
+                              setLocal(() => selectedCategory = null),
+                        ),
+                        const SizedBox(width: 6),
+                        ChoiceChip(
+                          label: const Text('VOICE'),
+                          selected: selectedCategory == CostumeCategory.voice,
+                          onSelected: (_) => setLocal(
+                            () => selectedCategory = CostumeCategory.voice,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        ChoiceChip(
+                          label: const Text('SONG'),
+                          selected: selectedCategory == CostumeCategory.song,
+                          onSelected: (_) => setLocal(
+                            () => selectedCategory = CostumeCategory.song,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Flexible(
+                      child: ListView.separated(
+                        shrinkWrap: true,
+                        itemCount: items.length,
+                        separatorBuilder: (_, __) => const Divider(height: 1),
+                        itemBuilder: (_, idx) {
+                          final item = items[idx];
+                          return ListTile(
+                            dense: true,
+                            title: Text(item.title),
+                            subtitle: Text(
+                              item.category == CostumeCategory.song
+                                  ? 'SONG（開始/終了固定）'
+                                  : 'VOICE（開始/終了固定）',
+                              style: const TextStyle(fontSize: 11),
+                            ),
+                            trailing: const Icon(Icons.chevron_right),
+                            onTap: () => Navigator.pop(ctx, item),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('キャンセル'),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
   Future<void> _onPlaceButtonPressed() async {
     final lbl = controller.currentLabel;
     if (lbl.remainingButtons <= 0) {
@@ -564,7 +977,50 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       return;
     }
 
-    final (candidate, err) = await controller.pickAudioFile();
+    PickedAudioCandidate? candidate;
+    CostumeItemModel? costume;
+    String? err;
+
+    if (controller.hasAnyOwnedCostume) {
+      final modeChoice = await showDialog<String>(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) => PopScope(
+          canPop: false,
+          child: AlertDialog(
+            backgroundColor: const Color(0xFF151522),
+            title: const Text('ボタン登録方法を選択'),
+            content: const Text('端末の音源を選ぶか、購入済みの着せ替えボタンを選んでください。'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, 'cancel'),
+                child: const Text('キャンセル'),
+              ),
+              OutlinedButton(
+                onPressed: () => Navigator.pop(ctx, 'file'),
+                child: const Text('端末から選ぶ'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx, 'costume'),
+                child: const Text('着せ替えから選ぶ'),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (modeChoice == null || modeChoice == 'cancel' || !mounted) return;
+
+      if (modeChoice == 'costume') {
+        costume = await _pickOwnedCostumeDialog();
+        if (costume == null || !mounted) return;
+        candidate = controller.candidateFromCostume(costume);
+      } else {
+        (candidate, err) = await controller.pickAudioFile();
+      }
+    } else {
+      (candidate, err) = await controller.pickAudioFile();
+    }
+
     if (err != null && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err)));
       return;
@@ -575,17 +1031,23 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     final maxSec = candidate.durationMs != null
         ? max(1.0, candidate.durationMs! / 1000)
         : 60.0;
+    final fixedStartSec =
+        costume != null ? (costume.defaultStartMs / 1000) : 0.0;
+    final fixedEndSec = costume != null
+        ? ((costume.defaultEndMs ?? candidate.durationMs ?? 5000) / 1000)
+        : maxSec;
 
     await _showButtonConfigDialog(
       dialogTitle: 'ボタンを配置',
       filePath: candidate.filePath,
       isAsset: candidate.isAsset,
       isDjTab: isDj,
-      initialTitle: candidate.title,
+      lockRange: costume != null,
+      initialTitle: costume?.title ?? candidate.title,
       initialDopagakiRandom: false,
-      initialStartSec: 0.0,
-      initialEndSec: maxSec,
-      maxSec: maxSec,
+      initialStartSec: fixedStartSec,
+      initialEndSec: fixedEndSec,
+      maxSec: max(maxSec, fixedEndSec),
       initialVolume: 1.0,
       initialDjPlayType: DjButtonPlayType.hold,
       initialDjTouchDurationMs: 1500,
@@ -599,7 +1061,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
         djTouchDurationMs,
       ) async {
         await controller.placeButtonInCurrentLabel(
-          candidate: candidate,
+          candidate: candidate!,
           title: title,
           dopagakiRandom: dopagakiRandom,
           rangeStartMs: startMs,
@@ -607,6 +1069,9 @@ class _MuseumHomePageState extends State<MuseumHomePage>
           volume: volume,
           djPlayType: djPlayType,
           djTouchDurationMs: djTouchDurationMs,
+          costumeId: costume?.id,
+          normalAssetPath: costume?.normalAssetPath,
+          activeAssetPath: costume?.activeAssetPath,
         );
       },
     );
@@ -616,19 +1081,21 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     final isDj = controller.currentMode == PlayMode.dj;
     final maxSec =
         btn.durationMs != null ? max(1.0, btn.durationMs! / 1000) : 60.0;
+    final endSecVal = btn.rangeEndMs != null
+        ? (btn.rangeEndMs! / 1000).clamp(0.0, max(maxSec, btn.rangeEndMs! / 1000))
+        : maxSec;
 
     await _showButtonConfigDialog(
       dialogTitle: '${btn.title} の設定',
       filePath: btn.filePath,
       isAsset: btn.isAsset,
       isDjTab: isDj,
+      lockRange: btn.isCostumeLocked,
       initialTitle: btn.title,
       initialDopagakiRandom: btn.dopagakiRandom,
-      initialStartSec: (btn.rangeStartMs / 1000).clamp(0.0, maxSec),
-      initialEndSec: btn.rangeEndMs != null
-          ? (btn.rangeEndMs! / 1000).clamp(0.0, maxSec)
-          : maxSec,
-      maxSec: maxSec,
+      initialStartSec: (btn.rangeStartMs / 1000).clamp(0.0, max(maxSec, endSecVal)),
+      initialEndSec: endSecVal,
+      maxSec: max(maxSec, endSecVal),
       initialVolume: btn.volume,
       initialDjPlayType: btn.djPlayType,
       initialDjTouchDurationMs: btn.djTouchDurationMs,
@@ -645,8 +1112,8 @@ class _MuseumHomePageState extends State<MuseumHomePage>
           btn.id,
           title: title,
           dopagakiRandom: dopagakiRandom,
-          rangeStartMs: startMs,
-          rangeEndMs: endMs,
+          rangeStartMs: btn.isCostumeLocked ? btn.rangeStartMs : startMs,
+          rangeEndMs: btn.isCostumeLocked ? btn.rangeEndMs : endMs,
           volume: volume,
           djPlayType: djPlayType,
           djTouchDurationMs: djTouchDurationMs,
@@ -663,6 +1130,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     required String filePath,
     required bool isAsset,
     required bool isDjTab,
+    required bool lockRange,
     required String initialTitle,
     required bool initialDopagakiRandom,
     required double initialStartSec,
@@ -791,36 +1259,49 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                       ],
                       const SizedBox(height: 10),
                     ],
-                    _AlignedRangeBar(
-                      labelText: '再生区間',
-                      startValue: startSec,
-                      endValue: endSec,
-                      minBound: 0.0,
-                      maxBound: safeMaxSec,
-                      minGap: 0.5,
-                      summaryBuilder: (s, e) =>
-                          '開始: ${s.toStringAsFixed(1)}秒  〜  終了: ${e.toStringAsFixed(1)}秒',
-                      onChanged: (s, e, thumb) {
-                        setLocal(() {
-                          startSec = s;
-                          endSec = e;
-                        });
-                        if (thumb == 'start') {
-                          final remainMs =
-                              max(200, ((e - s) * 1000).round());
-                          schedulePreview(s, volume, durationMs: remainMs);
-                        } else {
-                          final seekSec = max(s, e - 2.0);
-                          final spanMs =
-                              max(200, ((e - seekSec) * 1000).round());
-                          schedulePreview(
-                            seekSec,
-                            volume,
-                            durationMs: spanMs,
-                          );
-                        }
-                      },
-                    ),
+                    if (lockRange)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: Text(
+                          '着せ替え固定区間: 開始 ${startSec.toStringAsFixed(1)}秒 〜 終了 ${endSec.toStringAsFixed(1)}秒（変更不可）',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: Color(0xFF00F0FF),
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      )
+                    else
+                      _AlignedRangeBar(
+                        labelText: '再生区間',
+                        startValue: startSec,
+                        endValue: endSec,
+                        minBound: 0.0,
+                        maxBound: safeMaxSec,
+                        minGap: 0.5,
+                        summaryBuilder: (s, e) =>
+                            '開始: ${s.toStringAsFixed(1)}秒  〜  終了: ${e.toStringAsFixed(1)}秒',
+                        onChanged: (s, e, thumb) {
+                          setLocal(() {
+                            startSec = s;
+                            endSec = e;
+                          });
+                          if (thumb == 'start') {
+                            final remainMs =
+                                max(200, ((e - s) * 1000).round());
+                            schedulePreview(s, volume, durationMs: remainMs);
+                          } else {
+                            final seekSec = max(s, e - 2.0);
+                            final spanMs =
+                                max(200, ((e - seekSec) * 1000).round());
+                            schedulePreview(
+                              seekSec,
+                              volume,
+                              durationMs: spanMs,
+                            );
+                          }
+                        },
+                      ),
                     if (!isDjTab) ...[
                       SwitchListTile(
                         contentPadding: EdgeInsets.zero,
@@ -988,6 +1469,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     final topHeight = controller.isFullScreen
         ? 36.0
         : max(136.0, screenHeight * 0.16).toDouble();
+    final bgAssetPath = controller.activeBackgroundAssetPath;
 
     return AnimatedBuilder(
       animation: Listenable.merge([_shakeController, _glitchController]),
@@ -1004,7 +1486,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
             fit: StackFit.expand,
             children: [
               Image.asset(
-                'assets/images/bg_main.png',
+                bgAssetPath,
                 fit: BoxFit.cover,
                 errorBuilder: (_, __, ___) => const SizedBox.shrink(),
               ),
@@ -1069,6 +1551,20 @@ class _MuseumHomePageState extends State<MuseumHomePage>
               ),
             ),
             InkWell(
+              onTap: _showCostumeShopDialog,
+              child: const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 6),
+                child: Text(
+                  'SHOP',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFFFF2A85),
+                  ),
+                ),
+              ),
+            ),
+            InkWell(
               onTap: () {
                 controller.toggleFullScreen();
                 _applySystemUi(controller.isFullScreen);
@@ -1122,6 +1618,20 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800),
+                  ),
+                ),
+                InkWell(
+                  onTap: _showCostumeShopDialog,
+                  child: const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 6),
+                    child: Text(
+                      'SHOP',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                        color: Color(0xFFFF2A85),
+                      ),
+                    ),
                   ),
                 ),
                 InkWell(
@@ -1235,8 +1745,11 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                     itemBuilder: (_, idx) {
                       final tab = controller.visibleTabs[idx];
                       final isCurrent = tab.id == activeTabId;
+                      final displayName =
+                          MuseumController.formatTabDisplayName(tab.name);
                       return GestureDetector(
                         onTap: () => controller.selectLabel(tab.id),
+                        onLongPress: () => _showRenameTabDialog(tab),
                         child: Container(
                           alignment: Alignment.center,
                           padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -1247,7 +1760,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                             borderRadius: BorderRadius.circular(5),
                           ),
                           child: Text(
-                            tab.name,
+                            displayName,
                             style: TextStyle(
                               fontSize: 10.5,
                               fontWeight: isCurrent
@@ -1414,7 +1927,11 @@ class _MuseumHomePageState extends State<MuseumHomePage>
   Widget _buildButtonPadGraphic({
     required bool isPlaying,
     required bool isHighlighted,
+    String? normalAssetPath,
+    String? activeAssetPath,
   }) {
+    final resolvedNormal = normalAssetPath ?? 'assets/images/button_red_normal.png';
+    final resolvedActive = activeAssetPath ?? 'assets/images/button_red_active.gif';
     return Container(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(14),
@@ -1430,9 +1947,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       child: ClipRRect(
         borderRadius: BorderRadius.circular(14),
         child: Image.asset(
-          isPlaying
-              ? 'assets/images/button_red_active.gif'
-              : 'assets/images/button_red_normal.png',
+          isPlaying ? resolvedActive : resolvedNormal,
           fit: BoxFit.contain,
           gaplessPlayback: true,
           errorBuilder: (_, __, ___) => const SizedBox.shrink(),
@@ -1583,6 +2098,8 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                   child: _buildButtonPadGraphic(
                     isPlaying: isPlaying,
                     isHighlighted: false,
+                    normalAssetPath: btn.normalAssetPath,
+                    activeAssetPath: btn.activeAssetPath,
                   ),
                 ),
               ),
@@ -1624,6 +2141,8 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                   child: _buildButtonPadGraphic(
                     isPlaying: isPlaying,
                     isHighlighted: isHighlighted,
+                    normalAssetPath: btn.normalAssetPath,
+                    activeAssetPath: btn.activeAssetPath,
                   ),
                 ),
               ),

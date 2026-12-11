@@ -20,6 +20,49 @@ enum DjButtonPlayType {
   timed,
 }
 
+enum CostumeCategory {
+  voice,
+  song,
+}
+
+class CostumeAnimalTabInfo {
+  final String animalId;
+  final String label;
+
+  const CostumeAnimalTabInfo({
+    required this.animalId,
+    required this.label,
+  });
+}
+
+class CostumeItemModel {
+  final String id;
+  final String animalId;
+  final String animalLabel;
+  final CostumeCategory category;
+  final String title;
+  final String assetPath;
+  final String normalAssetPath;
+  final String activeAssetPath;
+  final int priceYen;
+  final int defaultStartMs;
+  final int? defaultEndMs;
+
+  const CostumeItemModel({
+    required this.id,
+    required this.animalId,
+    required this.animalLabel,
+    required this.category,
+    required this.title,
+    required this.assetPath,
+    required this.normalAssetPath,
+    required this.activeAssetPath,
+    required this.priceYen,
+    this.defaultStartMs = 0,
+    this.defaultEndMs,
+  });
+}
+
 class PickedAudioCandidate {
   final String title;
   final String filePath;
@@ -62,6 +105,9 @@ class SoundButtonModel {
   double volume;
   DjButtonPlayType djPlayType;
   int djTouchDurationMs;
+  final String? costumeId;
+  final String? normalAssetPath;
+  final String? activeAssetPath;
 
   SoundButtonModel({
     required this.id,
@@ -76,7 +122,12 @@ class SoundButtonModel {
     this.volume = 1.0,
     this.djPlayType = DjButtonPlayType.hold,
     this.djTouchDurationMs = 1500,
+    this.costumeId,
+    this.normalAssetPath,
+    this.activeAssetPath,
   });
+
+  bool get isCostumeLocked => costumeId != null && costumeId!.isNotEmpty;
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -91,6 +142,9 @@ class SoundButtonModel {
         'volume': volume,
         'djPlayType': djPlayType.name,
         'djTouchDurationMs': djTouchDurationMs,
+        'costumeId': costumeId,
+        'normalAssetPath': normalAssetPath,
+        'activeAssetPath': activeAssetPath,
       };
 
   factory SoundButtonModel.fromJson(Map<String, dynamic> json) {
@@ -112,6 +166,9 @@ class SoundButtonModel {
       volume: ((json['volume'] as num?)?.toDouble() ?? 1.0).clamp(0.0, 1.0),
       djPlayType: parsedPlayType,
       djTouchDurationMs: max(100, json['djTouchDurationMs'] as int? ?? 1500),
+      costumeId: json['costumeId'] as String?,
+      normalAssetPath: json['normalAssetPath'] as String?,
+      activeAssetPath: json['activeAssetPath'] as String?,
     );
   }
 }
@@ -297,7 +354,60 @@ class MuseumController extends ChangeNotifier {
   static const int maxDjTimedOverlays = 8;
   static const int maxRecordingBufferSec = 60;
   static const int maxClipDurationSec = 15;
-  static const String _storageKey = 'dopagaki_museum_state_v11';
+  static const int maxDailyPreviewsPerItem = 3;
+  static const String _storageKey = 'dopagaki_museum_state_v12';
+
+  static final RegExp _closedTagPattern = RegExp(r'#[^#
+]+#');
+  static final RegExp _catTagPattern = RegExp(r'#ねこ#');
+
+  static String formatTabDisplayName(String rawName) {
+    return rawName.replaceAll(_closedTagPattern, '');
+  }
+
+  static bool hasCatBackgroundTag(String rawName) {
+    return _catTagPattern.hasMatch(rawName);
+  }
+
+  static const List<CostumeAnimalTabInfo> shopAnimalTabs = [
+    CostumeAnimalTabInfo(animalId: 'cat', label: 'ねこ'),
+  ];
+
+  static final List<CostumeItemModel> catalogCostumes = [
+    ...List.generate(10, (i) {
+      final numStr = (i + 1).toString().padLeft(2, '0');
+      final ext = (i + 1) == 6 ? 'wav' : 'mp3';
+      return CostumeItemModel(
+        id: 'cat_voice_$numStr',
+        animalId: 'cat',
+        animalLabel: 'ねこ',
+        category: CostumeCategory.voice,
+        title: 'ねこボイス $numStr',
+        assetPath: 'assets/cat/cat_voice_$numStr.$ext',
+        normalAssetPath: 'assets/images/button_red_normal_cat.png',
+        activeAssetPath: 'assets/images/button_red_active_cat.gif',
+        priceYen: 0,
+        defaultStartMs: 0,
+        defaultEndMs: null,
+      );
+    }),
+    ...List.generate(10, (i) {
+      final numStr = (i + 1).toString().padLeft(2, '0');
+      return CostumeItemModel(
+        id: 'cat_song_$numStr',
+        animalId: 'cat',
+        animalLabel: 'ねこ',
+        category: CostumeCategory.song,
+        title: 'ねこソング $numStr',
+        assetPath: 'assets/cat/cat_song_$numStr.mp3',
+        normalAssetPath: 'assets/images/button_red_normal_cat.png',
+        activeAssetPath: 'assets/images/button_red_active_cat2.gif',
+        priceYen: 0,
+        defaultStartMs: 0,
+        defaultEndMs: null,
+      );
+    }),
+  ];
 
   final MonetizationGateway monetization;
   final Random _rng = Random();
@@ -323,6 +433,10 @@ class MuseumController extends ChangeNotifier {
   late List<LabelModel> djLabels;
   late String activeDjLabelId;
 
+  final Set<String> ownedCostumeIds = {};
+  String _previewDateKey = _todayDateKey();
+  final Map<String, int> _dailyPreviewCounts = {};
+
   PlayMode currentMode = PlayMode.single;
   int autoIntervalSec = 30;
   bool isFullScreen = false;
@@ -340,6 +454,113 @@ class MuseumController extends ChangeNotifier {
   Timer? _autoTimer;
   int glitchNonce = 0;
   String? lastGlitchedButtonId;
+
+  static String _todayDateKey() {
+    final now = DateTime.now();
+    final y = now.year.toString().padLeft(4, '0');
+    final m = now.month.toString().padLeft(2, '0');
+    final d = now.day.toString().padLeft(2, '0');
+    return '$y-$m-$d';
+  }
+
+  void _ensureTodayPreviewBucket() {
+    final today = _todayDateKey();
+    if (_previewDateKey != today) {
+      _previewDateKey = today;
+      _dailyPreviewCounts.clear();
+    }
+  }
+
+  int todayPreviewCount(String costumeId) {
+    _ensureTodayPreviewBucket();
+    return _dailyPreviewCounts[costumeId] ?? 0;
+  }
+
+  bool isCostumeOwned(String costumeId) => ownedCostumeIds.contains(costumeId);
+
+  bool get hasAnyOwnedCostume => ownedCostumeIds.isNotEmpty;
+
+  List<CostumeItemModel> shopItemsForAnimal(
+    String animalId, {
+    CostumeCategory? category,
+  }) {
+    return catalogCostumes.where((item) {
+      if (item.animalId != animalId) return false;
+      if (category != null && item.category != category) return false;
+      return true;
+    }).toList();
+  }
+
+  List<CostumeAnimalTabInfo> get ownedCostumeAnimals {
+    final seen = <String>{};
+    final result = <CostumeAnimalTabInfo>[];
+    for (final item in catalogCostumes) {
+      if (!ownedCostumeIds.contains(item.id)) continue;
+      if (seen.add(item.animalId)) {
+        result.add(
+          CostumeAnimalTabInfo(
+            animalId: item.animalId,
+            label: item.animalLabel,
+          ),
+        );
+      }
+    }
+    return result;
+  }
+
+  List<CostumeItemModel> ownedCostumesSorted({
+    required String animalId,
+    CostumeCategory? category,
+  }) {
+    final list = catalogCostumes.where((item) {
+      if (!ownedCostumeIds.contains(item.id)) return false;
+      if (item.animalId != animalId) return false;
+      if (category != null && item.category != category) return false;
+      return true;
+    }).toList();
+    list.sort((a, b) => a.title.compareTo(b.title));
+    return list;
+  }
+
+  PickedAudioCandidate candidateFromCostume(CostumeItemModel costume) {
+    return PickedAudioCandidate(
+      title: costume.title,
+      filePath: costume.assetPath,
+      durationMs: costume.defaultEndMs,
+      isAsset: true,
+    );
+  }
+
+  Future<void> previewCostumeItem(CostumeItemModel item) async {
+    _ensureTodayPreviewBucket();
+    final currentCount = _dailyPreviewCounts[item.id] ?? 0;
+    if (currentCount >= maxDailyPreviewsPerItem) return;
+    _dailyPreviewCounts[item.id] = currentCount + 1;
+    await _saveToStorage();
+    notifyListeners();
+    await previewAudio(
+      filePath: item.assetPath,
+      isAsset: true,
+      seekMs: item.defaultStartMs,
+      volume: 1.0,
+      durationMs: 3000,
+    );
+  }
+
+  Future<void> purchaseCostumeItem(String costumeId) async {
+    final exists = catalogCostumes.any((c) => c.id == costumeId);
+    if (!exists) return;
+    ownedCostumeIds.add(costumeId);
+    await _saveToStorage();
+    notifyListeners();
+  }
+
+  String get activeBackgroundAssetPath {
+    if (hasCatBackgroundTag(currentLabel.name)) {
+      return 'assets/images/bg_cat.png';
+    }
+    return 'assets/images/bg_main.png';
+  }
 
   void _applyDefaultTabs() {
     const stdId = 'lbl_std_1';
@@ -401,6 +622,7 @@ class MuseumController extends ChangeNotifier {
 
   Future<void> init() async {
     _applyDefaultTabs();
+    _ensureTodayPreviewBucket();
     await _loadFromStorage();
     if (currentMode == PlayMode.dj) {
       preloadCurrentDjTabButtons();
@@ -465,12 +687,34 @@ class MuseumController extends ChangeNotifier {
       revivalClips
         ..clear()
         ..addAll(loadedClips);
+
+      final loadedOwned = ((data['ownedCostumeIds'] as List?) ?? [])
+          .map((e) => e.toString())
+          .where((id) => id.isNotEmpty)
+          .toList();
+      ownedCostumeIds
+        ..clear()
+        ..addAll(loadedOwned);
+
+      final savedDateKey = data['previewDateKey'] as String?;
+      if (savedDateKey == _todayDateKey()) {
+        final rawCounts =
+            (data['dailyPreviewCounts'] as Map?) ?? const <String, dynamic>{};
+        _dailyPreviewCounts
+          ..clear()
+          ..addAll(
+            rawCounts.map(
+              (k, v) => MapEntry(k.toString(), (v as num?)?.toInt() ?? 0),
+            ),
+          );
+      }
     } catch (_) {
       _applyDefaultTabs();
     }
   }
 
   Future<void> _saveToStorage() async {
+    _ensureTodayPreviewBucket();
     try {
       final prefs = await SharedPreferences.getInstance();
       final payload = jsonEncode({
@@ -480,6 +724,9 @@ class MuseumController extends ChangeNotifier {
         'djLabels': djLabels.map((l) => l.toJson()).toList(),
         'activeDjLabelId': activeDjLabelId,
         'revivalClips': revivalClips.map((c) => c.toJson()).toList(),
+        'ownedCostumeIds': ownedCostumeIds.toList(),
+        'previewDateKey': _previewDateKey,
+        'dailyPreviewCounts': _dailyPreviewCounts,
       });
       await prefs.setString(_storageKey, payload);
     } catch (_) {}
@@ -487,6 +734,19 @@ class MuseumController extends ChangeNotifier {
 
   void toggleFullScreen() {
     isFullScreen = !isFullScreen;
+    notifyListeners();
+  }
+
+  void renameTab(String labelId, String newRawName) {
+    final trimmed = newRawName.trim();
+    if (trimmed.isEmpty) return;
+    for (final l in [...standardLabels, ...djLabels]) {
+      if (l.id == labelId) {
+        l.name = trimmed;
+        break;
+      }
+    }
+    _saveToStorage();
     notifyListeners();
   }
 
@@ -622,6 +882,9 @@ class MuseumController extends ChangeNotifier {
     required double volume,
     DjButtonPlayType djPlayType = DjButtonPlayType.hold,
     int djTouchDurationMs = 1500,
+    String? costumeId,
+    String? normalAssetPath,
+    String? activeAssetPath,
   }) async {
     final lbl = currentLabel;
     if (lbl.remainingButtons <= 0 || lbl.buttons.length >= maxButtonsPerTab) {
@@ -644,6 +907,9 @@ class MuseumController extends ChangeNotifier {
       volume: volume.clamp(0.0, 1.0),
       djPlayType: djPlayType,
       djTouchDurationMs: max(100, djTouchDurationMs),
+      costumeId: costumeId,
+      normalAssetPath: normalAssetPath,
+      activeAssetPath: activeAssetPath,
     );
 
     lbl.buttons.add(btn);
@@ -685,11 +951,13 @@ class MuseumController extends ChangeNotifier {
         if (btn.id == buttonId) {
           final trimmed = title.trim();
           if (trimmed.isNotEmpty) btn.title = trimmed;
-          final safeStart = max(0, rangeStartMs);
+          if (!btn.isCostumeLocked) {
+            final safeStart = max(0, rangeStartMs);
+            btn.rangeStartMs = safeStart;
+            btn.rangeEndMs =
+                _normalizeEndMs(safeStart, rangeEndMs, btn.durationMs);
+          }
           btn.dopagakiRandom = lbl.isDjTab ? false : dopagakiRandom;
-          btn.rangeStartMs = safeStart;
-          btn.rangeEndMs =
-              _normalizeEndMs(safeStart, rangeEndMs, btn.durationMs);
           btn.volume = volume.clamp(0.0, 1.0);
           if (lbl.isDjTab) {
             if (djPlayType != null) {

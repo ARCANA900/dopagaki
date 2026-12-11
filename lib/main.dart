@@ -1079,11 +1079,16 @@ class _MuseumHomePageState extends State<MuseumHomePage>
 
   Future<void> _openButtonSettings(SoundButtonModel btn) async {
     final isDj = controller.currentMode == PlayMode.dj;
-    final maxSec =
-        btn.durationMs != null ? max(1.0, btn.durationMs! / 1000) : 60.0;
-    final endSecVal = btn.rangeEndMs != null
-        ? (btn.rangeEndMs! / 1000).clamp(0.0, max(maxSec, btn.rangeEndMs! / 1000))
+    final double maxSec =
+        btn.durationMs != null ? max(1.0, btn.durationMs! / 1000.0) : 60.0;
+    final double safeUpperSec = btn.rangeEndMs != null
+        ? max(maxSec, btn.rangeEndMs! / 1000.0).toDouble()
         : maxSec;
+    final double endSecVal = btn.rangeEndMs != null
+        ? (btn.rangeEndMs! / 1000.0).clamp(0.0, safeUpperSec).toDouble()
+        : maxSec;
+    final double initialStartSecVal =
+        (btn.rangeStartMs / 1000.0).clamp(0.0, safeUpperSec).toDouble();
 
     await _showButtonConfigDialog(
       dialogTitle: '${btn.title} の設定',
@@ -1093,9 +1098,9 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       lockRange: btn.isCostumeLocked,
       initialTitle: btn.title,
       initialDopagakiRandom: btn.dopagakiRandom,
-      initialStartSec: (btn.rangeStartMs / 1000).clamp(0.0, max(maxSec, endSecVal)),
+      initialStartSec: initialStartSecVal,
       initialEndSec: endSecVal,
-      maxSec: max(maxSec, endSecVal),
+      maxSec: safeUpperSec,
       initialVolume: btn.volume,
       initialDjPlayType: btn.djPlayType,
       initialDjTouchDurationMs: btn.djTouchDurationMs,

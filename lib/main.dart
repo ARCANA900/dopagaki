@@ -60,76 +60,6 @@ class _DopagakiMuseumAppState extends State<DopagakiMuseumApp> {
   }
 }
 
-void showCenterFrontNotice(
-  BuildContext context,
-  String message, {
-  int seconds = 2,
-}) {
-  final overlay = Overlay.maybeOf(context);
-  if (overlay == null) {
-    ScaffoldMessenger.maybeOf(context)?.hideCurrentSnackBar();
-    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-      SnackBar(
-        content: Text(
-          message,
-          textAlign: TextAlign.center,
-          style: const TextStyle(fontWeight: FontWeight.bold),
-        ),
-        duration: Duration(seconds: seconds),
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
-    return;
-  }
-
-  late final OverlayEntry entry;
-  entry = OverlayEntry(
-    builder: (ctx) => IgnorePointer(
-      child: Material(
-        color: Colors.transparent,
-        child: Align(
-          alignment: const Alignment(0, 0.22),
-          child: Container(
-            margin: const EdgeInsets.symmetric(horizontal: 28),
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
-            decoration: BoxDecoration(
-              color: const Color(0xFF151522).withOpacity(0.95),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: const Color(0xFF00F0FF),
-                width: 1.4,
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withOpacity(0.55),
-                  blurRadius: 16,
-                  offset: const Offset(0, 6),
-                ),
-              ],
-            ),
-            child: Text(
-              message,
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: 13.5,
-                fontWeight: FontWeight.bold,
-                color: Colors.white,
-              ),
-            ),
-          ),
-        ),
-      ),
-    ),
-  );
-
-  overlay.insert(entry);
-  Timer(Duration(seconds: seconds), () {
-    if (entry.mounted) {
-      entry.remove();
-    }
-  });
-}
-
 class StartupSplashPage extends StatefulWidget {
   final MuseumController controller;
   final bool initialized;
@@ -203,7 +133,14 @@ class _StartupSplashPageState extends State<StartupSplashPage>
   }
 
   void _showComingSoonNotice(String label) {
-    showCenterFrontNotice(context, '$label は準備中です', seconds: 1);
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('$label は準備中です'),
+        duration: const Duration(seconds: 1),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
   }
 
   @override
@@ -434,51 +371,16 @@ Future<void> showCostumeShopDialog({
                       onPressed: owned
                           ? null
                           : () async {
-                              final confirmed = await showDialog<bool>(
-                                context: sCtx,
-                                barrierDismissible: false,
-                                builder: (confirmCtx) => PopScope(
-                                  canPop: false,
-                                  child: AlertDialog(
-                                    backgroundColor: const Color(0xFF1B1B2B),
-                                    title: const Text('購入確認'),
-                                    content: Text(
-                                      '「${item.title}」を ¥${item.priceYen} で購入しますか？',
-                                      style: const TextStyle(
-                                        fontSize: 13.5,
-                                        height: 1.5,
-                                      ),
-                                    ),
-                                    actions: [
-                                      TextButton(
-                                        onPressed: () =>
-                                            Navigator.pop(confirmCtx, false),
-                                        child: const Text('キャンセル'),
-                                      ),
-                                      FilledButton(
-                                        style: FilledButton.styleFrom(
-                                          backgroundColor:
-                                              const Color(0xFFFF2A85),
-                                        ),
-                                        onPressed: () =>
-                                            Navigator.pop(confirmCtx, true),
-                                        child: Text('購入する（¥${item.priceYen}）'),
-                                      ),
-                                    ],
+                              final bought =
+                                  await controller.purchaseCostumeItem(item);
+                              if (bought && sCtx.mounted) {
+                                setLocal(() {});
+                                ScaffoldMessenger.of(sCtx).showSnackBar(
+                                  SnackBar(
+                                    content: Text('${item.title} を購入しました'),
+                                    duration: const Duration(seconds: 2),
                                   ),
-                                ),
-                              );
-                              if (confirmed == true) {
-                                final bought =
-                                    await controller.purchaseCostumeItem(item);
-                                if (bought && sCtx.mounted) {
-                                  setLocal(() {});
-                                  showCenterFrontNotice(
-                                    sCtx,
-                                    '${item.title} を購入しました',
-                                    seconds: 2,
-                                  );
-                                }
+                                );
                               }
                             },
                       child: Text(
@@ -667,7 +569,14 @@ class _MuseumHomePageState extends State<MuseumHomePage>
 
   void _showBriefToast(String message, {int seconds = 2}) {
     if (!mounted) return;
-    showCenterFrontNotice(context, message, seconds: seconds);
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        duration: Duration(seconds: seconds),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
   }
 
   @override
@@ -1147,7 +1056,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
 
     final nameCtrl = TextEditingController();
     final isDj = controller.currentMode == PlayMode.dj;
-    final isRevival = controller.currentMode == PlayMode.revival;
     final currentCount = controller.visibleTabs.length;
 
     await showDialog<void>(
@@ -1160,54 +1068,34 @@ class _MuseumHomePageState extends State<MuseumHomePage>
           title: Text(
             isDj
                 ? 'DJ専用タブを追加（$currentCount/${MuseumController.maxTabsPerGroup}）'
-                : isRevival
-                    ? 'リバイバルタブを追加（$currentCount/${MuseumController.maxTabsPerGroup}）'
-                    : '新しいタブを追加（$currentCount/${MuseumController.maxTabsPerGroup}）',
+                : '新しいタブを追加（$currentCount/${MuseumController.maxTabsPerGroup}）',
           ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              TextField(
-                controller: nameCtrl,
-                autofocus: true,
-                decoration: InputDecoration(
-                  hintText: isDj
-                      ? '例: 鍵盤セットA'
-                      : isRevival
-                          ? '例: お気に入り切り抜き'
-                          : '例: #ねこ# や ボス戦',
-                ),
-              ),
-              if (isRevival) ...[
-                const SizedBox(height: 8),
-                const Text(
-                  '※ タブ拡張は購入のみ（最大12個）です。',
-                  style: TextStyle(fontSize: 11.5, color: Colors.white60),
-                ),
-              ],
-            ],
+          content: TextField(
+            controller: nameCtrl,
+            autofocus: true,
+            decoration: InputDecoration(
+              hintText: isDj ? '例: 鍵盤セットA' : '例: #ねこ# や ボス戦',
+            ),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
               child: const Text('キャンセル'),
             ),
-            if (!isRevival)
-              OutlinedButton(
-                onPressed: () async {
-                  final text = nameCtrl.text.trim();
-                  if (text.isEmpty) return;
-                  Navigator.pop(ctx);
-                  await _runSimulated30SecAdDialog(
-                    onCompleted: () => controller.addLabelWithOption(
-                      name: text,
-                      fullCapacityPurchase: false,
-                    ),
-                  );
-                },
-                child: const Text('広告で追加（4個所持）'),
-              ),
+            OutlinedButton(
+              onPressed: () async {
+                final text = nameCtrl.text.trim();
+                if (text.isEmpty) return;
+                Navigator.pop(ctx);
+                await _runSimulated30SecAdDialog(
+                  onCompleted: () => controller.addLabelWithOption(
+                    name: text,
+                    fullCapacityPurchase: false,
+                  ),
+                );
+              },
+              child: const Text('広告で追加（4個所持）'),
+            ),
             FilledButton(
               onPressed: () async {
                 final text = nameCtrl.text.trim();
@@ -1218,7 +1106,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                   fullCapacityPurchase: true,
                 );
               },
-              child: Text(isRevival ? '購入して追加' : '購入で追加（満20個）'),
+              child: const Text('購入で追加（満20個）'),
             ),
           ],
         ),
@@ -1477,54 +1365,27 @@ class _MuseumHomePageState extends State<MuseumHomePage>
           child: AlertDialog(
             backgroundColor: const Color(0xFF151522),
             title: const Text('ボタン登録方法を選択'),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Text(
-                  '端末の音源を選ぶか、購入済みの着せ替えボタンを選んでください。',
-                  style: TextStyle(fontSize: 13.5, height: 1.5),
-                ),
-                const SizedBox(height: 16),
-                SizedBox(
-                  height: 42,
-                  child: FilledButton(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: const Color(0xFFFF2A85),
-                      foregroundColor: Colors.white,
-                    ),
-                    onPressed: () => Navigator.pop(ctx, 'file'),
-                    child: const Text(
-                      '端末から選ぶ',
-                      style: TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                SizedBox(
-                  height: 42,
-                  child: FilledButton(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: const Color(0xFF00F0FF),
-                      foregroundColor: Colors.black,
-                    ),
-                    onPressed: () => Navigator.pop(ctx, 'costume'),
-                    child: const Text(
-                      '着せ替えから選ぶ',
-                      style: TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                SizedBox(
-                  height: 42,
-                  child: OutlinedButton(
-                    onPressed: () => Navigator.pop(ctx, 'cancel'),
-                    child: const Text('キャンセル'),
-                  ),
-                ),
-              ],
+            content: const Text(
+              '端末の音源を選ぶか、購入済みの着せ替えボタンを選んでください。',
+              style: TextStyle(fontSize: 13.5, height: 1.5),
             ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, 'cancel'),
+                child: const Text('キャンセル'),
+              ),
+              OutlinedButton(
+                onPressed: () => Navigator.pop(ctx, 'file'),
+                child: const Text('端末から選ぶ'),
+              ),
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFFFF2A85),
+                ),
+                onPressed: () => Navigator.pop(ctx, 'costume'),
+                child: const Text('着せ替えから選ぶ'),
+              ),
+            ],
           ),
         ),
       );
@@ -1542,7 +1403,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     }
 
     if (err != null && mounted) {
-      showCenterFrontNotice(context, err, seconds: 2);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err)));
       return;
     }
     if (candidate == null || !mounted) return;
@@ -2333,6 +2194,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       _showBriefToast('選択削除中です。', seconds: 2);
       return;
     }
+    final titleCtrl = TextEditingController(text: clip.title);
     double vol = clip.volume.clamp(0.0, 1.0);
 
     await showDialog<void>(
@@ -2343,11 +2205,16 @@ class _MuseumHomePageState extends State<MuseumHomePage>
         child: StatefulBuilder(
           builder: (sCtx, setLocal) => AlertDialog(
             backgroundColor: const Color(0xFF151522),
-            title: Text('${clip.title} の音量設定'),
+            title: const Text('リバイバルクリップ設定'),
             content: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                TextField(
+                  controller: titleCtrl,
+                  decoration: const InputDecoration(labelText: 'クリップ名'),
+                ),
+                const SizedBox(height: 12),
                 Text('音量: ${(vol * 100).round()}%'),
                 Slider(
                   min: 0.0,
@@ -2366,6 +2233,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                 onPressed: () {
                   controller.updateRevivalClip(
                     clip.id,
+                    title: titleCtrl.text,
                     volume: vol,
                   );
                   Navigator.pop(ctx);
@@ -2508,7 +2376,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     }
 
     final activeTabId = controller.currentLabel.id;
-    final showTabs = controller.currentMode != PlayMode.concert;
+    final showTabs = controller.currentMode != PlayMode.revival && controller.currentMode != PlayMode.concert;
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -3017,11 +2885,11 @@ class _MuseumHomePageState extends State<MuseumHomePage>
   }
 
   Widget _buildRevivalExhibitionGrid() {
-    final clips = controller.currentRevivalClips;
+    final clips = controller.revivalClips;
     if (clips.isEmpty) {
       return const Center(
         child: Text(
-          'このタブに展示されているクリップはありません\n録音・切り抜き保存した「15秒の奇跡」がここに並びます',
+          '展示されているリバイバルクリップはありません\n録音・切り抜き保存した「15秒の奇跡」がここに並びます',
           textAlign: TextAlign.center,
           style: TextStyle(color: Colors.white70, height: 1.5),
         ),

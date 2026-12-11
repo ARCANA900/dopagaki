@@ -369,7 +369,7 @@ class MuseumController extends ChangeNotifier {
     return _catTagPattern.hasMatch(rawName);
   }
 
-  static const List<CostumeAnimalTabInfo> shopAnimalTabs = [
+  static const List<CostumeAnimalTabInfo> staticShopAnimalTabs = [
     CostumeAnimalTabInfo(animalId: 'cat', label: 'ねこ'),
   ];
 
@@ -481,7 +481,7 @@ class MuseumController extends ChangeNotifier {
   bool get hasAnyOwnedCostume => ownedCostumeIds.isNotEmpty;
 
   List<CostumeAnimalTabInfo> get shopAnimalTabs =>
-      MuseumController.shopAnimalTabs;
+      MuseumController.staticShopAnimalTabs;
 
   List<CostumeItemModel> shopItemsForAnimal(
     String animalId, {

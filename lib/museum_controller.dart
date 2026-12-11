@@ -161,11 +161,11 @@ class SoundButtonModel {
       durationMs: json['durationMs'] as int?,
       isAsset: json['isAsset'] as bool? ?? false,
       dopagakiRandom: json['dopagakiRandom'] as bool? ?? false,
-      rangeStartMs: max(0, json['rangeStartMs'] as int? ?? 0),
+      rangeStartMs: max<int>(0, json['rangeStartMs'] as int? ?? 0),
       rangeEndMs: json['rangeEndMs'] as int?,
       volume: ((json['volume'] as num?)?.toDouble() ?? 1.0).clamp(0.0, 1.0),
       djPlayType: parsedPlayType,
-      djTouchDurationMs: max(100, json['djTouchDurationMs'] as int? ?? 1500),
+      djTouchDurationMs: max<int>(100, json['djTouchDurationMs'] as int? ?? 1500),
       costumeId: json['costumeId'] as String?,
       normalAssetPath: json['normalAssetPath'] as String?,
       activeAssetPath: json['activeAssetPath'] as String?,
@@ -190,9 +190,9 @@ class LabelModel {
     List<SoundButtonModel>? buttons,
   }) : buttons = buttons ?? [];
 
-  int get remainingButtons => max(
+  int get remainingButtons => max<int>(
         0,
-        ownedCapacity.clamp(0, MuseumController.maxButtonsPerTab) -
+        ownedCapacity.clamp(0, MuseumController.maxButtonsPerTab).toInt() -
             buttons.length,
       );
 
@@ -258,12 +258,12 @@ class RevivalClipModel {
     this.isAsset = false,
   });
 
-  int get durationMs => max(
+  int get durationMs => max<int>(
         500,
-        min(MuseumController.maxClipDurationSec * 1000, endMs - startMs),
+        min<int>(MuseumController.maxClipDurationSec * 1000, endMs - startMs),
       );
 
-  int get durationSec => max(1, (durationMs / 1000).round());
+  int get durationSec => max<int>(1, (durationMs / 1000).round());
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -479,7 +479,7 @@ class MuseumController extends ChangeNotifier {
   }
 
   int remainingPreviewCount(String costumeId) {
-    return max(0, maxDailyPreviewsPerItem - todayPreviewCount(costumeId));
+    return max<int>(0, maxDailyPreviewsPerItem - todayPreviewCount(costumeId));
   }
 
   bool isCostumeOwned(String costumeId) => ownedCostumeIds.contains(costumeId);
@@ -540,8 +540,6 @@ class MuseumController extends ChangeNotifier {
     );
   }
 
-  /// SHOPの猫ボタン押下時の共通処理
-  /// 残り視聴回数(3〜0)を消費しつつ、通常ボタン押下時と同じ演出・試聴再生を行う
   Future<bool> onShopCatButtonPressed(CostumeItemModel item) async {
     _ensureTodayPreviewBucket();
     await stopAllPlayback();
@@ -841,7 +839,7 @@ class MuseumController extends ChangeNotifier {
     if (fullPurchase) {
       lbl.ownedCapacity = maxButtonsPerTab;
     } else {
-      lbl.ownedCapacity = min(maxButtonsPerTab, lbl.ownedCapacity + 2);
+      lbl.ownedCapacity = min<int>(maxButtonsPerTab, lbl.ownedCapacity + 2);
     }
     await _saveToStorage();
     notifyListeners();
@@ -895,9 +893,9 @@ class MuseumController extends ChangeNotifier {
       return startMs + 200;
     }
     if (durationMs != null && durationMs > startMs) {
-      return min(durationMs, max(startMs + 200, effectiveEnd));
+      return min<int>(durationMs, max<int>(startMs + 200, effectiveEnd));
     }
-    return max(startMs + 200, effectiveEnd);
+    return max<int>(startMs + 200, effectiveEnd);
   }
 
   Future<bool> placeButtonInCurrentLabel({
@@ -919,7 +917,7 @@ class MuseumController extends ChangeNotifier {
     }
 
     final trimmed = title.trim();
-    final safeStart = max(0, rangeStartMs);
+    final safeStart = max<int>(0, rangeStartMs);
     final safeEnd = _normalizeEndMs(safeStart, rangeEndMs, candidate.durationMs);
     final btn = SoundButtonModel(
       id: 'btn_${DateTime.now().microsecondsSinceEpoch}',
@@ -933,7 +931,7 @@ class MuseumController extends ChangeNotifier {
       rangeEndMs: safeEnd,
       volume: volume.clamp(0.0, 1.0),
       djPlayType: djPlayType,
-      djTouchDurationMs: max(100, djTouchDurationMs),
+      djTouchDurationMs: max<int>(100, djTouchDurationMs),
       costumeId: costumeId,
       normalAssetPath: normalAssetPath,
       activeAssetPath: activeAssetPath,
@@ -979,7 +977,7 @@ class MuseumController extends ChangeNotifier {
           final trimmed = title.trim();
           if (trimmed.isNotEmpty) btn.title = trimmed;
           if (!btn.isCostumeLocked) {
-            final safeStart = max(0, rangeStartMs);
+            final safeStart = max<int>(0, rangeStartMs);
             btn.rangeStartMs = safeStart;
             btn.rangeEndMs =
                 _normalizeEndMs(safeStart, rangeEndMs, btn.durationMs);
@@ -991,7 +989,7 @@ class MuseumController extends ChangeNotifier {
               btn.djPlayType = djPlayType;
             }
             if (djTouchDurationMs != null) {
-              btn.djTouchDurationMs = max(100, djTouchDurationMs);
+              btn.djTouchDurationMs = max<int>(100, djTouchDurationMs);
             }
           }
           break;
@@ -1060,12 +1058,12 @@ class MuseumController extends ChangeNotifier {
       );
       await _previewPlayer.setVolume(volume.clamp(0.0, 1.0));
       await _previewPlayer.setLoopMode(LoopMode.off);
-      await _previewPlayer.seek(Duration(milliseconds: max(0, seekMs)));
+      await _previewPlayer.seek(Duration(milliseconds: max<int>(0, seekMs)));
       notifyListeners();
       unawaited(_previewPlayer.play());
 
       final ms = durationMs ?? 2000;
-      _previewStopTimer = Timer(Duration(milliseconds: max(200, ms)), () {
+      _previewStopTimer = Timer(Duration(milliseconds: max<int>(200, ms)), () {
         unawaited(stopPreviewPlayback());
       });
     } catch (_) {
@@ -1187,7 +1185,7 @@ class MuseumController extends ChangeNotifier {
       );
       await player.setVolume(button.volume.clamp(0.0, 1.0));
       await player.setLoopMode(LoopMode.off);
-      await player.seek(Duration(milliseconds: max(0, button.rangeStartMs)));
+      await player.seek(Duration(milliseconds: max<int>(0, button.rangeStartMs)));
       _djPreloadedPlayers[button.id] = player;
     } catch (_) {
       await player.dispose();
@@ -1249,10 +1247,10 @@ class MuseumController extends ChangeNotifier {
     _pressedDjButtonIds.add(button.id);
     _djKeyEndTimers.remove(button.id)?.cancel();
 
-    final startMs = max(0, button.rangeStartMs);
+    final startMs = max<int>(0, button.rangeStartMs);
     final vol = button.volume.clamp(0.0, 1.0).toDouble();
     final maxHoldMs = (button.rangeEndMs != null && button.rangeEndMs! > startMs)
-        ? max(200, button.rangeEndMs! - startMs)
+        ? max<int>(200, button.rangeEndMs! - startMs)
         : 30000;
 
     _recordPlaybackEvent(
@@ -1318,11 +1316,11 @@ class MuseumController extends ChangeNotifier {
       await oldest.player.dispose();
     }
 
-    final startMs = max(0, button.rangeStartMs);
-    final configuredDurationMs = max(100, button.djTouchDurationMs);
+    final startMs = max<int>(0, button.rangeStartMs);
+    final configuredDurationMs = max<int>(100, button.djTouchDurationMs);
     int playDurationMs = configuredDurationMs;
     if (button.rangeEndMs != null && button.rangeEndMs! > startMs) {
-      playDurationMs = min(playDurationMs, button.rangeEndMs! - startMs);
+      playDurationMs = min<int>(playDurationMs, button.rangeEndMs! - startMs);
     }
 
     final vol = button.volume.clamp(0.0, 1.0).toDouble();
@@ -1361,7 +1359,7 @@ class MuseumController extends ChangeNotifier {
 
       _djTimedSessions.add(session);
       session.stopTimer = Timer(
-        Duration(milliseconds: max(100, playDurationMs)),
+        Duration(milliseconds: max<int>(100, playDurationMs)),
         () {
           unawaited(_finishDjTimedSession(sessionId));
         },
@@ -1451,9 +1449,9 @@ class MuseumController extends ChangeNotifier {
     if (!isRecordingBuffer || filePath.isEmpty) return;
     final now = DateTime.now();
     final offsetMs = _recordingStartedAt != null
-        ? max(0, now.difference(_recordingStartedAt!).inMilliseconds)
+        ? max<int>(0, now.difference(_recordingStartedAt!).inMilliseconds)
         : 0;
-    final spanMs = max(1000, min(maxDurationMs, maxClipDurationSec * 1000));
+    final spanMs = max<int>(1000, min<int>(maxDurationMs, maxClipDurationSec * 1000));
     _recordedEvents.add(
       RecordedAudioEvent(
         title: title,
@@ -1492,7 +1490,6 @@ class MuseumController extends ChangeNotifier {
     }
   }
 
-  /// 録音履歴から指定区間（または全録音区間）を最大15秒のRevivalClipModelとして切り出し保存する
   Future<RevivalClipModel?> createClipFromRecordedEvents({
     String? customTitle,
     int? clipStartOffsetMs,
@@ -1500,41 +1497,44 @@ class MuseumController extends ChangeNotifier {
   }) async {
     if (_recordedEvents.isEmpty) return null;
 
-    final totalRecordedMs = max(
+    final int totalRecordedMs = max<int>(
       1000,
-      max(
+      max<int>(
         recordedBufferSec * 1000,
         _recordedEvents.last.recordedAtOffsetMs +
             (_recordedEvents.last.endMs - _recordedEvents.last.startMs),
       ),
     );
 
-    final safeOffsetMs = max(
+    final int safeOffsetMs = max<int>(
       0,
-      min(
+      min<int>(
         clipStartOffsetMs ?? 0,
-        max(0, totalRecordedMs - 500),
+        max<int>(0, totalRecordedMs - 500),
       ),
     );
-    final safeSpanMs = max(
+    final int safeSpanMs = max<int>(
       500,
-      min(
+      min<int>(
         maxClipDurationSec * 1000,
-        clipDurationMs ?? min(maxClipDurationSec * 1000, totalRecordedMs - safeOffsetMs),
+        clipDurationMs ??
+            min<int>(maxClipDurationSec * 1000, totalRecordedMs - safeOffsetMs),
       ),
     );
-    final windowEndMs = safeOffsetMs + safeSpanMs;
+    final int windowEndMs = safeOffsetMs + safeSpanMs;
 
-    RecordedAudioEvent chosenEvent = _recordedEvents.firstWhere(
-      (ev) => ev.recordedAtOffsetMs >= safeOffsetMs && ev.recordedAtOffsetMs < windowEndMs,
+    final RecordedAudioEvent chosenEvent = _recordedEvents.firstWhere(
+      (ev) =>
+          ev.recordedAtOffsetMs >= safeOffsetMs &&
+          ev.recordedAtOffsetMs < windowEndMs,
       orElse: () => _recordedEvents.last,
     );
 
-    final eventStart = chosenEvent.startMs;
-    final eventSpan = max(500, chosenEvent.endMs - chosenEvent.startMs);
-    final clippedEnd = min(
+    final int eventStart = chosenEvent.startMs;
+    final int eventSpan = max<int>(500, chosenEvent.endMs - chosenEvent.startMs);
+    final int clippedEnd = min<int>(
       chosenEvent.endMs,
-      eventStart + min(safeSpanMs, eventSpan),
+      eventStart + min<int>(safeSpanMs, eventSpan),
     );
 
     final defaultName =
@@ -1550,7 +1550,7 @@ class MuseumController extends ChangeNotifier {
       volume: chosenEvent.volume,
       isNew: true,
       startMs: eventStart,
-      endMs: max(eventStart + 500, clippedEnd),
+      endMs: max<int>(eventStart + 500, clippedEnd),
       sourceFilePath: chosenEvent.filePath,
       isAsset: chosenEvent.isAsset,
     );
@@ -1612,7 +1612,7 @@ class MuseumController extends ChangeNotifier {
       );
       await player.setVolume(clip.volume.clamp(0.0, 1.0));
       await player.setLoopMode(LoopMode.off);
-      await player.seek(Duration(milliseconds: max(0, clip.startMs)));
+      await player.seek(Duration(milliseconds: max<int>(0, clip.startMs)));
       _activePlaybacks.add(playback);
       playingRevivalClipId = clip.id;
 
@@ -1664,7 +1664,7 @@ class MuseumController extends ChangeNotifier {
   }
 
   int _resolveStartMs(SoundButtonModel button, int? actualDurationMs) {
-    final safeStart = max(0, button.rangeStartMs);
+    final safeStart = max<int>(0, button.rangeStartMs);
     if (!button.dopagakiRandom) {
       return safeStart;
     }

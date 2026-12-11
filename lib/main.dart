@@ -10,8 +10,35 @@ void main() {
   runApp(const DopagakiMuseumApp());
 }
 
-class DopagakiMuseumApp extends StatelessWidget {
+class DopagakiMuseumApp extends StatefulWidget {
   const DopagakiMuseumApp({super.key});
+
+  @override
+  State<DopagakiMuseumApp> createState() => _DopagakiMuseumAppState();
+}
+
+class _DopagakiMuseumAppState extends State<DopagakiMuseumApp> {
+  final MuseumController _sharedController = MuseumController();
+  bool _initialized = false;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_initApp());
+  }
+
+  Future<void> _initApp() async {
+    await _sharedController.init();
+    if (mounted) {
+      setState(() => _initialized = true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _sharedController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -25,13 +52,23 @@ class DopagakiMuseumApp extends StatelessWidget {
           secondary: Color(0xFF00F0FF),
         ),
       ),
-      home: const StartupSplashPage(),
+      home: StartupSplashPage(
+        controller: _sharedController,
+        initialized: _initialized,
+      ),
     );
   }
 }
 
 class StartupSplashPage extends StatefulWidget {
-  const StartupSplashPage({super.key});
+  final MuseumController controller;
+  final bool initialized;
+
+  const StartupSplashPage({
+    super.key,
+    required this.controller,
+    required this.initialized,
+  });
 
   @override
   State<StartupSplashPage> createState() => _StartupSplashPageState();
@@ -39,7 +76,6 @@ class StartupSplashPage extends StatefulWidget {
 
 class _StartupSplashPageState extends State<StartupSplashPage>
     with WidgetsBindingObserver {
-  // 起動画面BGMの音量を約75%抑える（元音量の25%に設定）
   static const double _startupBgmVolume = 0.25;
 
   final AudioPlayer _bgmPlayer = AudioPlayer();
@@ -85,10 +121,13 @@ class _StartupSplashPageState extends State<StartupSplashPage>
     if (_navigated) return;
     _navigated = true;
     await _stopSplashBgm();
+    if (!widget.initialized) {
+      await widget.controller.init();
+    }
     if (!mounted) return;
     Navigator.of(context).pushReplacement(
       MaterialPageRoute<void>(
-        builder: (_) => const MuseumHomePage(),
+        builder: (_) => MuseumHomePage(controller: widget.controller),
       ),
     );
   }
@@ -167,10 +206,13 @@ class _StartupSplashPageState extends State<StartupSplashPage>
                               if (_shopOpen || _navigated) return;
                               _shopOpen = true;
                               await _stopSplashBgm();
+                              if (!widget.initialized) {
+                                await widget.controller.init();
+                              }
                               if (!mounted) return;
                               await showCostumeShopDialog(
                                 context: context,
-                                controller: MuseumController(),
+                                controller: widget.controller,
                                 silenceOtherAudio: () async {
                                   await _stopSplashBgm();
                                 },
@@ -206,8 +248,6 @@ class _StartupSplashPageState extends State<StartupSplashPage>
   }
 }
 
-/// SHOPダイアログ（起動画面・メイン画面の両方から利用可能）
-/// 視聴ボタンは廃止し、猫ボタン押下で視聴（残り3〜0回）＋通常押下と同じ演出・再生を実行、3列配置
 Future<void> showCostumeShopDialog({
   required BuildContext context,
   required MuseumController controller,
@@ -452,7 +492,9 @@ Future<void> showCostumeShopDialog({
 }
 
 class MuseumHomePage extends StatefulWidget {
-  const MuseumHomePage({super.key});
+  final MuseumController? controller;
+
+  const MuseumHomePage({super.key, this.controller});
 
   @override
   State<MuseumHomePage> createState() => _MuseumHomePageState();
@@ -460,7 +502,8 @@ class MuseumHomePage extends StatefulWidget {
 
 class _MuseumHomePageState extends State<MuseumHomePage>
     with TickerProviderStateMixin, WidgetsBindingObserver {
-  final MuseumController controller = MuseumController();
+  late final MuseumController controller;
+  late final bool _ownsController;
   late final AnimationController _shakeController;
   late final AnimationController _glitchController;
   int _lastSeenGlitchNonce = 0;
@@ -468,6 +511,8 @@ class _MuseumHomePageState extends State<MuseumHomePage>
   @override
   void initState() {
     super.initState();
+    _ownsController = widget.controller == null;
+    controller = widget.controller ?? MuseumController();
     WidgetsBinding.instance.addObserver(this);
     _shakeController = AnimationController(
       vsync: this,
@@ -478,7 +523,11 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       duration: const Duration(milliseconds: 220),
     );
     controller.addListener(_onControllerUpdated);
-    controller.init();
+    if (_ownsController) {
+      controller.init();
+    } else if (mounted) {
+      setState(() {});
+    }
   }
 
   @override
@@ -509,7 +558,9 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     WidgetsBinding.instance.removeObserver(this);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     controller.removeListener(_onControllerUpdated);
-    controller.dispose();
+    if (_ownsController) {
+      controller.dispose();
+    }
     _shakeController.dispose();
     _glitchController.dispose();
     super.dispose();
@@ -566,7 +617,10 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     if (!mounted) return;
     Navigator.of(context).pushReplacement(
       MaterialPageRoute<void>(
-        builder: (_) => const StartupSplashPage(),
+        builder: (_) => StartupSplashPage(
+          controller: controller,
+          initialized: true,
+        ),
       ),
     );
   }
@@ -1026,16 +1080,15 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     );
   }
 
-  /// ファイル全体の時間軸（ミリ秒）を確定するヘルパー
   int _resolveFileDurationMs({
     required int? candidateDurationMs,
     int? rangeEndMs,
   }) {
     if (candidateDurationMs != null && candidateDurationMs > 0) {
-      return max(500, candidateDurationMs);
+      return max<int>(500, candidateDurationMs);
     }
     if (rangeEndMs != null && rangeEndMs > 0) {
-      return max(500, rangeEndMs);
+      return max<int>(500, rangeEndMs);
     }
     return 60000;
   }
@@ -1105,10 +1158,12 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     final double timelineMaxSec = fileDurationMs / 1000.0;
 
     final int startMs = costume != null
-        ? costume.defaultStartMs.clamp(0, fileDurationMs)
+        ? costume.defaultStartMs.clamp(0, fileDurationMs).toInt()
         : 0;
     final int endMs = costume != null
-        ? (costume.defaultEndMs ?? fileDurationMs).clamp(startMs, fileDurationMs)
+        ? (costume.defaultEndMs ?? fileDurationMs)
+            .clamp(startMs, fileDurationMs)
+            .toInt()
         : fileDurationMs;
 
     await _showButtonConfigDialog(
@@ -1138,8 +1193,8 @@ class _MuseumHomePageState extends State<MuseumHomePage>
           candidate: candidate!,
           title: title,
           dopagakiRandom: dopagakiRandom,
-          rangeStartMs: savedStartMs.clamp(0, fileDurationMs),
-          rangeEndMs: savedEndMs?.clamp(0, fileDurationMs),
+          rangeStartMs: savedStartMs.clamp(0, fileDurationMs).toInt(),
+          rangeEndMs: savedEndMs?.clamp(0, fileDurationMs).toInt(),
           volume: volume,
           djPlayType: djPlayType,
           djTouchDurationMs: djTouchDurationMs,
@@ -1159,11 +1214,10 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     );
     final double timelineMaxSec = fileDurationMs / 1000.0;
 
-    final int safeStartMs = btn.rangeStartMs.clamp(0, fileDurationMs);
-    final int safeEndMs = (btn.rangeEndMs ?? fileDurationMs).clamp(
-      safeStartMs,
-      fileDurationMs,
-    );
+    final int safeStartMs = btn.rangeStartMs.clamp(0, fileDurationMs).toInt();
+    final int safeEndMs = (btn.rangeEndMs ?? fileDurationMs)
+        .clamp(safeStartMs, fileDurationMs)
+        .toInt();
 
     await _showButtonConfigDialog(
       dialogTitle: '${btn.title} の設定',
@@ -1194,10 +1248,10 @@ class _MuseumHomePageState extends State<MuseumHomePage>
           dopagakiRandom: dopagakiRandom,
           rangeStartMs: btn.isCostumeLocked
               ? btn.rangeStartMs
-              : savedStartMs.clamp(0, fileDurationMs),
+              : savedStartMs.clamp(0, fileDurationMs).toInt(),
           rangeEndMs: btn.isCostumeLocked
               ? btn.rangeEndMs
-              : savedEndMs?.clamp(0, fileDurationMs),
+              : savedEndMs?.clamp(0, fileDurationMs).toInt(),
           volume: volume,
           djPlayType: djPlayType,
           djTouchDurationMs: djTouchDurationMs,
@@ -1238,13 +1292,13 @@ class _MuseumHomePageState extends State<MuseumHomePage>
 
     final titleCtrl = TextEditingController(text: initialTitle);
     bool dopagakiRandom = isDjTab ? false : initialDopagakiRandom;
-    final safeMaxSec = max(0.5, maxSec);
-    final effectiveGap = min(0.5, safeMaxSec * 0.5);
+    final safeMaxSec = max<double>(0.5, maxSec);
+    final effectiveGap = min<double>(0.5, safeMaxSec * 0.5);
     double startSec = initialStartSec
-        .clamp(0.0, max(0.0, safeMaxSec - effectiveGap))
+        .clamp(0.0, max<double>(0.0, safeMaxSec - effectiveGap))
         .toDouble();
     double endSec = initialEndSec
-        .clamp(min(safeMaxSec, startSec + effectiveGap), safeMaxSec)
+        .clamp(min<double>(safeMaxSec, startSec + effectiveGap), safeMaxSec)
         .toDouble();
     double volume = initialVolume.clamp(0.0, 1.0);
     DjButtonPlayType djPlayType = initialDjPlayType;
@@ -1376,12 +1430,12 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                           });
                           if (thumb == 'start') {
                             final remainMs =
-                                max(200, ((e - s) * 1000).round());
+                                max<int>(200, ((e - s) * 1000).round());
                             schedulePreview(s, volume, durationMs: remainMs);
                           } else {
-                            final seekSec = max(s, e - 2.0);
+                            final seekSec = max<double>(s, e - 2.0);
                             final spanMs =
-                                max(200, ((e - seekSec) * 1000).round());
+                                max<int>(200, ((e - seekSec) * 1000).round());
                             schedulePreview(
                               seekSec,
                               volume,
@@ -1404,11 +1458,11 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                           setLocal(() {
                             dopagakiRandom = v;
                             if (dopagakiRandom && endSec < startSec + effectiveGap) {
-                              endSec = min(safeMaxSec, startSec + effectiveGap);
+                              endSec = min<double>(safeMaxSec, startSec + effectiveGap);
                             }
                           });
                           final remainMs =
-                              max(200, ((endSec - startSec) * 1000).round());
+                              max<int>(200, ((endSec - startSec) * 1000).round());
                           schedulePreview(
                             startSec,
                             volume,
@@ -1545,7 +1599,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     }
   }
 
-  /// 録音停止後の切り出しモーダル（最大15秒の切り抜きをリバイバルへ保存）
   Future<void> _showRevivalClippingModal() async {
     await controller.stopAllPlayback();
     if (!mounted) return;
@@ -1572,17 +1625,17 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       return;
     }
 
-    final int totalRecordedMs = max(
+    final int totalRecordedMs = max<int>(
       1000,
-      max(
+      max<int>(
         controller.recordedBufferSec * 1000,
         events.last.recordedAtOffsetMs +
             (events.last.endMs - events.last.startMs),
       ),
     );
-    final double totalRecordedSec = max(1.0, totalRecordedMs / 1000.0);
+    final double totalRecordedSec = max<double>(1.0, totalRecordedMs / 1000.0);
     double clipStartSec = 0.0;
-    double clipLenSec = min(
+    double clipLenSec = min<double>(
       MuseumController.maxClipDurationSec.toDouble(),
       totalRecordedSec,
     );
@@ -1597,9 +1650,9 @@ class _MuseumHomePageState extends State<MuseumHomePage>
         canPop: false,
         child: StatefulBuilder(
           builder: (sCtx, setLocal) {
-            final maxClipSec = min(
+            final maxClipSec = min<double>(
               MuseumController.maxClipDurationSec.toDouble(),
-              max(0.5, totalRecordedSec - clipStartSec),
+              max<double>(0.5, totalRecordedSec - clipStartSec),
             );
             final safeLenSec = clipLenSec.clamp(0.5, maxClipSec).toDouble();
 
@@ -1622,16 +1675,16 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                     ),
                     Slider(
                       min: 0.0,
-                      max: max(0.0, totalRecordedSec - 0.5),
+                      max: max<double>(0.0, totalRecordedSec - 0.5),
                       value: clipStartSec
-                          .clamp(0.0, max(0.0, totalRecordedSec - 0.5))
+                          .clamp(0.0, max<double>(0.0, totalRecordedSec - 0.5))
                           .toDouble(),
                       onChanged: (v) {
                         setLocal(() {
                           clipStartSec = v;
-                          final nextMaxLen = min(
+                          final nextMaxLen = min<double>(
                             MuseumController.maxClipDurationSec.toDouble(),
-                            max(0.5, totalRecordedSec - clipStartSec),
+                            max<double>(0.5, totalRecordedSec - clipStartSec),
                           );
                           if (clipLenSec > nextMaxLen) {
                             clipLenSec = nextMaxLen;
@@ -1649,7 +1702,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                     ),
                     Slider(
                       min: 0.5,
-                      max: max(0.5, maxClipSec),
+                      max: max<double>(0.5, maxClipSec),
                       value: safeLenSec,
                       onChanged: (v) {
                         setLocal(() => clipLenSec = v);
@@ -1760,7 +1813,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     final screenHeight = MediaQuery.of(context).size.height;
     final topHeight = controller.isFullScreen
         ? 36.0
-        : max(136.0, screenHeight * 0.16).toDouble();
+        : max<double>(136.0, screenHeight * 0.16).toDouble();
     final bgAssetPath = controller.activeBackgroundAssetPath;
 
     return AnimatedBuilder(
@@ -2504,7 +2557,7 @@ class _MarqueeSingleLineTextState extends State<_MarqueeSingleLineText> {
       if (!mounted || !_scrollController.hasClients) return;
       final dist = _scrollController.position.maxScrollExtent;
       if (dist <= 0) return;
-      final durationMs = max(1200, (dist * 35).round());
+      final durationMs = max<int>(1200, (dist * 35).round());
       try {
         await _scrollController.animateTo(
           dist,
@@ -2581,11 +2634,13 @@ class _AlignedRangeBar extends StatefulWidget {
 class _AlignedRangeBarState extends State<_AlignedRangeBar> {
   @override
   Widget build(BuildContext context) {
-    final span = max(0.001, widget.maxBound - widget.minBound);
-    final safeStart =
-        widget.startValue.clamp(widget.minBound, widget.maxBound - widget.minGap);
-    final safeEnd =
-        widget.endValue.clamp(safeStart + widget.minGap, widget.maxBound);
+    final span = max<double>(0.001, widget.maxBound - widget.minBound);
+    final safeStart = widget.startValue
+        .clamp(widget.minBound, widget.maxBound - widget.minGap)
+        .toDouble();
+    final safeEnd = widget.endValue
+        .clamp(safeStart + widget.minGap, widget.maxBound)
+        .toDouble();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -2602,7 +2657,7 @@ class _AlignedRangeBarState extends State<_AlignedRangeBar> {
         const SizedBox(height: 6),
         LayoutBuilder(
           builder: (context, constraints) {
-            final width = max(1.0, constraints.maxWidth);
+            final width = max<double>(1.0, constraints.maxWidth);
             final startRatio = (safeStart - widget.minBound) / span;
             final endRatio = (safeEnd - widget.minBound) / span;
 
@@ -2613,13 +2668,15 @@ class _AlignedRangeBarState extends State<_AlignedRangeBar> {
                   max: widget.maxBound,
                   value: safeStart,
                   onChanged: (v) {
-                    final nextStart =
-                        (v.clamp(widget.minBound, safeEnd - widget.minGap)).toDouble();
+                    final nextStart = (v
+                            .clamp(widget.minBound, safeEnd - widget.minGap))
+                        .toDouble();
                     widget.onChanged(nextStart, safeEnd, 'start');
                   },
                   onChangeEnd: (v) {
-                    final nextStart =
-                        (v.clamp(widget.minBound, safeEnd - widget.minGap)).toDouble();
+                    final nextStart = (v
+                            .clamp(widget.minBound, safeEnd - widget.minGap))
+                        .toDouble();
                     widget.onChangeEnd?.call(nextStart, safeEnd, 'start');
                   },
                 ),
@@ -2628,13 +2685,15 @@ class _AlignedRangeBarState extends State<_AlignedRangeBar> {
                   max: widget.maxBound,
                   value: safeEnd,
                   onChanged: (v) {
-                    final nextEnd =
-                        (v.clamp(safeStart + widget.minGap, widget.maxBound)).toDouble();
+                    final nextEnd = (v
+                            .clamp(safeStart + widget.minGap, widget.maxBound))
+                        .toDouble();
                     widget.onChanged(safeStart, nextEnd, 'end');
                   },
                   onChangeEnd: (v) {
-                    final nextEnd =
-                        (v.clamp(safeStart + widget.minGap, widget.maxBound)).toDouble();
+                    final nextEnd = (v
+                            .clamp(safeStart + widget.minGap, widget.maxBound))
+                        .toDouble();
                     widget.onChangeEnd?.call(safeStart, nextEnd, 'end');
                   },
                 ),
@@ -2653,7 +2712,7 @@ class _AlignedRangeBarState extends State<_AlignedRangeBar> {
                       ),
                       Positioned(
                         left: startRatio * width,
-                        width: max(4.0, (endRatio - startRatio) * width),
+                        width: max<double>(4.0, (endRatio - startRatio) * width),
                         top: 0,
                         bottom: 0,
                         child: Container(

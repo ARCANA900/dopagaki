@@ -431,7 +431,6 @@ abstract class MonetizationGateway {
   Future<bool> purchaseFullTabCapacity();
   Future<bool> showRewardedAdForNewTab();
   Future<bool> purchaseFullNewTab();
-  Future<bool> purchaseCostume(CostumeItemModel item);
 }
 
 class MockMonetizationGateway implements MonetizationGateway {
@@ -446,14 +445,10 @@ class MockMonetizationGateway implements MonetizationGateway {
 
   @override
   Future<bool> purchaseFullNewTab() async => true;
-
-  @override
-  Future<bool> purchaseCostume(CostumeItemModel item) async => true;
 }
 
 class MuseumController extends ChangeNotifier {
   static const int maxButtonsPerTab = 20;
-  static const int maxTabsPerGroup = 10;
   static const int defaultOwnedPerTab = 4;
   static const int maxConcurrentPlayers = 5;
   static const int maxDjTimedOverlays = 8;
@@ -493,7 +488,7 @@ class MuseumController extends ChangeNotifier {
         assetPath: 'assets/audio/cat/cat_voice_$numStr.$ext',
         normalAssetPath: 'assets/images/button_red_normal_cat.png',
         activeAssetPath: 'assets/images/button_red_active_cat.gif',
-        priceYen: 120,
+        priceYen: 0,
         defaultStartMs: 0,
         defaultEndMs: null,
       );
@@ -509,7 +504,7 @@ class MuseumController extends ChangeNotifier {
         assetPath: 'assets/audio/cat/cat_song_$numStr.mp3',
         normalAssetPath: 'assets/images/button_red_normal_cat.png',
         activeAssetPath: 'assets/images/button_red_active_cat2.gif',
-        priceYen: 240,
+        priceYen: 0,
         defaultStartMs: 0,
         defaultEndMs: null,
       );
@@ -694,21 +689,15 @@ class MuseumController extends ChangeNotifier {
     await onShopCatButtonPressed(item);
   }
 
-  Future<bool> purchaseCostumeItem(CostumeItemModel item) async {
-    final exists = catalogCostumes.any((c) => c.id == item.id);
-    if (!exists) return false;
-    final ok = await monetization.purchaseCostume(item);
-    if (!ok) return false;
-    ownedCostumeIds.add(item.id);
+  Future<void> purchaseCostumeItem(String costumeId) async {
+    final exists = catalogCostumes.any((c) => c.id == costumeId);
+    if (!exists) return;
+    ownedCostumeIds.add(costumeId);
     await _saveToStorage();
     notifyListeners();
-    return true;
   }
 
   String get activeBackgroundAssetPath {
-    if (currentMode == PlayMode.concert) {
-      return 'assets/images/bg_main.png';
-    }
     if (hasCatBackgroundTag(currentLabel.name)) {
       return 'assets/images/bg_cat.png';
     }
@@ -843,28 +832,20 @@ class MuseumController extends ChangeNotifier {
 
       final loadedStd = ((data['standardLabels'] as List?) ?? [])
           .map((e) => LabelModel.fromJson(Map<String, dynamic>.from(e)))
-          .take(maxTabsPerGroup)
           .toList();
       if (loadedStd.isNotEmpty) {
         standardLabels = loadedStd;
         activeStandardLabelId =
             data['activeStandardLabelId'] as String? ?? standardLabels.first.id;
-        if (!standardLabels.any((l) => l.id == activeStandardLabelId)) {
-          activeStandardLabelId = standardLabels.first.id;
-        }
       }
 
       final loadedDj = ((data['djLabels'] as List?) ?? [])
           .map((e) => LabelModel.fromJson(Map<String, dynamic>.from(e)))
-          .take(maxTabsPerGroup)
           .toList();
       if (loadedDj.isNotEmpty) {
         djLabels = loadedDj;
         activeDjLabelId =
             data['activeDjLabelId'] as String? ?? djLabels.first.id;
-        if (!djLabels.any((l) => l.id == activeDjLabelId)) {
-          activeDjLabelId = djLabels.first.id;
-        }
       }
 
       final loadedClips = ((data['revivalClips'] as List?) ?? [])
@@ -1026,21 +1007,18 @@ class MuseumController extends ChangeNotifier {
     notifyListeners();
   }
 
-  bool get canAddTabInCurrentGroup => visibleTabs.length < maxTabsPerGroup;
-
-  Future<bool> addLabelWithOption({
+  Future<void> addLabelWithOption({
     required String name,
     required bool fullCapacityPurchase,
   }) async {
-    if (isSelectionDeleteMode) return false;
-    if (!canAddTabInCurrentGroup) return false;
+    if (isSelectionDeleteMode) return;
     final trimmed = name.trim();
-    if (trimmed.isEmpty) return false;
+    if (trimmed.isEmpty) return;
 
     final ok = fullCapacityPurchase
         ? await monetization.purchaseFullNewTab()
         : await monetization.showRewardedAdForNewTab();
-    if (!ok) return false;
+    if (!ok) return;
 
     final isDj = currentMode == PlayMode.dj;
     final newId =
@@ -1049,8 +1027,7 @@ class MuseumController extends ChangeNotifier {
       id: newId,
       name: trimmed,
       isDjTab: isDj,
-      ownedCapacity:
-          fullCapacityPurchase ? maxButtonsPerTab : defaultOwnedPerTab,
+      ownedCapacity: fullCapacityPurchase ? maxButtonsPerTab : defaultOwnedPerTab,
       buttons: [],
     );
 
@@ -1065,7 +1042,6 @@ class MuseumController extends ChangeNotifier {
 
     await _saveToStorage();
     notifyListeners();
-    return true;
   }
 
   Future<void> grantExtraButtonsForCurrentTab({
@@ -1325,7 +1301,6 @@ class MuseumController extends ChangeNotifier {
       }
     }
 
-    // 切り替えを押したら再生中の曲は止め、そのあと押したボタンから適用する
     await _stopAllPlaybacks();
     if (currentMode == PlayMode.autoTimer) {
       _stopAutoTimer();
@@ -1433,9 +1408,6 @@ class MuseumController extends ChangeNotifier {
         await _stopAllPlaybacks();
         await _playConfiguredButton(button);
         _emitGlitch(button.id);
-        break;
-
-      case PlayMode.concert:
         break;
     }
 

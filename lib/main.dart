@@ -5,6 +5,64 @@ import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
 import 'museum_controller.dart';
 
+void showCenterFrontNotice(
+  BuildContext context,
+  String message, {
+  int seconds = 2,
+}) {
+  final overlay = Overlay.maybeOf(context);
+  if (overlay == null) {
+    return;
+  }
+
+  late final OverlayEntry entry;
+  entry = OverlayEntry(
+    builder: (ctx) => IgnorePointer(
+      child: Material(
+        color: Colors.transparent,
+        child: Center(
+          child: Container(
+            margin: const EdgeInsets.symmetric(horizontal: 28),
+            padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 16),
+            decoration: BoxDecoration(
+              color: const Color(0xFF141422).withOpacity(0.96),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: const Color(0xFF00F0FF),
+                width: 1.6,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.75),
+                  blurRadius: 20,
+                  offset: const Offset(0, 6),
+                ),
+              ],
+            ),
+            child: Text(
+              message,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.bold,
+                color: Colors.white,
+                height: 1.45,
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+
+  overlay.insert(entry);
+  Timer(Duration(seconds: seconds), () {
+    if (entry.mounted) {
+      entry.remove();
+    }
+  });
+}
+
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   runApp(const DopagakiMuseumApp());
@@ -133,14 +191,7 @@ class _StartupSplashPageState extends State<StartupSplashPage>
   }
 
   void _showComingSoonNotice(String label) {
-    ScaffoldMessenger.of(context).hideCurrentSnackBar();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('$label は準備中です'),
-        duration: const Duration(seconds: 1),
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
+    showCenterFrontNotice(context, '$label は準備中です', seconds: 2);
   }
 
   @override
@@ -345,11 +396,9 @@ Future<void> showCostumeShopDialog({
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    '¥${item.priceYen} ・ 残$remainPreview/3回',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                    '残$remainPreview/3回',
                     style: TextStyle(
-                      fontSize: 9.5,
+                      fontSize: 10,
                       fontWeight: FontWeight.bold,
                       color: remainPreview > 0
                           ? const Color(0xFF00F0FF)
@@ -371,24 +420,54 @@ Future<void> showCostumeShopDialog({
                       onPressed: owned
                           ? null
                           : () async {
-                              final bought =
-                                  await controller.purchaseCostumeItem(item);
-                              if (bought && sCtx.mounted) {
-                                setLocal(() {});
-                                ScaffoldMessenger.of(sCtx).showSnackBar(
-                                  SnackBar(
-                                    content: Text('${item.title} を購入しました'),
-                                    duration: const Duration(seconds: 2),
+                              final confirmed = await showDialog<bool>(
+                                context: sCtx,
+                                barrierDismissible: false,
+                                builder: (confirmCtx) => PopScope(
+                                  canPop: false,
+                                  child: AlertDialog(
+                                    backgroundColor: const Color(0xFF1B1B2B),
+                                    title: const Text('購入確認'),
+                                    content: Text(
+                                      '${item.title}\n¥${item.priceYen}',
+                                      textAlign: TextAlign.center,
+                                      style: const TextStyle(
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.bold,
+                                        height: 1.6,
+                                      ),
+                                    ),
+                                    actionsAlignment: MainAxisAlignment.center,
+                                    actions: [
+                                      TextButton(
+                                        onPressed: () =>
+                                            Navigator.pop(confirmCtx, false),
+                                        child: const Text('キャンセル'),
+                                      ),
+                                      FilledButton(
+                                        style: FilledButton.styleFrom(
+                                          backgroundColor:
+                                              const Color(0xFFFF2A85),
+                                        ),
+                                        onPressed: () =>
+                                            Navigator.pop(confirmCtx, true),
+                                        child: const Text('購入する'),
+                                      ),
+                                    ],
                                   ),
-                                );
+                                ),
+                              );
+                              if (confirmed == true) {
+                                await controller.purchaseCostumeItem(item.id);
+                                if (sCtx.mounted) {
+                                  setLocal(() {});
+                                }
                               }
                             },
                       child: Text(
-                        owned ? '所持済' : '入手 (¥${item.priceYen})',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                        owned ? '所持済' : '入手',
                         style: const TextStyle(
-                          fontSize: 10,
+                          fontSize: 10.5,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
@@ -569,14 +648,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
 
   void _showBriefToast(String message, {int seconds = 2}) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).hideCurrentSnackBar();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        duration: Duration(seconds: seconds),
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
+    showCenterFrontNotice(context, message, seconds: seconds);
   }
 
   @override
@@ -620,9 +692,9 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       case PlayMode.dj:
         return '押している間だけ鳴るホールド再生と、タッチ後に指定時間ぶん独立して重ね再生できるDJボタンで演奏できるモードです。';
       case PlayMode.revival:
-        return 'アプリ内で録音（再生履歴・区間記録）して切り抜いた音声をタブごとに展示・再生する特別モードです。';
+        return 'アプリ内で録音（再生履歴・区間記録）して切り抜いた音声を展示・再生する特別モードです。';
       case PlayMode.concert:
-        return 'コンサートモードは現在 𝙲𝚘𝚖𝚒𝚗𝚐 𝚜𝚘𝚘𝚗... です。';
+        return 'コンサートモードです（𝙲𝚘𝚖𝚒𝚗𝚐 𝚜𝚘𝚘𝚗...）。';
     }
   }
 
@@ -844,7 +916,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
               const SizedBox(height: 12),
               _buildGuideSection(
                 '5. アプリ内音声の録音とリバイバル切り抜き',
-                '「録音」を押してからアプリ内でボタンを鳴らし、「停止」すると聴いた時間軸から最大15秒を切り抜いてリバイバルモードに保存できます。タブは最大12個まで追加可能です。',
+                '「録音」を押してからアプリ内でボタンを鳴らし、「停止」すると聴いた時間軸から最大15秒を切り抜いてリバイバルモードに保存できます。',
               ),
             ],
           ),
@@ -1046,18 +1118,8 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       _showBriefToast('選択削除中です。', seconds: 2);
       return;
     }
-    if (!controller.canAddTabInCurrentGroup) {
-      _showBriefToast(
-        'タブは最大${MuseumController.maxTabsPerGroup}個まで追加できます',
-        seconds: 2,
-      );
-      return;
-    }
-
     final nameCtrl = TextEditingController();
     final isDj = controller.currentMode == PlayMode.dj;
-    final currentCount = controller.visibleTabs.length;
-
     await showDialog<void>(
       context: context,
       barrierDismissible: false,
@@ -1065,11 +1127,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
         canPop: false,
         child: AlertDialog(
           backgroundColor: const Color(0xFF151522),
-          title: Text(
-            isDj
-                ? 'DJ専用タブを追加（$currentCount/${MuseumController.maxTabsPerGroup}）'
-                : '新しいタブを追加（$currentCount/${MuseumController.maxTabsPerGroup}）',
-          ),
+          title: Text(isDj ? 'DJ専用タブを追加' : '新しいタブを追加'),
           content: TextField(
             controller: nameCtrl,
             autofocus: true,
@@ -1248,6 +1306,22 @@ class _MuseumHomePageState extends State<MuseumHomePage>
   }) async {
     await controller.stopAllPlayback();
     double vol = initialVolume.clamp(0.0, 1.0);
+    Timer? debounce;
+
+    void schedulePreview(double nextVol) {
+      debounce?.cancel();
+      debounce = Timer(const Duration(milliseconds: 120), () {
+        controller.previewAudio(
+          filePath: filePath,
+          isAsset: isAsset,
+          seekMs: seekMs,
+          volume: nextVol,
+          durationMs: 2500,
+        );
+      });
+    }
+
+    schedulePreview(vol);
 
     final result = await showDialog<String>(
       context: context,
@@ -1269,6 +1343,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                   value: vol,
                   onChanged: (v) {
                     setLocal(() => vol = v);
+                    schedulePreview(vol);
                   },
                 ),
                 if (onDelete != null) ...[
@@ -1332,6 +1407,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       ),
     );
 
+    debounce?.cancel();
     await controller.stopPreviewPlayback();
 
     if (result == 'delete' && onDelete != null) {
@@ -1364,28 +1440,81 @@ class _MuseumHomePageState extends State<MuseumHomePage>
           canPop: false,
           child: AlertDialog(
             backgroundColor: const Color(0xFF151522),
-            title: const Text('ボタン登録方法を選択'),
-            content: const Text(
-              '端末の音源を選ぶか、購入済みの着せ替えボタンを選んでください。',
-              style: TextStyle(fontSize: 13.5, height: 1.5),
+            title: const Text(
+              'ボタン登録方法を選択',
+              textAlign: TextAlign.center,
             ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx, 'cancel'),
-                child: const Text('キャンセル'),
-              ),
-              OutlinedButton(
-                onPressed: () => Navigator.pop(ctx, 'file'),
-                child: const Text('端末から選ぶ'),
-              ),
-              FilledButton(
-                style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xFFFF2A85),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                const Text(
+                  '端末の音源を選ぶか、購入済みの着せ替えボタンを選んでください。',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 13.5, height: 1.5),
                 ),
-                onPressed: () => Navigator.pop(ctx, 'costume'),
-                child: const Text('着せ替えから選ぶ'),
-              ),
-            ],
+                const SizedBox(height: 18),
+                SizedBox(
+                  width: 210,
+                  height: 48,
+                  child: FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: const Color(0xFFFF2A85),
+                      foregroundColor: Colors.white,
+                      alignment: Alignment.center,
+                    ),
+                    onPressed: () => Navigator.pop(ctx, 'file'),
+                    child: const Text(
+                      '端末から選ぶ',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: 210,
+                  height: 48,
+                  child: FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: const Color(0xFF00F0FF),
+                      foregroundColor: Colors.black,
+                      alignment: Alignment.center,
+                    ),
+                    onPressed: () => Navigator.pop(ctx, 'costume'),
+                    child: const Text(
+                      '着せ替えから選ぶ',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: 210,
+                  height: 48,
+                  child: OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Colors.white,
+                      side: const BorderSide(color: Colors.white38),
+                      alignment: Alignment.center,
+                    ),
+                    onPressed: () => Navigator.pop(ctx, 'cancel'),
+                    child: const Text(
+                      'キャンセル',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       );
@@ -1403,7 +1532,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     }
 
     if (err != null && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err)));
+      showCenterFrontNotice(context, err, seconds: 2);
       return;
     }
     if (candidate == null || !mounted) return;
@@ -1607,7 +1736,8 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     DjButtonPlayType djPlayType = initialDjPlayType;
 
     double currentTimedMaxSec() {
-      return max<double>(0.1, endSec - startSec);
+      final spanSec = max<double>(0.1, endSec - startSec);
+      return spanSec;
     }
 
     double djTouchSec = (initialDjTouchDurationMs / 1000.0)
@@ -1734,8 +1864,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                       )
                     else
                       _AlignedRangeBar(
-                        labelText:
-                            '再生区間（ファイル尺: ${safeMaxSec.toStringAsFixed(1)}秒）',
+                        labelText: '再生区間（ファイル尺: ${safeMaxSec.toStringAsFixed(1)}秒）',
                         startValue: startSec,
                         endValue: endSec,
                         minBound: 0.0,
@@ -1752,9 +1881,20 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                               djTouchSec = nextMax;
                             }
                           });
-                          final spanMs =
-                              max<int>(200, ((e - s) * 1000).round());
-                          schedulePreview(s, volume, durationMs: spanMs);
+                          if (thumb == 'start') {
+                            final remainMs =
+                                max<int>(200, ((e - s) * 1000).round());
+                            schedulePreview(s, volume, durationMs: remainMs);
+                          } else {
+                            final seekSec = max<double>(s, e - 2.0);
+                            final spanMs =
+                                max<int>(200, ((e - seekSec) * 1000).round());
+                            schedulePreview(
+                              seekSec,
+                              volume,
+                              durationMs: spanMs,
+                            );
+                          }
                         },
                       ),
                     if (!isDjTab) ...[
@@ -1770,12 +1910,8 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                         onChanged: (v) {
                           setLocal(() {
                             dopagakiRandom = v;
-                            if (dopagakiRandom &&
-                                endSec < startSec + effectiveGap) {
-                              endSec = min<double>(
-                                safeMaxSec,
-                                startSec + effectiveGap,
-                              );
+                            if (dopagakiRandom && endSec < startSec + effectiveGap) {
+                              endSec = min<double>(safeMaxSec, startSec + effectiveGap);
                             }
                           });
                           final remainMs =
@@ -2062,7 +2198,12 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                           clipStartSec = nextS;
                           clipEndSec = nextE;
                         });
-                        scheduleTimelinePreview(nextS, nextE);
+                        if (thumb == 'start') {
+                          scheduleTimelinePreview(nextS, nextE);
+                        } else {
+                          final previewFrom = max<double>(nextS, nextE - 2.0);
+                          scheduleTimelinePreview(previewFrom, nextE);
+                        }
                       },
                     ),
                     const SizedBox(height: 8),
@@ -2194,7 +2335,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       _showBriefToast('選択削除中です。', seconds: 2);
       return;
     }
-    final titleCtrl = TextEditingController(text: clip.title);
     double vol = clip.volume.clamp(0.0, 1.0);
 
     await showDialog<void>(
@@ -2205,16 +2345,11 @@ class _MuseumHomePageState extends State<MuseumHomePage>
         child: StatefulBuilder(
           builder: (sCtx, setLocal) => AlertDialog(
             backgroundColor: const Color(0xFF151522),
-            title: const Text('リバイバルクリップ設定'),
+            title: Text('${clip.title} の音量設定'),
             content: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                TextField(
-                  controller: titleCtrl,
-                  decoration: const InputDecoration(labelText: 'クリップ名'),
-                ),
-                const SizedBox(height: 12),
                 Text('音量: ${(vol * 100).round()}%'),
                 Slider(
                   min: 0.0,
@@ -2233,7 +2368,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                 onPressed: () {
                   controller.updateRevivalClip(
                     clip.id,
-                    title: titleCtrl.text,
                     volume: vol,
                   );
                   Navigator.pop(ctx);
@@ -2286,8 +2420,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                         height: topHeight,
                         child: _buildTopHeader(),
                       ),
-                      if (controller.currentMode != PlayMode.concert)
-                        _buildSubControlBar(),
+                      _buildSubControlBar(),
                       Expanded(
                         child: Column(
                           children: [
@@ -2376,8 +2509,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     }
 
     final activeTabId = controller.currentLabel.id;
-    final showTabs = controller.currentMode != PlayMode.revival && controller.currentMode != PlayMode.concert;
-
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
@@ -2460,6 +2591,14 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                       _showBriefToast('選択削除中です。', seconds: 2);
                       return;
                     }
+                    if (mode == PlayMode.concert) {
+                      showCenterFrontNotice(
+                        context,
+                        '𝙲𝚘𝚖𝚒𝚗𝚐 𝚜𝚘𝚘𝚗...',
+                        seconds: 2,
+                      );
+                      return;
+                    }
                     final openClip = await controller.setPlayMode(mode);
                     if (openClip && mounted) {
                       await _showRevivalClippingModal();
@@ -2524,69 +2663,65 @@ class _MuseumHomePageState extends State<MuseumHomePage>
               },
             ),
           ),
-          if (showTabs)
-            SizedBox(
-              height: 20,
-              child: Row(
-                children: [
-                  Expanded(
-                    child: ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      itemCount: controller.visibleTabs.length,
-                      separatorBuilder: (_, __) => const SizedBox(width: 6),
-                      itemBuilder: (_, idx) {
-                        final tab = controller.visibleTabs[idx];
-                        final isCurrent = tab.id == activeTabId;
-                        final displayName =
-                            MuseumController.formatTabDisplayName(tab.name);
-                        return GestureDetector(
-                          onTap: () {
-                            if (controller.isSelectionDeleteMode) {
-                              _showBriefToast('選択削除中です。', seconds: 2);
-                              return;
-                            }
-                            controller.selectLabel(tab.id);
-                          },
-                          onDoubleTap: () => _showRenameTabDialog(tab),
-                          child: Container(
-                            alignment: Alignment.center,
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
-                            decoration: BoxDecoration(
+          SizedBox(
+            height: 20,
+            child: Row(
+              children: [
+                Expanded(
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: controller.visibleTabs.length,
+                    separatorBuilder: (_, __) => const SizedBox(width: 6),
+                    itemBuilder: (_, idx) {
+                      final tab = controller.visibleTabs[idx];
+                      final isCurrent = tab.id == activeTabId;
+                      final displayName =
+                          MuseumController.formatTabDisplayName(tab.name);
+                      return GestureDetector(
+                        onTap: () {
+                          if (controller.isSelectionDeleteMode) {
+                            _showBriefToast('選択削除中です。', seconds: 2);
+                            return;
+                          }
+                          controller.selectLabel(tab.id);
+                        },
+                        onDoubleTap: () => _showRenameTabDialog(tab),
+                        child: Container(
+                          alignment: Alignment.center,
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          decoration: BoxDecoration(
+                            color: isCurrent
+                                ? const Color(0xFF00F0FF).withOpacity(0.18)
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(5),
+                          ),
+                          child: Text(
+                            displayName,
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: isCurrent
+                                  ? FontWeight.bold
+                                  : FontWeight.normal,
                               color: isCurrent
-                                  ? const Color(0xFF00F0FF).withOpacity(0.18)
-                                  : Colors.transparent,
-                              borderRadius: BorderRadius.circular(5),
-                            ),
-                            child: Text(
-                              displayName,
-                              style: TextStyle(
-                                fontSize: 10.5,
-                                fontWeight: isCurrent
-                                    ? FontWeight.bold
-                                    : FontWeight.normal,
-                                color: isCurrent
-                                    ? const Color(0xFF00F0FF)
-                                    : Colors.white70,
-                              ),
+                                  ? const Color(0xFF00F0FF)
+                                  : Colors.white70,
                             ),
                           ),
-                        );
-                      },
-                    ),
+                        ),
+                      );
+                    },
                   ),
-                  if (controller.canAddTabInCurrentGroup)
-                    InkWell(
-                      onTap: _showAddTabDialog,
-                      child: const Padding(
-                        padding: EdgeInsets.symmetric(horizontal: 4),
-                        child: Icon(Icons.add, size: 15, color: Colors.white70),
-                      ),
-                    ),
-                ],
-              ),
-            )
-          else
-            const SizedBox(height: 20),
+                ),
+                InkWell(
+                  onTap: _showAddTabDialog,
+                  child: const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 4),
+                    child: Icon(Icons.add, size: 15, color: Colors.white70),
+                  ),
+                ),
+              ],
+            ),
+          ),
         ],
       ),
     );
@@ -2790,19 +2925,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
   }
 
   Widget _buildMainContent() {
-    if (controller.currentMode == PlayMode.concert) {
-      return const Center(
-        child: Text(
-          '𝙲𝚘𝚖𝚒𝚗𝚐 𝚜𝚘𝚘𝚗...',
-          style: TextStyle(
-            fontSize: 22,
-            fontWeight: FontWeight.bold,
-            color: Colors.white70,
-            letterSpacing: 1.2,
-          ),
-        ),
-      );
-    }
     if (controller.currentMode == PlayMode.revival) {
       return _buildRevivalExhibitionGrid();
     }
@@ -2889,7 +3011,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     if (clips.isEmpty) {
       return const Center(
         child: Text(
-          '展示されているリバイバルクリップはありません\n録音・切り抜き保存した「15秒の奇跡」がここに並びます',
+          '他のモードで録音・切り抜き保存した\n「15秒の奇跡」がここに展示されます',
           textAlign: TextAlign.center,
           style: TextStyle(color: Colors.white70, height: 1.5),
         ),

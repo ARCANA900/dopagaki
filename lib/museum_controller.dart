@@ -13,6 +13,7 @@ enum PlayMode {
   autoTimer,
   dj,
   revival,
+  concert,
 }
 
 enum AutoTimerPattern {
@@ -185,6 +186,7 @@ class LabelModel {
   final String id;
   String name;
   final bool isDjTab;
+  final bool isRevivalTab;
   int gridColumns;
   int ownedCapacity;
   final List<SoundButtonModel> buttons;
@@ -193,6 +195,7 @@ class LabelModel {
     required this.id,
     required this.name,
     this.isDjTab = false,
+    this.isRevivalTab = false,
     this.gridColumns = 2,
     this.ownedCapacity = 4,
     List<SoundButtonModel>? buttons,
@@ -208,6 +211,7 @@ class LabelModel {
         'id': id,
         'name': name,
         'isDjTab': isDjTab,
+        'isRevivalTab': isRevivalTab,
         'gridColumns': gridColumns,
         'ownedCapacity': ownedCapacity,
         'buttons': buttons.map((b) => b.toJson()).toList(),
@@ -217,6 +221,7 @@ class LabelModel {
         id: json['id'] as String,
         name: json['name'] as String,
         isDjTab: json['isDjTab'] as bool? ?? false,
+        isRevivalTab: json['isRevivalTab'] as bool? ?? false,
         gridColumns: (json['gridColumns'] as int? ?? 2).clamp(2, 4).toInt(),
         ownedCapacity: (json['ownedCapacity'] as int? ?? 4).clamp(0, 20).toInt(),
         buttons: ((json['buttons'] as List?) ?? [])
@@ -316,6 +321,7 @@ class RevivalClipSegment {
 class RevivalClipModel {
   final String id;
   String title;
+  String tabId;
   double volume;
   bool isNew;
   final int totalDurationMs;
@@ -324,6 +330,7 @@ class RevivalClipModel {
   RevivalClipModel({
     required this.id,
     required this.title,
+    this.tabId = 'lbl_rev_1',
     this.volume = 1.0,
     this.isNew = true,
     required this.totalDurationMs,
@@ -338,6 +345,7 @@ class RevivalClipModel {
   Map<String, dynamic> toJson() => {
         'id': id,
         'title': title,
+        'tabId': tabId,
         'volume': volume,
         'isNew': isNew,
         'totalDurationMs': totalDurationMs,
@@ -346,6 +354,9 @@ class RevivalClipModel {
 
   factory RevivalClipModel.fromJson(Map<String, dynamic> json) {
     final rawSegments = (json['segments'] as List?) ?? [];
+    final tabId = (json['tabId'] as String?)?.isNotEmpty == true
+        ? json['tabId'] as String
+        : 'lbl_rev_1';
     if (rawSegments.isNotEmpty) {
       final segs = rawSegments
           .map((e) => RevivalClipSegment.fromJson(Map<String, dynamic>.from(e)))
@@ -359,6 +370,7 @@ class RevivalClipModel {
       return RevivalClipModel(
         id: json['id'] as String,
         title: json['title'] as String? ?? '無題のクリップ',
+        tabId: tabId,
         volume: ((json['volume'] as num?)?.toDouble() ?? 1.0).clamp(0.0, 1.0),
         isNew: json['isNew'] as bool? ?? false,
         totalDurationMs: max<int>(500, totalMs),
@@ -374,6 +386,7 @@ class RevivalClipModel {
     return RevivalClipModel(
       id: json['id'] as String,
       title: json['title'] as String? ?? '無題のクリップ',
+      tabId: tabId,
       volume: ((json['volume'] as num?)?.toDouble() ?? 1.0).clamp(0.0, 1.0),
       isNew: json['isNew'] as bool? ?? false,
       totalDurationMs: dur,
@@ -430,6 +443,7 @@ abstract class MonetizationGateway {
   Future<bool> purchaseFullTabCapacity();
   Future<bool> showRewardedAdForNewTab();
   Future<bool> purchaseFullNewTab();
+  Future<bool> purchaseCostume(CostumeItemModel item);
 }
 
 class MockMonetizationGateway implements MonetizationGateway {
@@ -444,18 +458,23 @@ class MockMonetizationGateway implements MonetizationGateway {
 
   @override
   Future<bool> purchaseFullNewTab() async => true;
+
+  @override
+  Future<bool> purchaseCostume(CostumeItemModel item) async => true;
 }
 
 class MuseumController extends ChangeNotifier {
   static const int maxButtonsPerTab = 20;
+  static const int maxTabsPerGroup = 12;
   static const int defaultOwnedPerTab = 4;
   static const int maxConcurrentPlayers = 5;
   static const int maxDjTimedOverlays = 8;
   static const int maxRecordingBufferSec = 60;
   static const int maxClipDurationSec = 15;
   static const int maxDailyPreviewsPerItem = 3;
-  static const String _storageKey = 'dopagaki_museum_state_v14';
+  static const String _storageKey = 'dopagaki_museum_state_v15';
   static const List<String> _legacyStorageKeys = [
+    'dopagaki_museum_state_v14',
     'dopagaki_museum_state_v13',
   ];
 
@@ -487,7 +506,7 @@ class MuseumController extends ChangeNotifier {
         assetPath: 'assets/audio/cat/cat_voice_$numStr.$ext',
         normalAssetPath: 'assets/images/button_red_normal_cat.png',
         activeAssetPath: 'assets/images/button_red_active_cat.gif',
-        priceYen: 0,
+        priceYen: 120,
         defaultStartMs: 0,
         defaultEndMs: null,
       );
@@ -503,7 +522,7 @@ class MuseumController extends ChangeNotifier {
         assetPath: 'assets/audio/cat/cat_song_$numStr.mp3',
         normalAssetPath: 'assets/images/button_red_normal_cat.png',
         activeAssetPath: 'assets/images/button_red_active_cat2.gif',
-        priceYen: 0,
+        priceYen: 240,
         defaultStartMs: 0,
         defaultEndMs: null,
       );
@@ -538,6 +557,8 @@ class MuseumController extends ChangeNotifier {
   late String activeStandardLabelId;
   late List<LabelModel> djLabels;
   late String activeDjLabelId;
+  late List<LabelModel> revivalLabels;
+  late String activeRevivalLabelId;
 
   final Set<String> ownedCostumeIds = {};
   String _previewDateKey = _todayDateKey();
@@ -688,15 +709,21 @@ class MuseumController extends ChangeNotifier {
     await onShopCatButtonPressed(item);
   }
 
-  Future<void> purchaseCostumeItem(String costumeId) async {
-    final exists = catalogCostumes.any((c) => c.id == costumeId);
-    if (!exists) return;
-    ownedCostumeIds.add(costumeId);
+  Future<bool> purchaseCostumeItem(CostumeItemModel item) async {
+    final exists = catalogCostumes.any((c) => c.id == item.id);
+    if (!exists) return false;
+    final ok = await monetization.purchaseCostume(item);
+    if (!ok) return false;
+    ownedCostumeIds.add(item.id);
     await _saveToStorage();
     notifyListeners();
+    return true;
   }
 
   String get activeBackgroundAssetPath {
+    if (currentMode == PlayMode.concert) {
+      return 'assets/images/bg_main.png';
+    }
     if (hasCatBackgroundTag(currentLabel.name)) {
       return 'assets/images/bg_cat.png';
     }
@@ -706,11 +733,13 @@ class MuseumController extends ChangeNotifier {
   void _applyDefaultTabs() {
     const stdId = 'lbl_std_1';
     const djId = 'lbl_dj_1';
+    const revId = 'lbl_rev_1';
     standardLabels = [
       LabelModel(
         id: stdId,
         name: 'メイン展示',
         isDjTab: false,
+        isRevivalTab: false,
         ownedCapacity: defaultOwnedPerTab,
         buttons: [],
       ),
@@ -722,11 +751,24 @@ class MuseumController extends ChangeNotifier {
         id: djId,
         name: 'DJフロア1',
         isDjTab: true,
+        isRevivalTab: false,
         ownedCapacity: defaultOwnedPerTab,
         buttons: [],
       ),
     ];
     activeDjLabelId = djId;
+
+    revivalLabels = [
+      LabelModel(
+        id: revId,
+        name: 'リバイバル1',
+        isDjTab: false,
+        isRevivalTab: true,
+        ownedCapacity: maxButtonsPerTab,
+        buttons: [],
+      ),
+    ];
+    activeRevivalLabelId = revId;
   }
 
   LabelModel get currentLabel {
@@ -736,17 +778,32 @@ class MuseumController extends ChangeNotifier {
         orElse: () => djLabels.first,
       );
     }
+    if (currentMode == PlayMode.revival) {
+      return revivalLabels.firstWhere(
+        (l) => l.id == activeRevivalLabelId,
+        orElse: () => revivalLabels.first,
+      );
+    }
     return standardLabels.firstWhere(
       (l) => l.id == activeStandardLabelId,
       orElse: () => standardLabels.first,
     );
   }
 
-  List<LabelModel> get visibleTabs =>
-      currentMode == PlayMode.dj ? djLabels : standardLabels;
+  List<LabelModel> get visibleTabs {
+    if (currentMode == PlayMode.dj) return djLabels;
+    if (currentMode == PlayMode.revival) return revivalLabels;
+    return standardLabels;
+  }
+
+  List<RevivalClipModel> get currentRevivalClips {
+    final activeTabId = currentLabel.id;
+    return revivalClips.where((c) => c.tabId == activeTabId).toList();
+  }
 
   List<SoundButtonModel> get allAvailableButtons => [
-        for (final l in [...standardLabels, ...djLabels]) ...l.buttons,
+        for (final l in [...standardLabels, ...djLabels, ...revivalLabels])
+          ...l.buttons,
       ];
 
   List<RecordedAudioEvent> get recordedEvents =>
@@ -831,24 +888,52 @@ class MuseumController extends ChangeNotifier {
 
       final loadedStd = ((data['standardLabels'] as List?) ?? [])
           .map((e) => LabelModel.fromJson(Map<String, dynamic>.from(e)))
+          .take(maxTabsPerGroup)
           .toList();
       if (loadedStd.isNotEmpty) {
         standardLabels = loadedStd;
         activeStandardLabelId =
             data['activeStandardLabelId'] as String? ?? standardLabels.first.id;
+        if (!standardLabels.any((l) => l.id == activeStandardLabelId)) {
+          activeStandardLabelId = standardLabels.first.id;
+        }
       }
 
       final loadedDj = ((data['djLabels'] as List?) ?? [])
           .map((e) => LabelModel.fromJson(Map<String, dynamic>.from(e)))
+          .take(maxTabsPerGroup)
           .toList();
       if (loadedDj.isNotEmpty) {
         djLabels = loadedDj;
         activeDjLabelId =
             data['activeDjLabelId'] as String? ?? djLabels.first.id;
+        if (!djLabels.any((l) => l.id == activeDjLabelId)) {
+          activeDjLabelId = djLabels.first.id;
+        }
       }
 
+      final loadedRev = ((data['revivalLabels'] as List?) ?? [])
+          .map((e) => LabelModel.fromJson(Map<String, dynamic>.from(e)))
+          .take(maxTabsPerGroup)
+          .toList();
+      if (loadedRev.isNotEmpty) {
+        revivalLabels = loadedRev;
+        activeRevivalLabelId =
+            data['activeRevivalLabelId'] as String? ?? revivalLabels.first.id;
+        if (!revivalLabels.any((l) => l.id == activeRevivalLabelId)) {
+          activeRevivalLabelId = revivalLabels.first.id;
+        }
+      }
+
+      final fallbackRevTabId = revivalLabels.first.id;
       final loadedClips = ((data['revivalClips'] as List?) ?? [])
-          .map((e) => RevivalClipModel.fromJson(Map<String, dynamic>.from(e)))
+          .map((e) {
+            final map = Map<String, dynamic>.from(e);
+            if ((map['tabId'] as String?)?.isNotEmpty != true) {
+              map['tabId'] = fallbackRevTabId;
+            }
+            return RevivalClipModel.fromJson(map);
+          })
           .where((c) => c.segments.isNotEmpty)
           .toList();
       revivalClips
@@ -899,6 +984,8 @@ class MuseumController extends ChangeNotifier {
         'activeStandardLabelId': activeStandardLabelId,
         'djLabels': djLabels.map((l) => l.toJson()).toList(),
         'activeDjLabelId': activeDjLabelId,
+        'revivalLabels': revivalLabels.map((l) => l.toJson()).toList(),
+        'activeRevivalLabelId': activeRevivalLabelId,
         'revivalClips': revivalClips.map((c) => c.toJson()).toList(),
         'ownedCostumeIds': ownedCostumeIds.toList(),
         'autoTimerPattern': autoTimerPattern.name,
@@ -978,7 +1065,7 @@ class MuseumController extends ChangeNotifier {
   void renameTab(String labelId, String newRawName) {
     final trimmed = newRawName.trim();
     if (trimmed.isEmpty) return;
-    for (final l in [...standardLabels, ...djLabels]) {
+    for (final l in [...standardLabels, ...djLabels, ...revivalLabels]) {
       if (l.id == labelId) {
         l.name = trimmed;
         break;
@@ -996,6 +1083,8 @@ class MuseumController extends ChangeNotifier {
     if (currentMode == PlayMode.dj) {
       activeDjLabelId = labelId;
       preloadCurrentDjTabButtons();
+    } else if (currentMode == PlayMode.revival) {
+      activeRevivalLabelId = labelId;
     } else {
       activeStandardLabelId = labelId;
       if (currentMode == PlayMode.autoTimer) {
@@ -1006,27 +1095,35 @@ class MuseumController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> addLabelWithOption({
+  bool get canAddTabInCurrentGroup => visibleTabs.length < maxTabsPerGroup;
+
+  Future<bool> addLabelWithOption({
     required String name,
     required bool fullCapacityPurchase,
   }) async {
-    if (isSelectionDeleteMode) return;
+    if (isSelectionDeleteMode) return false;
+    if (!canAddTabInCurrentGroup) return false;
     final trimmed = name.trim();
-    if (trimmed.isEmpty) return;
+    if (trimmed.isEmpty) return false;
 
-    final ok = fullCapacityPurchase
+    final isRevival = currentMode == PlayMode.revival;
+    final effectiveFullPurchase = isRevival ? true : fullCapacityPurchase;
+
+    final ok = effectiveFullPurchase
         ? await monetization.purchaseFullNewTab()
         : await monetization.showRewardedAdForNewTab();
-    if (!ok) return;
+    if (!ok) return false;
 
     final isDj = currentMode == PlayMode.dj;
-    final newId =
-        'lbl_${isDj ? 'dj' : 'std'}_${DateTime.now().millisecondsSinceEpoch}';
+    final prefix = isDj ? 'dj' : (isRevival ? 'rev' : 'std');
+    final newId = 'lbl_${prefix}_${DateTime.now().millisecondsSinceEpoch}';
     final newLabel = LabelModel(
       id: newId,
       name: trimmed,
       isDjTab: isDj,
-      ownedCapacity: fullCapacityPurchase ? maxButtonsPerTab : defaultOwnedPerTab,
+      isRevivalTab: isRevival,
+      ownedCapacity:
+          effectiveFullPurchase ? maxButtonsPerTab : defaultOwnedPerTab,
       buttons: [],
     );
 
@@ -1034,6 +1131,9 @@ class MuseumController extends ChangeNotifier {
       djLabels.add(newLabel);
       activeDjLabelId = newId;
       preloadCurrentDjTabButtons();
+    } else if (isRevival) {
+      revivalLabels.add(newLabel);
+      activeRevivalLabelId = newId;
     } else {
       standardLabels.add(newLabel);
       activeStandardLabelId = newId;
@@ -1041,6 +1141,7 @@ class MuseumController extends ChangeNotifier {
 
     await _saveToStorage();
     notifyListeners();
+    return true;
   }
 
   Future<void> grantExtraButtonsForCurrentTab({
@@ -1202,7 +1303,7 @@ class MuseumController extends ChangeNotifier {
     DjButtonPlayType? djPlayType,
     int? djTouchDurationMs,
   }) {
-    for (final lbl in [...standardLabels, ...djLabels]) {
+    for (final lbl in [...standardLabels, ...djLabels, ...revivalLabels]) {
       for (final btn in lbl.buttons) {
         if (btn.id == buttonId) {
           final trimmed = title.trim();
@@ -1247,7 +1348,7 @@ class MuseumController extends ChangeNotifier {
     await releaseDjKey(buttonId);
     await _stopDjTimedSessionsByButtonId(buttonId);
     await _disposePreloadedDjPlayers(onlyButtonId: buttonId);
-    for (final lbl in [...standardLabels, ...djLabels]) {
+    for (final lbl in [...standardLabels, ...djLabels, ...revivalLabels]) {
       lbl.buttons.removeWhere((b) => b.id == buttonId);
     }
     if (_repeatTargetButtonId == buttonId) {
@@ -1408,6 +1509,9 @@ class MuseumController extends ChangeNotifier {
         await _stopAllPlaybacks();
         await _playConfiguredButton(button);
         _emitGlitch(button.id);
+        break;
+
+      case PlayMode.concert:
         break;
     }
 
@@ -2010,6 +2114,11 @@ class MuseumController extends ChangeNotifier {
       ];
     }
 
+    final targetTabId = revivalLabels.firstWhere(
+      (l) => l.id == activeRevivalLabelId,
+      orElse: () => revivalLabels.first,
+    ).id;
+
     final defaultName = '奇跡の切り抜き ${revivalClips.length + 1}';
     final resolvedTitle =
         (customTitle != null && customTitle.trim().isNotEmpty)
@@ -2019,6 +2128,7 @@ class MuseumController extends ChangeNotifier {
     final clip = RevivalClipModel(
       id: 'clip_${DateTime.now().microsecondsSinceEpoch}',
       title: resolvedTitle,
+      tabId: targetTabId,
       volume: 1.0,
       isNew: true,
       totalDurationMs: spanMs,
@@ -2276,7 +2386,7 @@ class MuseumController extends ChangeNotifier {
   }
 
   SoundButtonModel? findButtonById(String buttonId) {
-    for (final lbl in [...standardLabels, ...djLabels]) {
+    for (final lbl in [...standardLabels, ...djLabels, ...revivalLabels]) {
       for (final btn in lbl.buttons) {
         if (btn.id == buttonId) return btn;
       }

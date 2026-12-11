@@ -2116,8 +2116,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
           backgroundColor: const Color(0xFF1B1B2B),
           title: const Text('保存枠が満タン（12/12個）です'),
           content: const Text(
-            '拡張しますか？
-新しいリバイバルタブを購入すると、このクリップをそのタブに保存できます。',
+            '拡張しますか？\n新しいリバイバルタブを購入すると、このクリップをそのタブに保存できます。',
             style: TextStyle(fontSize: 13.5, height: 1.55),
           ),
           actions: [

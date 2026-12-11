@@ -603,11 +603,44 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       case PlayMode.multi:
         return '最大5つまでの音声を同時に重ねて再生できます。複数のSEやボイスを組み合わせて鳴らしたい時に最適です。';
       case PlayMode.autoTimer:
-        return '設定した間隔（3秒〜120秒）ごとに、現在のタブ内にあるボタンからランダムで自動再生を行います。';
+        return '設定した間隔（3秒〜120秒）ごとに自動再生を行います。右のボタンで「ランダム」「巡回」「1曲リピート」を切り替えられます（長押しで説明）。';
       case PlayMode.dj:
         return '押している間だけ鳴るホールド再生と、タッチ後に指定時間ぶん独立して重ね再生できるDJボタンで演奏できるモードです。';
       case PlayMode.revival:
         return 'アプリ内で録音（再生履歴・区間記録）して切り抜いた音声を展示・再生する特別モードです。';
+    }
+  }
+
+  String _autoTimerPatternLabel(AutoTimerPattern pattern) {
+    switch (pattern) {
+      case AutoTimerPattern.random:
+        return 'ランダム';
+      case AutoTimerPattern.sequential:
+        return '巡回';
+      case AutoTimerPattern.singleRepeat:
+        return '1曲リピート';
+    }
+  }
+
+  IconData _autoTimerPatternIcon(AutoTimerPattern pattern) {
+    switch (pattern) {
+      case AutoTimerPattern.random:
+        return Icons.shuffle;
+      case AutoTimerPattern.sequential:
+        return Icons.repeat;
+      case AutoTimerPattern.singleRepeat:
+        return Icons.repeat_one;
+    }
+  }
+
+  String _autoTimerPatternDescription(AutoTimerPattern pattern) {
+    switch (pattern) {
+      case AutoTimerPattern.random:
+        return 'ランダム：現在のタブ内のボタンからランダムで自動再生します。2度続けて同じボタンにならないように選びます。';
+      case AutoTimerPattern.sequential:
+        return '巡回：現在のタブ内のボタンを順番に再生し、最後までいったら先頭へ戻ります。';
+      case AutoTimerPattern.singleRepeat:
+        return '1曲リピート：直前に押した（または選んだ）1つのボタンを繰り返し自動再生します。';
     }
   }
 
@@ -682,6 +715,51 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     );
   }
 
+  Future<void> _showAutoTimerPatternDescriptionDialog(
+    AutoTimerPattern pattern,
+  ) async {
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF151522),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: const BorderSide(color: Color(0xFF00F0FF), width: 1.2),
+        ),
+        title: Row(
+          children: [
+            Icon(
+              _autoTimerPatternIcon(pattern),
+              color: const Color(0xFF00F0FF),
+              size: 20,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                '自動タイマー：${_autoTimerPatternLabel(pattern)}',
+                style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.bold),
+              ),
+            ),
+          ],
+        ),
+        content: Text(
+          '${_autoTimerPatternDescription(pattern)}\n\n※ 切り替えを押すと再生中の音は止まり、そのあと押したボタンから適用されます。',
+          style: const TextStyle(fontSize: 13, height: 1.6, color: Colors.white70),
+        ),
+        actions: [
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFF00F0FF),
+              foregroundColor: Colors.black,
+            ),
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('OK', style: TextStyle(fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _showAppGuideDialog() async {
     if (controller.isSelectionDeleteMode) {
       _showBriefToast('選択削除中です。', seconds: 2);
@@ -729,22 +807,22 @@ class _MuseumHomePageState extends State<MuseumHomePage>
             children: [
               _buildGuideSection(
                 '1. 音源の配置と着せ替え',
-                '「ボタン配置」から手持ちの音声ファイルや、SHOPで入手した着せ替えボタンを配置できます。着せ替えボタンは開始・終了位置が固定されます。',
+                '「配置」から手持ちの音声ファイルや、SHOPで入手した着せ替えボタンを配置できます。着せ替えボタンは音量のみ変更できます。',
               ),
               const SizedBox(height: 12),
               _buildGuideSection(
                 '2. ボタン名・タブ名のダブルタップ設定',
-                'ボタン下の名札をダブルタップすると設定画面（リバイバルでは音量調整）を開けます。タブをダブルタップするとタブ名を変更でき、#ねこ# を含めると猫背景に切り替わります（#...# は非表示）。',
+                'ボタン下の名札をダブルタップすると設定画面（リバイバルや着せ替えは音量調整）を開けます。タブをダブルタップするとタブ名を変更でき、#ねこ# を含めると猫背景に切り替わります（#...# は非表示）。',
               ),
               const SizedBox(height: 12),
               _buildGuideSection(
                 '3. ドパガキ機能（ランダム区間再生）',
-                '設定画面からドパガキ機能をONにすると、指定した開始〜終了位置の間でランダムな位置から再生されます。',
+                '通常ボタンの設定画面からドパガキ機能をONにすると、指定した開始〜終了位置の間でランダムな位置から再生されます。',
               ),
               const SizedBox(height: 12),
               _buildGuideSection(
                 '4. DJモードの操作',
-                'DJボタンは設定から「押している間再生」または「指定時間再生（重ね再生）」を選べます。指を滑らせて次々と鳴らす演奏にも対応しています。',
+                'DJボタンは設定から「押している間」または「指定時間再生（最大で開始〜終了位置の長さ）」を選べます。指を滑らせて次々と鳴らす演奏にも対応しています。',
               ),
               const SizedBox(height: 12),
               _buildGuideSection(
@@ -1089,8 +1167,8 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                             title: Text(item.title),
                             subtitle: Text(
                               item.category == CostumeCategory.song
-                                  ? 'SONG（開始/終了固定）'
-                                  : 'VOICE（開始/終了固定）',
+                                  ? 'SONG（音量調整可）'
+                                  : 'VOICE（音量調整可）',
                               style: const TextStyle(fontSize: 11),
                             ),
                             trailing: const Icon(Icons.chevron_right),
@@ -1126,6 +1204,128 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       return max<int>(500, rangeEndMs);
     }
     return 60000;
+  }
+
+  Future<void> _showCostumeVolumeOnlyDialog({
+    required String dialogTitle,
+    required String filePath,
+    required bool isAsset,
+    required int seekMs,
+    required double initialVolume,
+    required Future<void> Function(double volume) onSaveVolume,
+    Future<void> Function()? onDelete,
+  }) async {
+    await controller.stopAllPlayback();
+    double vol = initialVolume.clamp(0.0, 1.0);
+    Timer? debounce;
+
+    void schedulePreview(double nextVol) {
+      debounce?.cancel();
+      debounce = Timer(const Duration(milliseconds: 120), () {
+        controller.previewAudio(
+          filePath: filePath,
+          isAsset: isAsset,
+          seekMs: seekMs,
+          volume: nextVol,
+          durationMs: 2500,
+        );
+      });
+    }
+
+    schedulePreview(vol);
+
+    final result = await showDialog<String>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => PopScope(
+        canPop: false,
+        child: StatefulBuilder(
+          builder: (sCtx, setLocal) => AlertDialog(
+            backgroundColor: const Color(0xFF151522),
+            title: Text(dialogTitle),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('音量: ${(vol * 100).round()}%'),
+                Slider(
+                  min: 0.0,
+                  max: 1.0,
+                  value: vol,
+                  onChanged: (v) {
+                    setLocal(() => vol = v);
+                    schedulePreview(vol);
+                  },
+                ),
+                if (onDelete != null) ...[
+                  const Divider(height: 20),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.redAccent,
+                        side: const BorderSide(color: Colors.redAccent),
+                      ),
+                      onPressed: () async {
+                        final confirm = await showDialog<bool>(
+                          context: ctx,
+                          barrierDismissible: false,
+                          builder: (cCtx) => PopScope(
+                            canPop: false,
+                            child: AlertDialog(
+                              backgroundColor: const Color(0xFF1B1B2B),
+                              title: const Text('ボタンの削除'),
+                              content: Text('「$dialogTitle」を削除しますか？'),
+                              actions: [
+                                TextButton(
+                                  onPressed: () => Navigator.pop(cCtx, false),
+                                  child: const Text('キャンセル'),
+                                ),
+                                FilledButton(
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: Colors.redAccent,
+                                  ),
+                                  onPressed: () => Navigator.pop(cCtx, true),
+                                  child: const Text('削除する'),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                        if (confirm == true && ctx.mounted) {
+                          Navigator.pop(ctx, 'delete');
+                        }
+                      },
+                      icon: const Icon(Icons.delete_outline),
+                      label: const Text('このボタンを削除'),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, 'cancel'),
+                child: const Text('キャンセル'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx, 'save'),
+                child: const Text('保存'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    debounce?.cancel();
+    await controller.stopPreviewPlayback();
+
+    if (result == 'delete' && onDelete != null) {
+      await onDelete();
+    } else if (result == 'save') {
+      await onSaveVolume(vol);
+    }
   }
 
   Future<void> _onPlaceButtonPressed() async {
@@ -1194,27 +1394,49 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       candidateDurationMs: candidate.durationMs,
       rangeEndMs: costume?.defaultEndMs,
     );
-    final double timelineMaxSec = fileDurationMs / 1000.0;
 
-    final int startMs = costume != null
-        ? costume.defaultStartMs.clamp(0, fileDurationMs).toInt()
-        : 0;
-    final int endMs = costume != null
-        ? (costume.defaultEndMs ?? fileDurationMs)
-            .clamp(startMs, fileDurationMs)
-            .toInt()
-        : fileDurationMs;
+    if (costume != null) {
+      final int startMs = costume.defaultStartMs.clamp(0, fileDurationMs).toInt();
+      final int endMs = (costume.defaultEndMs ?? fileDurationMs)
+          .clamp(startMs, fileDurationMs)
+          .toInt();
+      await _showCostumeVolumeOnlyDialog(
+        dialogTitle: '${costume.title} の音量設定',
+        filePath: candidate.filePath,
+        isAsset: candidate.isAsset,
+        seekMs: startMs,
+        initialVolume: 1.0,
+        onSaveVolume: (vol) async {
+          await controller.placeButtonInCurrentLabel(
+            candidate: candidate!,
+            title: costume!.title,
+            dopagakiRandom: false,
+            rangeStartMs: startMs,
+            rangeEndMs: endMs,
+            volume: vol,
+            djPlayType: DjButtonPlayType.hold,
+            djTouchDurationMs: 1500,
+            costumeId: costume.id,
+            normalAssetPath: costume.normalAssetPath,
+            activeAssetPath: costume.activeAssetPath,
+          );
+        },
+      );
+      return;
+    }
+
+    final double timelineMaxSec = fileDurationMs / 1000.0;
 
     await _showButtonConfigDialog(
       dialogTitle: 'ボタンを配置',
       filePath: candidate.filePath,
       isAsset: candidate.isAsset,
       isDjTab: isDj,
-      lockRange: costume != null,
-      initialTitle: costume?.title ?? candidate.title,
+      lockRange: false,
+      initialTitle: candidate.title,
       initialDopagakiRandom: false,
-      initialStartSec: startMs / 1000.0,
-      initialEndSec: endMs / 1000.0,
+      initialStartSec: 0.0,
+      initialEndSec: timelineMaxSec,
       maxSec: timelineMaxSec,
       initialVolume: 1.0,
       initialDjPlayType: DjButtonPlayType.hold,
@@ -1237,9 +1459,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
           volume: volume,
           djPlayType: djPlayType,
           djTouchDurationMs: djTouchDurationMs,
-          costumeId: costume?.id,
-          normalAssetPath: costume?.normalAssetPath,
-          activeAssetPath: costume?.activeAssetPath,
         );
       },
     );
@@ -1250,6 +1469,32 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       _showBriefToast('選択削除中です。', seconds: 2);
       return;
     }
+    if (btn.isCostumeLocked) {
+      await _showCostumeVolumeOnlyDialog(
+        dialogTitle: btn.title,
+        filePath: btn.filePath,
+        isAsset: btn.isAsset,
+        seekMs: max<int>(0, btn.rangeStartMs),
+        initialVolume: btn.volume,
+        onSaveVolume: (vol) async {
+          controller.updateButtonSettings(
+            btn.id,
+            title: btn.title,
+            dopagakiRandom: false,
+            rangeStartMs: btn.rangeStartMs,
+            rangeEndMs: btn.rangeEndMs,
+            volume: vol,
+            djPlayType: btn.djPlayType,
+            djTouchDurationMs: btn.djTouchDurationMs,
+          );
+        },
+        onDelete: () async {
+          await controller.deleteButton(btn.id);
+        },
+      );
+      return;
+    }
+
     final isDj = controller.currentMode == PlayMode.dj;
     final int fileDurationMs = _resolveFileDurationMs(
       candidateDurationMs: btn.durationMs,
@@ -1267,7 +1512,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       filePath: btn.filePath,
       isAsset: btn.isAsset,
       isDjTab: isDj,
-      lockRange: btn.isCostumeLocked,
+      lockRange: false,
       initialTitle: btn.title,
       initialDopagakiRandom: btn.dopagakiRandom,
       initialStartSec: safeStartMs / 1000.0,
@@ -1289,12 +1534,8 @@ class _MuseumHomePageState extends State<MuseumHomePage>
           btn.id,
           title: title,
           dopagakiRandom: dopagakiRandom,
-          rangeStartMs: btn.isCostumeLocked
-              ? btn.rangeStartMs
-              : savedStartMs.clamp(0, fileDurationMs).toInt(),
-          rangeEndMs: btn.isCostumeLocked
-              ? btn.rangeEndMs
-              : savedEndMs?.clamp(0, fileDurationMs).toInt(),
+          rangeStartMs: savedStartMs.clamp(0, fileDurationMs).toInt(),
+          rangeEndMs: savedEndMs?.clamp(0, fileDurationMs).toInt(),
           volume: volume,
           djPlayType: djPlayType,
           djTouchDurationMs: djTouchDurationMs,
@@ -1345,8 +1586,15 @@ class _MuseumHomePageState extends State<MuseumHomePage>
         .toDouble();
     double volume = initialVolume.clamp(0.0, 1.0);
     DjButtonPlayType djPlayType = initialDjPlayType;
-    double djTouchSec =
-        (initialDjTouchDurationMs / 1000.0).clamp(0.2, 15.0);
+
+    double currentTimedMaxSec() {
+      final spanSec = max<double>(0.1, endSec - startSec);
+      return spanSec;
+    }
+
+    double djTouchSec = (initialDjTouchDurationMs / 1000.0)
+        .clamp(0.1, currentTimedMaxSec())
+        .toDouble();
     double lastPreviewPosSec = startSec;
     int? lastPreviewDurationMs;
     Timer? debounce;
@@ -1379,6 +1627,16 @@ class _MuseumHomePageState extends State<MuseumHomePage>
         canPop: false,
         child: StatefulBuilder(
           builder: (sCtx, setLocal) {
+            final timedMaxSec = currentTimedMaxSec();
+            final timedMinSec = min<double>(0.2, timedMaxSec);
+            final clampedTouchSec =
+                djTouchSec.clamp(timedMinSec, timedMaxSec).toDouble();
+            if (clampedTouchSec != djTouchSec) {
+              djTouchSec = clampedTouchSec;
+            }
+            final timedDivisions =
+                max<int>(1, ((timedMaxSec - timedMinSec) * 10).round());
+
             return AlertDialog(
               backgroundColor: const Color(0xFF151522),
               title: Text(dialogTitle),
@@ -1425,13 +1683,13 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                       if (djPlayType == DjButtonPlayType.timed) ...[
                         const SizedBox(height: 10),
                         Text(
-                          'タッチ後再生時間: ${djTouchSec.toStringAsFixed(1)}秒（重ね再生対応）',
+                          'タッチ後再生時間: ${djTouchSec.toStringAsFixed(1)}秒（最大 ${timedMaxSec.toStringAsFixed(1)}秒）',
                         ),
                         Slider(
-                          min: 0.2,
-                          max: 15.0,
-                          divisions: 148,
-                          value: (djTouchSec.clamp(0.2, 15.0)).toDouble(),
+                          min: timedMinSec,
+                          max: max<double>(timedMinSec + 0.1, timedMaxSec),
+                          divisions: timedDivisions,
+                          value: clampedTouchSec,
                           onChanged: (v) {
                             setLocal(() => djTouchSec = v);
                             schedulePreview(
@@ -1470,6 +1728,10 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                           setLocal(() {
                             startSec = s;
                             endSec = e;
+                            final nextMax = max<double>(0.1, e - s);
+                            if (djTouchSec > nextMax) {
+                              djTouchSec = nextMax;
+                            }
                           });
                           if (thumb == 'start') {
                             final remainMs =
@@ -1602,14 +1864,18 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     if (result == 'delete' && onDelete != null) {
       await onDelete();
     } else if (result == 'save') {
+      final startMs = (startSec * 1000).round();
+      final endMs = (endSec * 1000).round();
+      final maxSpanMs = max<int>(100, endMs - startMs);
+      final clampedTouchMs = min<int>(maxSpanMs, (djTouchSec * 1000).round());
       await onSave(
         titleCtrl.text,
         isDjTab ? false : dopagakiRandom,
-        (startSec * 1000).round(),
-        (endSec * 1000).round(),
+        startMs,
+        endMs,
         volume,
         djPlayType,
-        (djTouchSec * 1000).round(),
+        clampedTouchMs,
       );
     }
   }
@@ -2436,8 +2702,12 @@ class _MuseumHomePageState extends State<MuseumHomePage>
   }
 
   Widget _buildAutoTimerBar() {
+    final pattern = controller.autoTimerPattern;
+    final patternLabel = _autoTimerPatternLabel(pattern);
+    final patternIcon = _autoTimerPatternIcon(pattern);
+
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       color: const Color(0xFF181828).withOpacity(0.88),
       child: Row(
         children: [
@@ -2451,6 +2721,46 @@ class _MuseumHomePageState extends State<MuseumHomePage>
               max: 120,
               value: controller.autoIntervalSec.toDouble(),
               onChanged: (v) => controller.setAutoIntervalSec(v.round()),
+            ),
+          ),
+          const SizedBox(width: 4),
+          GestureDetector(
+            onTap: () {
+              if (controller.isSelectionDeleteMode) {
+                _showBriefToast('選択削除中です。', seconds: 2);
+                return;
+              }
+              unawaited(controller.cycleAutoTimerPattern());
+            },
+            onLongPress: () {
+              HapticFeedback.mediumImpact();
+              unawaited(_showAutoTimerPatternDescriptionDialog(pattern));
+            },
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(
+                color: const Color(0xFF25253D),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(
+                  color: const Color(0xFF00F0FF).withOpacity(0.65),
+                  width: 1.1,
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(patternIcon, size: 15, color: const Color(0xFF00F0FF)),
+                  const SizedBox(width: 4),
+                  Text(
+                    patternLabel,
+                    style: const TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ],

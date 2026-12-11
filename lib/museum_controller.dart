@@ -15,6 +15,12 @@ enum PlayMode {
   revival,
 }
 
+enum AutoTimerPattern {
+  random,
+  sequential,
+  singleRepeat,
+}
+
 enum DjButtonPlayType {
   hold,
   timed,
@@ -136,7 +142,7 @@ class SoundButtonModel {
         'filePath': filePath,
         'durationMs': durationMs,
         'isAsset': isAsset,
-        'dopagakiRandom': dopagakiRandom,
+        'dopagakiRandom': isCostumeLocked ? false : dopagakiRandom,
         'rangeStartMs': rangeStartMs,
         'rangeEndMs': rangeEndMs,
         'volume': volume,
@@ -153,6 +159,8 @@ class SoundButtonModel {
       (e) => e.name == playTypeName,
       orElse: () => DjButtonPlayType.hold,
     );
+    final costumeId = json['costumeId'] as String?;
+    final locked = costumeId != null && costumeId.isNotEmpty;
     return SoundButtonModel(
       id: json['id'] as String,
       labelId: json['labelId'] as String,
@@ -160,13 +168,13 @@ class SoundButtonModel {
       filePath: json['filePath'] as String,
       durationMs: json['durationMs'] as int?,
       isAsset: json['isAsset'] as bool? ?? false,
-      dopagakiRandom: json['dopagakiRandom'] as bool? ?? false,
+      dopagakiRandom: locked ? false : (json['dopagakiRandom'] as bool? ?? false),
       rangeStartMs: max<int>(0, json['rangeStartMs'] as int? ?? 0),
       rangeEndMs: json['rangeEndMs'] as int?,
       volume: ((json['volume'] as num?)?.toDouble() ?? 1.0).clamp(0.0, 1.0),
       djPlayType: parsedPlayType,
       djTouchDurationMs: max<int>(100, json['djTouchDurationMs'] as int? ?? 1500),
-      costumeId: json['costumeId'] as String?,
+      costumeId: costumeId,
       normalAssetPath: json['normalAssetPath'] as String?,
       activeAssetPath: json['activeAssetPath'] as String?,
     );
@@ -446,7 +454,10 @@ class MuseumController extends ChangeNotifier {
   static const int maxRecordingBufferSec = 60;
   static const int maxClipDurationSec = 15;
   static const int maxDailyPreviewsPerItem = 3;
-  static const String _storageKey = 'dopagaki_museum_state_v13';
+  static const String _storageKey = 'dopagaki_museum_state_v14';
+  static const List<String> _legacyStorageKeys = [
+    'dopagaki_museum_state_v13',
+  ];
 
   static final RegExp _closedTagPattern = RegExp(r'#[^#\r\n]+#');
   static final RegExp _catTagPattern = RegExp(r'#ねこ#');
@@ -466,7 +477,7 @@ class MuseumController extends ChangeNotifier {
   static final List<CostumeItemModel> catalogCostumes = [
     ...List.generate(10, (i) {
       final numStr = (i + 1).toString().padLeft(2, '0');
-      final ext = (i + 1) == 6 ? 'wav' : 'mp3';
+      final ext = ((i + 1) >= 6 && (i + 1) <= 9) ? 'wav' : 'mp3';
       return CostumeItemModel(
         id: 'cat_voice_$numStr',
         animalId: 'cat',
@@ -533,6 +544,11 @@ class MuseumController extends ChangeNotifier {
   final Map<String, int> _dailyPreviewCounts = {};
 
   PlayMode currentMode = PlayMode.single;
+  AutoTimerPattern autoTimerPattern = AutoTimerPattern.random;
+  String? _lastPlayedButtonId;
+  String? _repeatTargetButtonId;
+  int _sequentialNextIndex = 0;
+
   int autoIntervalSec = 30;
   bool isFullScreen = false;
 
@@ -790,7 +806,13 @@ class MuseumController extends ChangeNotifier {
   Future<void> _loadFromStorage() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getString(_storageKey);
+      String? raw = prefs.getString(_storageKey);
+      if (raw == null) {
+        for (final legacyKey in _legacyStorageKeys) {
+          raw = prefs.getString(legacyKey);
+          if (raw != null) break;
+        }
+      }
       if (raw == null) return;
       final data = jsonDecode(raw) as Map<String, dynamic>;
 
@@ -841,6 +863,15 @@ class MuseumController extends ChangeNotifier {
         ..clear()
         ..addAll(loadedOwned);
 
+      final savedPatternName = data['autoTimerPattern'] as String?;
+      autoTimerPattern = AutoTimerPattern.values.firstWhere(
+        (e) => e.name == savedPatternName,
+        orElse: () => AutoTimerPattern.random,
+      );
+      _repeatTargetButtonId = data['repeatTargetButtonId'] as String?;
+      _lastPlayedButtonId = data['lastPlayedButtonId'] as String?;
+      _sequentialNextIndex = max<int>(0, (data['sequentialNextIndex'] as int?) ?? 0);
+
       final savedDateKey = data['previewDateKey'] as String?;
       if (savedDateKey == _todayDateKey()) {
         final rawCounts =
@@ -870,6 +901,10 @@ class MuseumController extends ChangeNotifier {
         'activeDjLabelId': activeDjLabelId,
         'revivalClips': revivalClips.map((c) => c.toJson()).toList(),
         'ownedCostumeIds': ownedCostumeIds.toList(),
+        'autoTimerPattern': autoTimerPattern.name,
+        'repeatTargetButtonId': _repeatTargetButtonId,
+        'lastPlayedButtonId': _lastPlayedButtonId,
+        'sequentialNextIndex': _sequentialNextIndex,
         'previewDateKey': _previewDateKey,
         'dailyPreviewCounts': _dailyPreviewCounts,
       });
@@ -924,6 +959,10 @@ class MuseumController extends ChangeNotifier {
         await _disposePreloadedDjPlayers(onlyButtonId: btnId);
       }
       currentLabel.buttons.removeWhere((b) => targets.contains(b.id));
+      if (_repeatTargetButtonId != null &&
+          targets.contains(_repeatTargetButtonId)) {
+        _repeatTargetButtonId = null;
+      }
     }
 
     await _saveToStorage();
@@ -953,6 +992,7 @@ class MuseumController extends ChangeNotifier {
     if (isSelectionDeleteMode) return;
     if (currentLabel.id == labelId) return;
     await stopAllPlayback();
+    _sequentialNextIndex = 0;
     if (currentMode == PlayMode.dj) {
       activeDjLabelId = labelId;
       preloadCurrentDjTabButtons();
@@ -1075,6 +1115,14 @@ class MuseumController extends ChangeNotifier {
     return max<int>(startMs + 200, effectiveEnd);
   }
 
+  int _clampDjTouchDurationMs(int rawMs, int startMs, int? rangeEndMs) {
+    final safeTouch = max<int>(100, rawMs);
+    if (rangeEndMs != null && rangeEndMs > startMs) {
+      return min<int>(safeTouch, max<int>(100, rangeEndMs - startMs));
+    }
+    return safeTouch;
+  }
+
   Future<bool> placeButtonInCurrentLabel({
     required PickedAudioCandidate candidate,
     required String title,
@@ -1096,6 +1144,12 @@ class MuseumController extends ChangeNotifier {
     final trimmed = title.trim();
     final safeStart = max<int>(0, rangeStartMs);
     final safeEnd = _normalizeEndMs(safeStart, rangeEndMs, candidate.durationMs);
+    final isCostume = costumeId != null && costumeId.isNotEmpty;
+    final clampedTouchMs = _clampDjTouchDurationMs(
+      djTouchDurationMs,
+      safeStart,
+      safeEnd,
+    );
     final btn = SoundButtonModel(
       id: 'btn_${DateTime.now().microsecondsSinceEpoch}',
       labelId: lbl.id,
@@ -1103,12 +1157,12 @@ class MuseumController extends ChangeNotifier {
       filePath: candidate.filePath,
       durationMs: candidate.durationMs,
       isAsset: candidate.isAsset,
-      dopagakiRandom: lbl.isDjTab ? false : dopagakiRandom,
+      dopagakiRandom: (lbl.isDjTab || isCostume) ? false : dopagakiRandom,
       rangeStartMs: safeStart,
       rangeEndMs: safeEnd,
       volume: volume.clamp(0.0, 1.0),
       djPlayType: djPlayType,
-      djTouchDurationMs: max<int>(100, djTouchDurationMs),
+      djTouchDurationMs: clampedTouchMs,
       costumeId: costumeId,
       normalAssetPath: normalAssetPath,
       activeAssetPath: activeAssetPath,
@@ -1159,14 +1213,25 @@ class MuseumController extends ChangeNotifier {
             btn.rangeEndMs =
                 _normalizeEndMs(safeStart, rangeEndMs, btn.durationMs);
           }
-          btn.dopagakiRandom = lbl.isDjTab ? false : dopagakiRandom;
+          btn.dopagakiRandom =
+              (lbl.isDjTab || btn.isCostumeLocked) ? false : dopagakiRandom;
           btn.volume = volume.clamp(0.0, 1.0);
           if (lbl.isDjTab) {
             if (djPlayType != null) {
               btn.djPlayType = djPlayType;
             }
             if (djTouchDurationMs != null) {
-              btn.djTouchDurationMs = max<int>(100, djTouchDurationMs);
+              btn.djTouchDurationMs = _clampDjTouchDurationMs(
+                djTouchDurationMs,
+                btn.rangeStartMs,
+                btn.rangeEndMs,
+              );
+            } else {
+              btn.djTouchDurationMs = _clampDjTouchDurationMs(
+                btn.djTouchDurationMs,
+                btn.rangeStartMs,
+                btn.rangeEndMs,
+              );
             }
           }
           break;
@@ -1184,6 +1249,9 @@ class MuseumController extends ChangeNotifier {
     await _disposePreloadedDjPlayers(onlyButtonId: buttonId);
     for (final lbl in [...standardLabels, ...djLabels]) {
       lbl.buttons.removeWhere((b) => b.id == buttonId);
+    }
+    if (_repeatTargetButtonId == buttonId) {
+      _repeatTargetButtonId = null;
     }
     await _saveToStorage();
     notifyListeners();
@@ -1209,9 +1277,41 @@ class MuseumController extends ChangeNotifier {
     return false;
   }
 
+  Future<void> cycleAutoTimerPattern() async {
+    final values = AutoTimerPattern.values;
+    final nextIdx = (values.indexOf(autoTimerPattern) + 1) % values.length;
+    autoTimerPattern = values[nextIdx];
+
+    if (autoTimerPattern == AutoTimerPattern.sequential) {
+      final pool = currentLabel.buttons;
+      if (pool.isNotEmpty) {
+        final lastIdx =
+            _lastPlayedButtonId != null
+                ? pool.indexWhere((b) => b.id == _lastPlayedButtonId)
+                : -1;
+        _sequentialNextIndex = lastIdx >= 0 ? (lastIdx + 1) % pool.length : 0;
+      } else {
+        _sequentialNextIndex = 0;
+      }
+    } else if (autoTimerPattern == AutoTimerPattern.singleRepeat) {
+      if (_lastPlayedButtonId != null &&
+          findButtonById(_lastPlayedButtonId!) != null) {
+        _repeatTargetButtonId = _lastPlayedButtonId;
+      }
+    }
+
+    // 切り替えを押したら再生中の曲は止め、そのあと押したボタンから適用する
+    await _stopAllPlaybacks();
+    if (currentMode == PlayMode.autoTimer) {
+      _stopAutoTimer();
+    }
+    await _saveToStorage();
+    notifyListeners();
+  }
+
   void setAutoIntervalSec(int sec) {
     autoIntervalSec = sec.clamp(3, 120);
-    if (currentMode == PlayMode.autoTimer) {
+    if (currentMode == PlayMode.autoTimer && _autoTimer != null) {
       _restartAutoTimer();
     }
     notifyListeners();
@@ -1287,9 +1387,16 @@ class MuseumController extends ChangeNotifier {
         break;
 
       case PlayMode.autoTimer:
+        _repeatTargetButtonId = button.id;
+        final pool = currentLabel.buttons;
+        final tappedIdx = pool.indexWhere((b) => b.id == button.id);
+        if (tappedIdx >= 0 && pool.isNotEmpty) {
+          _sequentialNextIndex = (tappedIdx + 1) % pool.length;
+        }
         await _stopAllPlaybacks();
         await _playConfiguredButton(button);
         _emitGlitch(button.id);
+        await _saveToStorage();
         _restartAutoTimer();
         break;
 
@@ -1503,7 +1610,11 @@ class MuseumController extends ChangeNotifier {
     }
 
     final startMs = max<int>(0, button.rangeStartMs);
-    final configuredDurationMs = max<int>(100, button.djTouchDurationMs);
+    final configuredDurationMs = _clampDjTouchDurationMs(
+      button.djTouchDurationMs,
+      startMs,
+      button.rangeEndMs,
+    );
     int playDurationMs = configuredDurationMs;
     if (button.rangeEndMs != null && button.rangeEndMs! > startMs) {
       playDurationMs = min<int>(playDurationMs, button.rangeEndMs! - startMs);
@@ -1986,6 +2097,43 @@ class MuseumController extends ChangeNotifier {
     notifyListeners();
   }
 
+  SoundButtonModel? _pickNextAutoTimerButton(List<SoundButtonModel> pool) {
+    if (pool.isEmpty) return null;
+
+    switch (autoTimerPattern) {
+      case AutoTimerPattern.singleRepeat:
+        if (_repeatTargetButtonId != null) {
+          final target = pool.cast<SoundButtonModel?>().firstWhere(
+                (b) => b?.id == _repeatTargetButtonId,
+                orElse: () => null,
+              );
+          if (target != null) return target;
+        }
+        if (_lastPlayedButtonId != null) {
+          final last = pool.cast<SoundButtonModel?>().firstWhere(
+                (b) => b?.id == _lastPlayedButtonId,
+                orElse: () => null,
+              );
+          if (last != null) return last;
+        }
+        return pool.first;
+
+      case AutoTimerPattern.sequential:
+        final idx = _sequentialNextIndex % pool.length;
+        final chosen = pool[idx];
+        _sequentialNextIndex = (idx + 1) % pool.length;
+        return chosen;
+
+      case AutoTimerPattern.random:
+        if (pool.length == 1) return pool.first;
+        final candidates = pool
+            .where((b) => b.id != _lastPlayedButtonId)
+            .toList(growable: false);
+        if (candidates.isEmpty) return pool.first;
+        return candidates[_rng.nextInt(candidates.length)];
+    }
+  }
+
   void _restartAutoTimer() {
     _stopAutoTimer();
     _autoTimer =
@@ -1993,7 +2141,8 @@ class MuseumController extends ChangeNotifier {
       if (isSelectionDeleteMode) return;
       final pool = currentLabel.buttons;
       if (pool.isEmpty) return;
-      final btn = pool[_rng.nextInt(pool.length)];
+      final btn = _pickNextAutoTimerButton(pool);
+      if (btn == null) return;
       await _stopAllPlaybacks();
       await _playConfiguredButton(btn);
       _emitGlitch(btn.id);
@@ -2008,7 +2157,7 @@ class MuseumController extends ChangeNotifier {
 
   int _resolveStartMs(SoundButtonModel button, int? actualDurationMs) {
     final safeStart = max<int>(0, button.rangeStartMs);
-    if (!button.dopagakiRandom) {
+    if (button.isCostumeLocked || !button.dopagakiRandom) {
       return safeStart;
     }
 
@@ -2027,6 +2176,7 @@ class MuseumController extends ChangeNotifier {
   }
 
   Future<void> _playConfiguredButton(SoundButtonModel button) async {
+    _lastPlayedButtonId = button.id;
     final vol = button.volume.clamp(0.0, 1.0).toDouble();
 
     while (_activePlaybacks.length >= maxConcurrentPlayers) {

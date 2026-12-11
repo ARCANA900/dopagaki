@@ -467,8 +467,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
               ),
               const SizedBox(height: 8),
               const Text(
-                '※ #...# で囲んだ文字は表示から消えます。
-※ #ねこ# を含めると背景が猫背景に変わります。',
+                '※ #...# で囲んだ文字は表示から消えます。\n※ #ねこ# を含めると背景が猫背景に変わります。',
                 style: TextStyle(fontSize: 11.5, color: Colors.white60, height: 1.4),
               ),
             ],

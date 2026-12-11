@@ -205,37 +205,25 @@ class _StartupSplashPageState extends State<StartupSplashPage>
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFF0A0A10),
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          Positioned.fill(
-            child: Image.asset(
-              'assets/images/bg_kidou.jpg',
-              fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) => const ColoredBox(
-                color: Color(0xFF0A0A10),
-              ),
-            ),
-          ),
-          SafeArea(
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final w = constraints.maxWidth > 0 ? constraints.maxWidth : 360.0;
-                final h = constraints.maxHeight > 0 ? constraints.maxHeight : 640.0;
-                return SizedBox(
-                  width: w,
-                  height: h,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      Positioned.fill(
-                        child: Image.asset(
-                          'assets/images/bg_kidou_up.gif',
-                          fit: BoxFit.contain,
-                          gaplessPlayback: true,
-                          errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-                        ),
-                      ),
+      body: SafeArea(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final w = constraints.maxWidth > 0 ? constraints.maxWidth : 360.0;
+            final h = constraints.maxHeight > 0 ? constraints.maxHeight : 640.0;
+            return SizedBox(
+              width: w,
+              height: h,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  Positioned.fill(
+                    child: Image.asset(
+                      'assets/images/bg_kidou_up.gif',
+                      fit: BoxFit.contain,
+                      gaplessPlayback: true,
+                      errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                    ),
+                  ),
                       Align(
                         alignment: const Alignment(0, 0.34),
                         child: FractionallySizedBox(
@@ -286,15 +274,13 @@ class _StartupSplashPageState extends State<StartupSplashPage>
                             behavior: HitTestBehavior.translucent,
                             onTap: () => _showComingSoonNotice('遊び方'),
                           ),
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
-                );
-              },
-            ),
-          ),
-        ],
+                ],
+              ),
+            );
+          },
+        ),
       ),
     );
   }
@@ -465,7 +451,7 @@ Future<void> showCostumeShopDialog({
                               }
                             },
                       child: Text(
-                        owned ? '所持済' : '入手',
+                        owned ? '所持済' : '￥0',
                         style: const TextStyle(
                           fontSize: 10.5,
                           fontWeight: FontWeight.bold,
@@ -1120,6 +1106,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     }
     final nameCtrl = TextEditingController();
     final isDj = controller.currentMode == PlayMode.dj;
+    final isRevival = controller.currentMode == PlayMode.revival;
     await showDialog<void>(
       context: context,
       barrierDismissible: false,
@@ -1127,12 +1114,18 @@ class _MuseumHomePageState extends State<MuseumHomePage>
         canPop: false,
         child: AlertDialog(
           backgroundColor: const Color(0xFF151522),
-          title: Text(isDj ? 'DJ専用タブを追加' : '新しいタブを追加'),
+          title: Text(
+            isRevival
+                ? 'リバイバルタブを購入（最大12個）'
+                : (isDj ? 'DJ専用タブを追加' : '新しいタブを追加'),
+          ),
           content: TextField(
             controller: nameCtrl,
             autofocus: true,
             decoration: InputDecoration(
-              hintText: isDj ? '例: 鍵盤セットA' : '例: #ねこ# や ボス戦',
+              hintText: isRevival
+                  ? '例: リバイバル${controller.revivalLabels.length + 1}'
+                  : (isDj ? '例: 鍵盤セットA' : '例: #ねこ# や ボス戦'),
             ),
           ),
           actions: [
@@ -1140,23 +1133,29 @@ class _MuseumHomePageState extends State<MuseumHomePage>
               onPressed: () => Navigator.pop(ctx),
               child: const Text('キャンセル'),
             ),
-            OutlinedButton(
-              onPressed: () async {
-                final text = nameCtrl.text.trim();
-                if (text.isEmpty) return;
-                Navigator.pop(ctx);
-                await _runSimulated30SecAdDialog(
-                  onCompleted: () => controller.addLabelWithOption(
-                    name: text,
-                    fullCapacityPurchase: false,
-                  ),
-                );
-              },
-              child: const Text('広告で追加（4個所持）'),
-            ),
+            if (!isRevival)
+              OutlinedButton(
+                onPressed: () async {
+                  final text = nameCtrl.text.trim();
+                  if (text.isEmpty) return;
+                  Navigator.pop(ctx);
+                  await _runSimulated30SecAdDialog(
+                    onCompleted: () => controller.addLabelWithOption(
+                      name: text,
+                      fullCapacityPurchase: false,
+                    ),
+                  );
+                },
+                child: const Text('広告で追加（4個所持）'),
+              ),
             FilledButton(
               onPressed: () async {
                 final text = nameCtrl.text.trim();
+                if (isRevival) {
+                  Navigator.pop(ctx);
+                  await controller.purchaseNewRevivalTab(name: text);
+                  return;
+                }
                 if (text.isEmpty) return;
                 Navigator.pop(ctx);
                 await controller.addLabelWithOption(
@@ -1164,7 +1163,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                   fullCapacityPurchase: true,
                 );
               },
-              child: const Text('購入で追加（満20個）'),
+              child: Text(isRevival ? '購入して追加' : '購入で追加（満20個）'),
             ),
           ],
         ),
@@ -2105,6 +2104,95 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     }
   }
 
+  Future<String?> _showRevivalTabPurchaseFlowDialog(
+    BuildContext parentCtx,
+  ) async {
+    final askExpand = await showDialog<bool>(
+      context: parentCtx,
+      barrierDismissible: false,
+      builder: (askCtx) => PopScope(
+        canPop: false,
+        child: AlertDialog(
+          backgroundColor: const Color(0xFF1B1B2B),
+          title: const Text('保存枠が満タン（12/12個）です'),
+          content: const Text(
+            '拡張しますか？
+新しいリバイバルタブを購入すると、このクリップをそのタブに保存できます。',
+            style: TextStyle(fontSize: 13.5, height: 1.55),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(askCtx, false),
+              child: const Text('キャンセル'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFFFF2A85),
+              ),
+              onPressed: () => Navigator.pop(askCtx, true),
+              child: const Text('拡張する'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (askExpand != true || !parentCtx.mounted) return null;
+
+    final nextNum = controller.revivalLabels.length + 1;
+    final tabNameCtrl = TextEditingController(text: 'リバイバル$nextNum');
+    final boughtTab = await showDialog<LabelModel?>(
+      context: parentCtx,
+      barrierDismissible: false,
+      builder: (buyCtx) => PopScope(
+        canPop: false,
+        child: AlertDialog(
+          backgroundColor: const Color(0xFF1B1B2B),
+          title: const Text('リバイバルタブ購入'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                '新しいリバイバルタブ（最大12クリップ保存可）を購入します。',
+                style: TextStyle(fontSize: 13, height: 1.5),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: tabNameCtrl,
+                decoration: const InputDecoration(labelText: '新しいタブ名'),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(buyCtx, null),
+              child: const Text('キャンセル'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFF00F0FF),
+                foregroundColor: Colors.black,
+              ),
+              onPressed: () async {
+                final createdTab = await controller.purchaseNewRevivalTab(
+                  name: tabNameCtrl.text,
+                );
+                if (buyCtx.mounted) {
+                  Navigator.pop(buyCtx, createdTab);
+                }
+              },
+              child: const Text(
+                '購入する',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    return boughtTab?.id;
+  }
+
   Future<void> _showRevivalClippingModal() async {
     await controller.stopAllPlayback();
     if (!mounted) return;
@@ -2140,8 +2228,14 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       totalRecordedSec,
     );
 
+    String selectedRevivalTabId = controller.activeRevivalLabelId;
+    if (!controller.revivalLabels.any((l) => l.id == selectedRevivalTabId)) {
+      selectedRevivalTabId = controller.revivalLabels.first.id;
+    }
+
     int? lastSavedStartMs;
     int? lastSavedEndMs;
+    String? lastSavedTabId;
     Timer? previewDebounce;
 
     void scheduleTimelinePreview(double sSec, double eSec) {
@@ -2164,6 +2258,8 @@ class _MuseumHomePageState extends State<MuseumHomePage>
         child: StatefulBuilder(
           builder: (sCtx, setLocal) {
             final double spanSec = max<double>(0.0, clipEndSec - clipStartSec);
+            final revTabs = controller.revivalLabels;
+            final currentTabFull = controller.isRevivalTabFull(selectedRevivalTabId);
 
             return AlertDialog(
               backgroundColor: const Color(0xFF151522),
@@ -2207,6 +2303,35 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                       },
                     ),
                     const SizedBox(height: 8),
+                    if (revTabs.length >= 2 && !currentTabFull) ...[
+                      const Text(
+                        '保存先リバイバルタブ',
+                        style: TextStyle(fontSize: 12, color: Colors.white70),
+                      ),
+                      const SizedBox(height: 4),
+                      DropdownButtonFormField<String>(
+                        value: selectedRevivalTabId,
+                        dropdownColor: const Color(0xFF1B1B2B),
+                        items: revTabs.map((t) {
+                          final count = controller.clipsForRevivalTab(t.id).length;
+                          final labelText =
+                              MuseumController.formatTabDisplayName(t.name);
+                          return DropdownMenuItem<String>(
+                            value: t.id,
+                            child: Text(
+                              '$labelText ($count/${MuseumController.maxRevivalClipsPerTab})',
+                              style: const TextStyle(fontSize: 12.5),
+                            ),
+                          );
+                        }).toList(),
+                        onChanged: (val) {
+                          if (val != null) {
+                            setLocal(() => selectedRevivalTabId = val);
+                          }
+                        },
+                      ),
+                      const SizedBox(height: 8),
+                    ],
                     Row(
                       children: [
                         OutlinedButton.icon(
@@ -2246,9 +2371,33 @@ class _MuseumHomePageState extends State<MuseumHomePage>
               actions: [
                 TextButton(
                   onPressed: () async {
-                    previewDebounce?.cancel();
-                    await controller.stopRecordedTimelinePreview();
-                    if (ctx.mounted) Navigator.pop(ctx);
+                    final confirmClose = await showDialog<bool>(
+                      context: ctx,
+                      barrierDismissible: false,
+                      builder: (closeCtx) => PopScope(
+                        canPop: false,
+                        child: AlertDialog(
+                          backgroundColor: const Color(0xFF1B1B2B),
+                          title: const Text('切り抜き画面を終了'),
+                          content: const Text('切り抜き画面を終了しますか？'),
+                          actions: [
+                            TextButton(
+                              onPressed: () => Navigator.pop(closeCtx, false),
+                              child: const Text('キャンセル'),
+                            ),
+                            FilledButton(
+                              onPressed: () => Navigator.pop(closeCtx, true),
+                              child: const Text('終了する'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                    if (confirmClose == true) {
+                      previewDebounce?.cancel();
+                      await controller.stopRecordedTimelinePreview();
+                      if (ctx.mounted) Navigator.pop(ctx);
+                    }
                   },
                   child: const Text('閉じる'),
                 ),
@@ -2260,17 +2409,32 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                     final int sMs = (clipStartSec * 1000).round();
                     final int eMs = (clipEndSec * 1000).round();
 
-                    if (lastSavedStartMs != null &&
-                        lastSavedEndMs != null &&
-                        lastSavedStartMs == sMs &&
-                        lastSavedEndMs == eMs) {
-                      _showBriefToast('保存済みです', seconds: 2);
-                      return;
-                    }
-
                     previewDebounce?.cancel();
                     await controller.stopRecordedTimelinePreview();
                     if (!ctx.mounted) return;
+
+                    String resolvedTabId = selectedRevivalTabId;
+                    if (controller.isRevivalTabFull(resolvedTabId)) {
+                      final boughtTabId =
+                          await _showRevivalTabPurchaseFlowDialog(ctx);
+                      if (boughtTabId == null) {
+                        return;
+                      }
+                      resolvedTabId = boughtTabId;
+                      setLocal(() {
+                        selectedRevivalTabId = resolvedTabId;
+                      });
+                    }
+
+                    if (lastSavedStartMs != null &&
+                        lastSavedEndMs != null &&
+                        lastSavedTabId != null &&
+                        lastSavedStartMs == sMs &&
+                        lastSavedEndMs == eMs &&
+                        lastSavedTabId == resolvedTabId) {
+                      _showBriefToast('保存済みです', seconds: 2);
+                      return;
+                    }
 
                     final nameCtrl = TextEditingController();
                     final confirmedName = await showDialog<String>(
@@ -2308,12 +2472,14 @@ class _MuseumHomePageState extends State<MuseumHomePage>
 
                     final created = await controller.createClipFromRecordedEvents(
                       customTitle: confirmedName,
+                      targetTabId: resolvedTabId,
                       clipStartOffsetMs: sMs,
                       clipEndOffsetMs: eMs,
                     );
                     if (created != null) {
                       lastSavedStartMs = sMs;
                       lastSavedEndMs = eMs;
+                      lastSavedTabId = resolvedTabId;
                       _showBriefToast('保存しました', seconds: 2);
                     }
                   },
@@ -2335,7 +2501,20 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       _showBriefToast('選択削除中です。', seconds: 2);
       return;
     }
+    await controller.stopAllPlayback();
+    await controller.stopPreviewPlayback();
+
     double vol = clip.volume.clamp(0.0, 1.0);
+    Timer? debounce;
+
+    void scheduleClipPreview(double nextVol) {
+      debounce?.cancel();
+      debounce = Timer(const Duration(milliseconds: 140), () {
+        unawaited(controller.previewRevivalClipWithVolume(clip, nextVol));
+      });
+    }
+
+    scheduleClipPreview(vol);
 
     await showDialog<void>(
       context: context,
@@ -2355,22 +2534,31 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                   min: 0.0,
                   max: 1.0,
                   value: vol,
-                  onChanged: (v) => setLocal(() => vol = v),
+                  onChanged: (v) {
+                    setLocal(() => vol = v);
+                    scheduleClipPreview(v);
+                  },
                 ),
               ],
             ),
             actions: [
               TextButton(
-                onPressed: () => Navigator.pop(ctx),
+                onPressed: () async {
+                  debounce?.cancel();
+                  await controller.stopAllPlayback();
+                  if (ctx.mounted) Navigator.pop(ctx);
+                },
                 child: const Text('キャンセル'),
               ),
               FilledButton(
-                onPressed: () {
+                onPressed: () async {
+                  debounce?.cancel();
+                  await controller.stopAllPlayback();
                   controller.updateRevivalClip(
                     clip.id,
                     volume: vol,
                   );
-                  Navigator.pop(ctx);
+                  if (ctx.mounted) Navigator.pop(ctx);
                 },
                 child: const Text('保存'),
               ),
@@ -2379,6 +2567,9 @@ class _MuseumHomePageState extends State<MuseumHomePage>
         ),
       ),
     );
+
+    debounce?.cancel();
+    await controller.stopAllPlayback();
   }
 
   @override
@@ -3007,7 +3198,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
   }
 
   Widget _buildRevivalExhibitionGrid() {
-    final clips = controller.revivalClips;
+    final clips = controller.currentRevivalClips;
     if (clips.isEmpty) {
       return const Center(
         child: Text(

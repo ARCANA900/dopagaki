@@ -357,8 +357,7 @@ class MuseumController extends ChangeNotifier {
   static const int maxDailyPreviewsPerItem = 3;
   static const String _storageKey = 'dopagaki_museum_state_v12';
 
-  static final RegExp _closedTagPattern = RegExp(r'#[^#
-]+#');
+  static final RegExp _closedTagPattern = RegExp(r'#[^#\r\n]+#');
   static final RegExp _catTagPattern = RegExp(r'#ねこ#');
 
   static String formatTabDisplayName(String rawName) {

@@ -1085,10 +1085,10 @@ class _MuseumHomePageState extends State<MuseumHomePage>
         ? max(maxSec, btn.rangeEndMs! / 1000.0).toDouble()
         : maxSec;
     final double endSecVal = btn.rangeEndMs != null
-        ? (btn.rangeEndMs! / 1000.0).clamp(0.0, safeUpperSec).toDouble()
+        ? ((btn.rangeEndMs! / 1000.0).clamp(0.0, safeUpperSec)).toDouble()
         : maxSec;
     final double initialStartSecVal =
-        (btn.rangeStartMs / 1000.0).clamp(0.0, safeUpperSec).toDouble();
+        ((btn.rangeStartMs / 1000.0).clamp(0.0, safeUpperSec)).toDouble();
 
     await _showButtonConfigDialog(
       dialogTitle: '${btn.title} の設定',
@@ -1160,9 +1160,9 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     final titleCtrl = TextEditingController(text: initialTitle);
     bool dopagakiRandom = isDjTab ? false : initialDopagakiRandom;
     final safeMaxSec = max(1.0, maxSec);
-    double startSec = initialStartSec.clamp(0.0, max(0.0, safeMaxSec - 0.5));
+    double startSec = (initialStartSec.clamp(0.0, max(0.0, safeMaxSec - 0.5))).toDouble();
     double endSec =
-        initialEndSec.clamp(min(safeMaxSec, startSec + 0.5), safeMaxSec);
+        (initialEndSec.clamp(min(safeMaxSec, startSec + 0.5), safeMaxSec)).toDouble();
     double volume = initialVolume.clamp(0.0, 1.0);
     DjButtonPlayType djPlayType = initialDjPlayType;
     double djTouchSec =
@@ -1251,7 +1251,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                           min: 0.2,
                           max: 15.0,
                           divisions: 148,
-                          value: djTouchSec.clamp(0.2, 15.0),
+                          value: (djTouchSec.clamp(0.2, 15.0)).toDouble(),
                           onChanged: (v) {
                             setLocal(() => djTouchSec = v);
                             schedulePreview(
@@ -2327,12 +2327,12 @@ class _AlignedRangeBarState extends State<_AlignedRangeBar> {
                   value: safeStart,
                   onChanged: (v) {
                     final nextStart =
-                        v.clamp(widget.minBound, safeEnd - widget.minGap);
+                        (v.clamp(widget.minBound, safeEnd - widget.minGap)).toDouble();
                     widget.onChanged(nextStart, safeEnd, 'start');
                   },
                   onChangeEnd: (v) {
                     final nextStart =
-                        v.clamp(widget.minBound, safeEnd - widget.minGap);
+                        (v.clamp(widget.minBound, safeEnd - widget.minGap)).toDouble();
                     widget.onChangeEnd?.call(nextStart, safeEnd, 'start');
                   },
                 ),
@@ -2342,12 +2342,12 @@ class _AlignedRangeBarState extends State<_AlignedRangeBar> {
                   value: safeEnd,
                   onChanged: (v) {
                     final nextEnd =
-                        v.clamp(safeStart + widget.minGap, widget.maxBound);
+                        (v.clamp(safeStart + widget.minGap, widget.maxBound)).toDouble();
                     widget.onChanged(safeStart, nextEnd, 'end');
                   },
                   onChangeEnd: (v) {
                     final nextEnd =
-                        v.clamp(safeStart + widget.minGap, widget.maxBound);
+                        (v.clamp(safeStart + widget.minGap, widget.maxBound)).toDouble();
                     widget.onChangeEnd?.call(safeStart, nextEnd, 'end');
                   },
                 ),

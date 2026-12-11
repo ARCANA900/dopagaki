@@ -425,6 +425,7 @@ class MuseumController extends ChangeNotifier {
 
   final AudioPlayer _previewPlayer = AudioPlayer();
   Timer? _previewStopTimer;
+  String? _previewingItemId;
 
   final List<PickedAudioCandidate> audioLibrary = [];
   late List<LabelModel> standardLabels;
@@ -454,6 +455,8 @@ class MuseumController extends ChangeNotifier {
   int glitchNonce = 0;
   String? lastGlitchedButtonId;
 
+  String? get previewingItemId => _previewingItemId;
+
   static String _todayDateKey() {
     final now = DateTime.now();
     final y = now.year.toString().padLeft(4, '0');
@@ -473,6 +476,10 @@ class MuseumController extends ChangeNotifier {
   int todayPreviewCount(String costumeId) {
     _ensureTodayPreviewBucket();
     return _dailyPreviewCounts[costumeId] ?? 0;
+  }
+
+  int remainingPreviewCount(String costumeId) {
+    return max(0, maxDailyPreviewsPerItem - todayPreviewCount(costumeId));
   }
 
   bool isCostumeOwned(String costumeId) => ownedCostumeIds.contains(costumeId);
@@ -533,20 +540,37 @@ class MuseumController extends ChangeNotifier {
     );
   }
 
-  Future<void> previewCostumeItem(CostumeItemModel item) async {
+  /// SHOPの猫ボタン押下時の共通処理
+  /// 残り視聴回数(3〜0)を消費しつつ、通常ボタン押下時と同じ演出・試聴再生を行う
+  Future<bool> onShopCatButtonPressed(CostumeItemModel item) async {
     _ensureTodayPreviewBucket();
+    await stopAllPlayback();
+
     final currentCount = _dailyPreviewCounts[item.id] ?? 0;
-    if (currentCount >= maxDailyPreviewsPerItem) return;
+    if (currentCount >= maxDailyPreviewsPerItem) {
+      return false;
+    }
+
     _dailyPreviewCounts[item.id] = currentCount + 1;
+    _previewingItemId = item.id;
+    _emitGlitch(item.id);
+    unawaited(_pulseFeedback());
     await _saveToStorage();
     notifyListeners();
+
     await previewAudio(
       filePath: item.assetPath,
       isAsset: true,
       seekMs: item.defaultStartMs,
       volume: 1.0,
       durationMs: 3000,
+      itemId: item.id,
     );
+    return true;
+  }
+
+  Future<void> previewCostumeItem(CostumeItemModel item) async {
+    await onShopCatButtonPressed(item);
   }
 
   Future<void> purchaseCostumeItem(String costumeId) async {
@@ -618,6 +642,7 @@ class MuseumController extends ChangeNotifier {
       ..._activePlaybacks.map((p) => p.buttonId),
       ..._pressedDjButtonIds,
       ..._djTimedSessions.map((s) => s.buttonId),
+      if (_previewingItemId != null) _previewingItemId!,
     };
     return ids.toList();
   }
@@ -1022,8 +1047,10 @@ class MuseumController extends ChangeNotifier {
     required int seekMs,
     required double volume,
     int? durationMs,
+    String? itemId,
   }) async {
     _previewStopTimer?.cancel();
+    _previewingItemId = itemId;
     try {
       await _previewPlayer.stop();
       await _setAudioSource(
@@ -1034,21 +1061,30 @@ class MuseumController extends ChangeNotifier {
       await _previewPlayer.setVolume(volume.clamp(0.0, 1.0));
       await _previewPlayer.setLoopMode(LoopMode.off);
       await _previewPlayer.seek(Duration(milliseconds: max(0, seekMs)));
+      notifyListeners();
       unawaited(_previewPlayer.play());
 
       final ms = durationMs ?? 2000;
       _previewStopTimer = Timer(Duration(milliseconds: max(200, ms)), () {
         unawaited(stopPreviewPlayback());
       });
-    } catch (_) {}
+    } catch (_) {
+      _previewingItemId = null;
+      notifyListeners();
+    }
   }
 
   Future<void> stopPreviewPlayback() async {
     _previewStopTimer?.cancel();
     _previewStopTimer = null;
+    final hadItem = _previewingItemId != null;
+    _previewingItemId = null;
     try {
       await _previewPlayer.stop();
     } catch (_) {}
+    if (hadItem) {
+      notifyListeners();
+    }
   }
 
   Future<void> onButtonTapped(SoundButtonModel button) async {
@@ -1454,6 +1490,75 @@ class MuseumController extends ChangeNotifier {
       notifyListeners();
       return false;
     }
+  }
+
+  /// 録音履歴から指定区間（または全録音区間）を最大15秒のRevivalClipModelとして切り出し保存する
+  Future<RevivalClipModel?> createClipFromRecordedEvents({
+    String? customTitle,
+    int? clipStartOffsetMs,
+    int? clipDurationMs,
+  }) async {
+    if (_recordedEvents.isEmpty) return null;
+
+    final totalRecordedMs = max(
+      1000,
+      max(
+        recordedBufferSec * 1000,
+        _recordedEvents.last.recordedAtOffsetMs +
+            (_recordedEvents.last.endMs - _recordedEvents.last.startMs),
+      ),
+    );
+
+    final safeOffsetMs = max(
+      0,
+      min(
+        clipStartOffsetMs ?? 0,
+        max(0, totalRecordedMs - 500),
+      ),
+    );
+    final safeSpanMs = max(
+      500,
+      min(
+        maxClipDurationSec * 1000,
+        clipDurationMs ?? min(maxClipDurationSec * 1000, totalRecordedMs - safeOffsetMs),
+      ),
+    );
+    final windowEndMs = safeOffsetMs + safeSpanMs;
+
+    RecordedAudioEvent chosenEvent = _recordedEvents.firstWhere(
+      (ev) => ev.recordedAtOffsetMs >= safeOffsetMs && ev.recordedAtOffsetMs < windowEndMs,
+      orElse: () => _recordedEvents.last,
+    );
+
+    final eventStart = chosenEvent.startMs;
+    final eventSpan = max(500, chosenEvent.endMs - chosenEvent.startMs);
+    final clippedEnd = min(
+      chosenEvent.endMs,
+      eventStart + min(safeSpanMs, eventSpan),
+    );
+
+    final defaultName =
+        '奇跡の切り抜き ${revivalClips.length + 1} (${chosenEvent.title})';
+    final resolvedTitle =
+        (customTitle != null && customTitle.trim().isNotEmpty)
+            ? customTitle.trim()
+            : defaultName;
+
+    final clip = RevivalClipModel(
+      id: 'clip_${DateTime.now().microsecondsSinceEpoch}',
+      title: resolvedTitle,
+      volume: chosenEvent.volume,
+      isNew: true,
+      startMs: eventStart,
+      endMs: max(eventStart + 500, clippedEnd),
+      sourceFilePath: chosenEvent.filePath,
+      isAsset: chosenEvent.isAsset,
+    );
+
+    revivalClips.insert(0, clip);
+    await _saveToStorage();
+    notifyListeners();
+    return clip;
   }
 
   void updateRevivalClip(

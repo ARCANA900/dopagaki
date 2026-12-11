@@ -8,24 +8,16 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vibration/vibration.dart';
 
 enum PlayMode {
-  single, // 単発切替
-  multi, // 同時再生（最大5曲）
-  autoTimer, // 自動タイマー
-  dj, // DJモード（鍵盤なぞり再生・最大5同時・独立タブ）
-  revival, // リバイバル（アプリ内再生履歴からの切り抜き展示再生）
-}
-
-enum AutoTimerPattern {
-  singleRepeat, // 1つのボタンリピート
-  sequenceOnce, // ボタンを順番に1度
-  sequenceRepeat, // ボタンを順番にリピート
-  randomOnce, // ボタンをランダムに1度
-  randomRepeat, // ボタンをランダムリピート
+  single,
+  multi,
+  autoTimer,
+  dj,
+  revival,
 }
 
 enum DjButtonPlayType {
-  hold, // 押している間再生
-  timed, // 指定時間再生（重ね再生対応）
+  hold,
+  timed,
 }
 
 class PickedAudioCandidate {
@@ -64,12 +56,12 @@ class SoundButtonModel {
   final String filePath;
   final int? durationMs;
   final bool isAsset;
-  bool dopagakiRandom; // 通常モード用：ドパガキ機能（ランダム再生／自動間隔リピート）の有無
-  int rangeStartMs; // 開始位置（ms）
-  int? rangeEndMs; // 終了位置（ms）
-  double volume; // 0.0〜1.0
-  DjButtonPlayType djPlayType; // DJモード用：押下中再生 / 指定時間再生
-  int djTouchDurationMs; // DJモード用：指定時間再生の長さ（ms）
+  bool dopagakiRandom;
+  int rangeStartMs;
+  int? rangeEndMs;
+  double volume;
+  DjButtonPlayType djPlayType;
+  int djTouchDurationMs;
 
   SoundButtonModel({
     required this.id,
@@ -119,8 +111,7 @@ class SoundButtonModel {
       rangeEndMs: json['rangeEndMs'] as int?,
       volume: ((json['volume'] as num?)?.toDouble() ?? 1.0).clamp(0.0, 1.0),
       djPlayType: parsedPlayType,
-      djTouchDurationMs:
-          max(100, json['djTouchDurationMs'] as int? ?? 1500),
+      djTouchDurationMs: max(100, json['djTouchDurationMs'] as int? ?? 1500),
     );
   }
 }
@@ -129,8 +120,8 @@ class LabelModel {
   final String id;
   String name;
   final bool isDjTab;
-  int gridColumns; // 2〜4
-  int ownedCapacity; // このタブが所持しているボタン枠上限（初期4、最大20）
+  int gridColumns;
+  int ownedCapacity;
   final List<SoundButtonModel> buttons;
 
   LabelModel({
@@ -162,8 +153,7 @@ class LabelModel {
         name: json['name'] as String,
         isDjTab: json['isDjTab'] as bool? ?? false,
         gridColumns: (json['gridColumns'] as int? ?? 2).clamp(2, 4).toInt(),
-        ownedCapacity:
-            (json['ownedCapacity'] as int? ?? 4).clamp(0, 20).toInt(),
+        ownedCapacity: (json['ownedCapacity'] as int? ?? 4).clamp(0, 20).toInt(),
         buttons: ((json['buttons'] as List?) ?? [])
             .map((e) => SoundButtonModel.fromJson(Map<String, dynamic>.from(e)))
             .toList(),
@@ -188,51 +178,32 @@ class RecordedAudioEvent {
     required this.volume,
     required this.recordedAtOffsetMs,
   });
-
-  Map<String, dynamic> toJson() => {
-        'title': title,
-        'filePath': filePath,
-        'isAsset': isAsset,
-        'startMs': startMs,
-        'endMs': endMs,
-        'volume': volume,
-        'recordedAtOffsetMs': recordedAtOffsetMs,
-      };
-
-  factory RecordedAudioEvent.fromJson(Map<String, dynamic> json) =>
-      RecordedAudioEvent(
-        title: json['title'] as String? ?? '音源',
-        filePath: json['filePath'] as String? ?? '',
-        isAsset: json['isAsset'] as bool? ?? false,
-        startMs: max(0, json['startMs'] as int? ?? 0),
-        endMs: max(0, json['endMs'] as int? ?? 0),
-        volume: ((json['volume'] as num?)?.toDouble() ?? 1.0).clamp(0.0, 1.0),
-        recordedAtOffsetMs: max(0, json['recordedAtOffsetMs'] as int? ?? 0),
-      );
 }
 
 class RevivalClipModel {
   final String id;
   String title;
-  double volume; // 0.0〜1.0
-  bool isNew; // 未再生なら true
-  final int startRelMs; // 録音タイムライン上の開始位置（ms）
-  final int endRelMs; // 録音タイムライン上の終了位置（ms）
-  final List<RecordedAudioEvent> layers; // 該当区間に鳴っていた全イベント
+  double volume;
+  bool isNew;
+  final int startMs;
+  final int endMs;
+  final String sourceFilePath;
+  final bool isAsset;
 
   RevivalClipModel({
     required this.id,
     required this.title,
     this.volume = 1.0,
     this.isNew = true,
-    required this.startRelMs,
-    required this.endRelMs,
-    required this.layers,
+    required this.startMs,
+    required this.endMs,
+    required this.sourceFilePath,
+    this.isAsset = false,
   });
 
   int get durationMs => max(
         500,
-        min(MuseumController.maxClipDurationSec * 1000, endRelMs - startRelMs),
+        min(MuseumController.maxClipDurationSec * 1000, endMs - startMs),
       );
 
   int get durationSec => max(1, (durationMs / 1000).round());
@@ -242,49 +213,30 @@ class RevivalClipModel {
         'title': title,
         'volume': volume,
         'isNew': isNew,
-        'startRelMs': startRelMs,
-        'endRelMs': endRelMs,
-        'layers': layers.map((e) => e.toJson()).toList(),
+        'startMs': startMs,
+        'endMs': endMs,
+        'sourceFilePath': sourceFilePath,
+        'isAsset': isAsset,
       };
 
   factory RevivalClipModel.fromJson(Map<String, dynamic> json) {
-    final parsedLayers = ((json['layers'] as List?) ?? [])
-        .map((e) => RecordedAudioEvent.fromJson(Map<String, dynamic>.from(e)))
-        .where((ev) => ev.filePath.isNotEmpty)
-        .toList();
-
-    final legacyStartMs = json['startMs'] as int? ?? 0;
-    final legacyEndMs = json['endMs'] as int? ?? (legacyStartMs + 15000);
-    final resolvedStartRelMs = max(0, json['startRelMs'] as int? ?? 0);
-    final resolvedEndRelMs = max(
-      resolvedStartRelMs + 500,
-      json['endRelMs'] as int? ??
-          (resolvedStartRelMs + max(500, legacyEndMs - legacyStartMs)),
-    );
-
-    if (parsedLayers.isEmpty &&
-        (json['sourceFilePath'] as String? ?? '').isNotEmpty) {
-      parsedLayers.add(
-        RecordedAudioEvent(
-          title: json['title'] as String? ?? '切り抜き',
-          filePath: json['sourceFilePath'] as String,
-          isAsset: json['isAsset'] as bool? ?? false,
-          startMs: legacyStartMs,
-          endMs: legacyEndMs,
-          volume: ((json['volume'] as num?)?.toDouble() ?? 1.0).clamp(0.0, 1.0),
-          recordedAtOffsetMs: resolvedStartRelMs,
-        ),
-      );
-    }
-
+    final legacyStartSec = json['startSec'] as int?;
+    final legacyEndSec = json['endSec'] as int?;
+    final resolvedStartMs = json['startMs'] as int? ??
+        (legacyStartSec != null ? legacyStartSec * 1000 : 0);
+    final resolvedEndMs = json['endMs'] as int? ??
+        (legacyEndSec != null
+            ? legacyEndSec * 1000
+            : resolvedStartMs + 15000);
     return RevivalClipModel(
       id: json['id'] as String,
-      title: json['title'] as String,
+      title: json['title'] as String? ?? '無題のクリップ',
       volume: ((json['volume'] as num?)?.toDouble() ?? 1.0).clamp(0.0, 1.0),
       isNew: json['isNew'] as bool? ?? false,
-      startRelMs: resolvedStartRelMs,
-      endRelMs: resolvedEndRelMs,
-      layers: parsedLayers,
+      startMs: resolvedStartMs,
+      endMs: resolvedEndMs,
+      sourceFilePath: json['sourceFilePath'] as String? ?? '',
+      isAsset: json['isAsset'] as bool? ?? false,
     );
   }
 }
@@ -345,7 +297,7 @@ class MuseumController extends ChangeNotifier {
   static const int maxDjTimedOverlays = 8;
   static const int maxRecordingBufferSec = 60;
   static const int maxClipDurationSec = 15;
-  static const String _storageKey = 'dopagaki_museum_state_v12';
+  static const String _storageKey = 'dopagaki_museum_state_v11';
 
   final MonetizationGateway monetization;
   final Random _rng = Random();
@@ -354,9 +306,6 @@ class MuseumController extends ChangeNotifier {
       : monetization = monetization ?? MockMonetizationGateway();
 
   final List<_ActivePlayback> _activePlaybacks = [];
-  final List<AudioPlayer> _layerPlayers = [];
-  final List<Timer> _layerTimers = [];
-
   final Map<String, AudioPlayer> _djKeyPlayers = {};
   final Map<String, AudioPlayer> _djPreloadedPlayers = {};
   final Set<String> _djPreloadingIds = {};
@@ -369,53 +318,32 @@ class MuseumController extends ChangeNotifier {
   Timer? _previewStopTimer;
 
   final List<PickedAudioCandidate> audioLibrary = [];
-
   late List<LabelModel> standardLabels;
   late String activeStandardLabelId;
-
   late List<LabelModel> djLabels;
   late String activeDjLabelId;
 
   PlayMode currentMode = PlayMode.single;
   int autoIntervalSec = 30;
-  AutoTimerPattern autoTimerPattern = AutoTimerPattern.singleRepeat;
   bool isFullScreen = false;
 
-  // 選択削除モード状態（全モード共通）
-  bool isSelectionDeleteMode = false;
-  final Set<String> _selectedDeleteIds = <String>{};
-
-  // 自動タイマー状態管理
-  String? _autoSingleTargetButtonId;
-  final List<String> _autoQueueButtonIds = [];
-  DateTime? _autoCycleStartedAt;
-  Timer? _autoStepTimer;
-  Timer? _autoCycleTimer;
-  String? _currentAutoPlayingButtonId;
-  bool _currentAutoButtonHasDopagaki = false;
-
-  // アプリ内再生履歴（最大60秒）ベースのタイムライン記録
   bool isRecordingBuffer = false;
   int recordedBufferSec = 0;
   Timer? _recordingTimer;
   DateTime? _recordingStartedAt;
   final List<RecordedAudioEvent> _recordedEvents = [];
 
-  // 1回の切り抜き画面内での重複保存防止（直前に保存した開始・終了ms）
-  int? _lastSavedClipStartMs;
-  int? _lastSavedClipEndMs;
-
   final List<RevivalClipModel> revivalClips = [];
   String? playingRevivalClipId;
   Timer? _revivalTimer;
 
+  Timer? _autoTimer;
   int glitchNonce = 0;
   String? lastGlitchedButtonId;
 
   void _applyDefaultTabs() {
     const stdId = 'lbl_std_1';
     const djId = 'lbl_dj_1';
-
     standardLabels = [
       LabelModel(
         id: stdId,
@@ -462,20 +390,6 @@ class MuseumController extends ChangeNotifier {
   List<RecordedAudioEvent> get recordedEvents =>
       List<RecordedAudioEvent>.unmodifiable(_recordedEvents);
 
-  int get recordedTimelineDurationMs {
-    final timerMs = recordedBufferSec * 1000;
-    int maxEventEnd = 0;
-    for (final ev in _recordedEvents) {
-      final evSpan = max(500, ev.endMs - ev.startMs);
-      maxEventEnd = max(maxEventEnd, ev.recordedAtOffsetMs + evSpan);
-    }
-    return max(1000, max(timerMs, maxEventEnd));
-  }
-
-  int get selectedDeleteCount => _selectedDeleteIds.length;
-
-  bool isSelectedForDelete(String id) => _selectedDeleteIds.contains(id);
-
   List<String> get activeButtonIds {
     final ids = <String>{
       ..._activePlaybacks.map((p) => p.buttonId),
@@ -515,7 +429,8 @@ class MuseumController extends ChangeNotifier {
 
       final loadedLib = ((data['audioLibrary'] as List?) ?? [])
           .map(
-            (e) => PickedAudioCandidate.fromJson(Map<String, dynamic>.from(e)),
+            (e) =>
+                PickedAudioCandidate.fromJson(Map<String, dynamic>.from(e)),
           )
           .where((c) => c.filePath.isNotEmpty)
           .toList();
@@ -545,7 +460,7 @@ class MuseumController extends ChangeNotifier {
 
       final loadedClips = ((data['revivalClips'] as List?) ?? [])
           .map((e) => RevivalClipModel.fromJson(Map<String, dynamic>.from(e)))
-          .where((c) => c.layers.isNotEmpty)
+          .where((c) => c.sourceFilePath.isNotEmpty)
           .toList();
       revivalClips
         ..clear()
@@ -575,75 +490,7 @@ class MuseumController extends ChangeNotifier {
     notifyListeners();
   }
 
-  // =========================================================================
-  // 選択削除モード制御（全モード共通・タブ/モード切替ロック）
-  // =========================================================================
-
-  void enterSelectionDeleteMode() {
-    if (isSelectionDeleteMode) return;
-    isSelectionDeleteMode = true;
-    _selectedDeleteIds.clear();
-    notifyListeners();
-  }
-
-  void exitSelectionDeleteMode() {
-    isSelectionDeleteMode = false;
-    _selectedDeleteIds.clear();
-    notifyListeners();
-  }
-
-  void toggleDeleteSelection(String itemId) {
-    if (!isSelectionDeleteMode) return;
-    if (_selectedDeleteIds.contains(itemId)) {
-      _selectedDeleteIds.remove(itemId);
-    } else {
-      _selectedDeleteIds.add(itemId);
-    }
-    notifyListeners();
-  }
-
-  Future<void> confirmSelectionDelete() async {
-    if (_selectedDeleteIds.isEmpty) {
-      exitSelectionDeleteMode();
-      return;
-    }
-
-    final targetIds = Set<String>.from(_selectedDeleteIds);
-    isSelectionDeleteMode = false;
-    _selectedDeleteIds.clear();
-
-    if (currentMode == PlayMode.revival) {
-      for (final id in targetIds) {
-        if (playingRevivalClipId == id) {
-          playingRevivalClipId = null;
-          _revivalTimer?.cancel();
-          await _stopLayerPlayers();
-          await _stopAllPlaybacks();
-        }
-      }
-      revivalClips.removeWhere((c) => targetIds.contains(c.id));
-    } else {
-      for (final id in targetIds) {
-        await _stopPlaybackByButtonId(id);
-        await releaseDjKey(id);
-        await _stopDjTimedSessionsByButtonId(id);
-        await _disposePreloadedDjPlayers(onlyButtonId: id);
-        _autoQueueButtonIds.removeWhere((qId) => qId == id);
-        if (_autoSingleTargetButtonId == id) {
-          _autoSingleTargetButtonId = null;
-        }
-      }
-      for (final lbl in [...standardLabels, ...djLabels]) {
-        lbl.buttons.removeWhere((b) => targetIds.contains(b.id));
-      }
-    }
-
-    await _saveToStorage();
-    notifyListeners();
-  }
-
   Future<void> selectLabel(String labelId) async {
-    if (isSelectionDeleteMode) return;
     if (currentLabel.id == labelId) return;
     await stopAllPlayback();
     if (currentMode == PlayMode.dj) {
@@ -652,9 +499,7 @@ class MuseumController extends ChangeNotifier {
     } else {
       activeStandardLabelId = labelId;
       if (currentMode == PlayMode.autoTimer) {
-        _resetAutoTimerState(
-          waitForUserTap: autoTimerPattern == AutoTimerPattern.singleRepeat,
-        );
+        _restartAutoTimer();
       }
     }
     await _saveToStorage();
@@ -673,30 +518,26 @@ class MuseumController extends ChangeNotifier {
         : await monetization.showRewardedAdForNewTab();
     if (!ok) return;
 
-    final id = 'lbl_${DateTime.now().millisecondsSinceEpoch}';
-    final capacity = fullCapacityPurchase ? maxButtonsPerTab : defaultOwnedPerTab;
+    final isDj = currentMode == PlayMode.dj;
+    final newId =
+        'lbl_${isDj ? 'dj' : 'std'}_${DateTime.now().millisecondsSinceEpoch}';
+    final newLabel = LabelModel(
+      id: newId,
+      name: trimmed,
+      isDjTab: isDj,
+      ownedCapacity: fullCapacityPurchase ? maxButtonsPerTab : defaultOwnedPerTab,
+      buttons: [],
+    );
 
-    if (currentMode == PlayMode.dj) {
-      djLabels.add(
-        LabelModel(
-          id: id,
-          name: trimmed,
-          isDjTab: true,
-          ownedCapacity: capacity,
-        ),
-      );
-      activeDjLabelId = id;
+    if (isDj) {
+      djLabels.add(newLabel);
+      activeDjLabelId = newId;
+      preloadCurrentDjTabButtons();
     } else {
-      standardLabels.add(
-        LabelModel(
-          id: id,
-          name: trimmed,
-          isDjTab: false,
-          ownedCapacity: capacity,
-        ),
-      );
-      activeStandardLabelId = id;
+      standardLabels.add(newLabel);
+      activeStandardLabelId = newId;
     }
+
     await _saveToStorage();
     notifyListeners();
   }
@@ -713,14 +554,14 @@ class MuseumController extends ChangeNotifier {
     if (fullPurchase) {
       lbl.ownedCapacity = maxButtonsPerTab;
     } else {
-      lbl.ownedCapacity = min(maxButtonsPerTab, lbl.ownedCapacity + 2).toInt();
+      lbl.ownedCapacity = min(maxButtonsPerTab, lbl.ownedCapacity + 2);
     }
     await _saveToStorage();
     notifyListeners();
   }
 
-  void setGridColumns(int columns) {
-    currentLabel.gridColumns = columns.clamp(2, 4).toInt();
+  void setGridColumns(int cols) {
+    currentLabel.gridColumns = cols.clamp(2, 4).toInt();
     _saveToStorage();
     notifyListeners();
   }
@@ -787,28 +628,28 @@ class MuseumController extends ChangeNotifier {
       return false;
     }
 
-    final isDj = lbl.isDjTab;
+    final trimmed = title.trim();
     final safeStart = max(0, rangeStartMs);
     final safeEnd = _normalizeEndMs(safeStart, rangeEndMs, candidate.durationMs);
-
-    final trimmed = title.trim();
-    final button = SoundButtonModel(
+    final btn = SoundButtonModel(
       id: 'btn_${DateTime.now().microsecondsSinceEpoch}',
       labelId: lbl.id,
       title: trimmed.isEmpty ? candidate.title : trimmed,
       filePath: candidate.filePath,
       durationMs: candidate.durationMs,
       isAsset: candidate.isAsset,
-      dopagakiRandom: isDj ? false : dopagakiRandom,
+      dopagakiRandom: lbl.isDjTab ? false : dopagakiRandom,
       rangeStartMs: safeStart,
       rangeEndMs: safeEnd,
       volume: volume.clamp(0.0, 1.0),
-      djPlayType: isDj ? djPlayType : DjButtonPlayType.hold,
+      djPlayType: djPlayType,
       djTouchDurationMs: max(100, djTouchDurationMs),
     );
 
-    lbl.buttons.add(button);
-    if (isDj) unawaited(preloadDjKey(button));
+    lbl.buttons.add(btn);
+    if (lbl.isDjTab) {
+      unawaited(preloadDjKey(btn));
+    }
     await _saveToStorage();
     notifyListeners();
     return true;
@@ -847,7 +688,8 @@ class MuseumController extends ChangeNotifier {
           final safeStart = max(0, rangeStartMs);
           btn.dopagakiRandom = lbl.isDjTab ? false : dopagakiRandom;
           btn.rangeStartMs = safeStart;
-          btn.rangeEndMs = _normalizeEndMs(safeStart, rangeEndMs, btn.durationMs);
+          btn.rangeEndMs =
+              _normalizeEndMs(safeStart, rangeEndMs, btn.durationMs);
           btn.volume = volume.clamp(0.0, 1.0);
           if (lbl.isDjTab) {
             if (djPlayType != null) {
@@ -870,10 +712,6 @@ class MuseumController extends ChangeNotifier {
     await releaseDjKey(buttonId);
     await _stopDjTimedSessionsByButtonId(buttonId);
     await _disposePreloadedDjPlayers(onlyButtonId: buttonId);
-    _autoQueueButtonIds.removeWhere((id) => id == buttonId);
-    if (_autoSingleTargetButtonId == buttonId) {
-      _autoSingleTargetButtonId = null;
-    }
     for (final lbl in [...standardLabels, ...djLabels]) {
       lbl.buttons.removeWhere((b) => b.id == buttonId);
     }
@@ -881,397 +719,69 @@ class MuseumController extends ChangeNotifier {
     notifyListeners();
   }
 
-  // =========================================================================
-  // 自動タイマー5パターン制御
-  // =========================================================================
-
-  Future<void> cycleAutoTimerPattern() async {
-    final values = AutoTimerPattern.values;
-    final nextIdx = (values.indexOf(autoTimerPattern) + 1) % values.length;
-    autoTimerPattern = values[nextIdx];
-
-    await _stopAllPlaybacks();
-    _stopAutoTimersOnly();
-    _autoSingleTargetButtonId = null;
-    _autoQueueButtonIds.clear();
-    _autoCycleStartedAt = null;
-    _currentAutoPlayingButtonId = null;
-    _currentAutoButtonHasDopagaki = false;
-
-    notifyListeners();
-  }
-
-  void _stopAutoTimersOnly() {
-    _autoStepTimer?.cancel();
-    _autoStepTimer = null;
-    _autoCycleTimer?.cancel();
-    _autoCycleTimer = null;
-  }
-
-  void _resetAutoTimerState({required bool waitForUserTap}) {
-    _stopAutoTimersOnly();
-    _autoQueueButtonIds.clear();
-    _autoCycleStartedAt = null;
-    _currentAutoPlayingButtonId = null;
-    _currentAutoButtonHasDopagaki = false;
-    if (waitForUserTap) {
-      _autoSingleTargetButtonId = null;
-    }
-  }
-
-  int get _autoIntervalMs => max(3000, autoIntervalSec * 1000);
-
-  void _buildQueueFromAnchor(SoundButtonModel anchor) {
-    final btns = currentLabel.buttons;
-    _autoQueueButtonIds.clear();
-    if (btns.isEmpty) return;
-
-    final startIdx = btns.indexWhere((b) => b.id == anchor.id);
-    if (startIdx == -1) return;
-
-    if (autoTimerPattern == AutoTimerPattern.sequenceOnce ||
-        autoTimerPattern == AutoTimerPattern.sequenceRepeat) {
-      for (int offset = 1; offset < btns.length; offset++) {
-        final nextBtn = btns[(startIdx + offset) % btns.length];
-        _autoQueueButtonIds.add(nextBtn.id);
-      }
-    } else if (autoTimerPattern == AutoTimerPattern.randomOnce) {
-      final others = [
-        for (final b in btns)
-          if (b.id != anchor.id) b.id,
-      ];
-      others.shuffle(_rng);
-      _autoQueueButtonIds.addAll(others);
-    }
-  }
-
-  Future<void> _onAutoButtonTapped(SoundButtonModel button) async {
-    await _stopAllPlaybacks();
-    _stopAutoTimersOnly();
-
-    if (autoTimerPattern == AutoTimerPattern.singleRepeat) {
-      _autoSingleTargetButtonId = button.id;
-      await _startAutoButtonPlayback(button, isUserInitialTap: true);
-      notifyListeners();
-      return;
-    }
-
-    if (autoTimerPattern == AutoTimerPattern.sequenceOnce ||
-        autoTimerPattern == AutoTimerPattern.sequenceRepeat ||
-        autoTimerPattern == AutoTimerPattern.randomOnce) {
-      _buildQueueFromAnchor(button);
-    }
-
-    await _startAutoButtonPlayback(button, isUserInitialTap: true);
-    notifyListeners();
-  }
-
-  int? _resolveNonDopagakiAutoDurationMs(
-    SoundButtonModel button,
-    int? actualDurationMs,
-    int startMs,
-  ) {
-    final int maxByIntervalMs = _autoIntervalMs;
-    int? targetEndMs = button.rangeEndMs ?? actualDurationMs;
-    if (targetEndMs != null && actualDurationMs != null) {
-      targetEndMs = min<int>(targetEndMs, actualDurationMs);
-    }
-    if (targetEndMs != null && targetEndMs > startMs) {
-      final spanMs = targetEndMs - startMs;
-      return min<int>(spanMs, maxByIntervalMs);
-    }
-    return maxByIntervalMs;
-  }
-
-  Future<void> _startAutoButtonPlayback(
-    SoundButtonModel button, {
-    required bool isUserInitialTap,
-  }) async {
-    _stopAutoTimersOnly();
-    _currentAutoPlayingButtonId = button.id;
-    _currentAutoButtonHasDopagaki = button.dopagakiRandom;
-
-    final vol = button.volume.clamp(0.0, 1.0).toDouble();
-
-    while (_activePlaybacks.length >= maxConcurrentPlayers) {
-      final oldest = _activePlaybacks.removeAt(0);
-      oldest.stopTimer?.cancel();
-      await oldest.player.dispose();
-    }
-
-    final player = AudioPlayer();
-    try {
-      final loadedDur = await _setAudioSource(
-        player,
-        filePath: button.filePath,
-        isAsset: button.isAsset,
-      );
-      final int? actualDurationMs = player.duration?.inMilliseconds ??
-          loadedDur?.inMilliseconds ??
-          button.durationMs;
-
-      final startMs = _resolveStartMs(button, actualDurationMs);
-
-      _recordPlaybackEvent(
-        title: button.title,
-        filePath: button.filePath,
-        isAsset: button.isAsset,
-        startMs: startMs,
-        maxDurationMs: _autoIntervalMs,
-        volume: vol,
-      );
-
-      final playback = _ActivePlayback(
-        player: player,
-        buttonId: button.id,
-        startMs: startMs,
-      );
-
-      await player.setVolume(vol);
-      await player.setLoopMode(LoopMode.off);
-      await player.seek(Duration(milliseconds: startMs));
-      _activePlaybacks.add(playback);
-      _emitGlitch(button.id);
-      unawaited(player.play());
-
-      if (button.dopagakiRandom) {
-        if (isUserInitialTap || _autoCycleStartedAt == null) {
-          _autoCycleStartedAt = DateTime.now();
-        }
-        final elapsedMs =
-            DateTime.now().difference(_autoCycleStartedAt!).inMilliseconds;
-        final remainingCycleMs = max(100, _autoIntervalMs - elapsedMs);
-
-        int? segEndMs = button.rangeEndMs ?? actualDurationMs;
-        if (segEndMs != null && actualDurationMs != null) {
-          segEndMs = min<int>(segEndMs, actualDurationMs);
-        }
-        final int segSpanMs = (segEndMs != null && segEndMs > startMs)
-            ? min<int>(segEndMs - startMs, remainingCycleMs)
-            : remainingCycleMs;
-
-        playback.stopTimer = Timer(
-          Duration(milliseconds: max(100, segSpanMs)),
-          () {
-            unawaited(_handleDopagakiSegmentTick(button));
-          },
-        );
-      } else {
-        _autoCycleStartedAt = null;
-        final int playMs = max(
-          100,
-          _resolveNonDopagakiAutoDurationMs(button, actualDurationMs, startMs) ??
-              _autoIntervalMs,
-        );
-        playback.stopTimer = Timer(Duration(milliseconds: playMs), () {
-          unawaited(_advanceToNextAutoButton());
-        });
-      }
-    } catch (_) {
-      await player.dispose();
-    }
-  }
-
-  Future<void> _handleDopagakiSegmentTick(SoundButtonModel button) async {
-    if (currentMode != PlayMode.autoTimer ||
-        _currentAutoPlayingButtonId != button.id) {
-      return;
-    }
-
-    final startedAt = _autoCycleStartedAt ?? DateTime.now();
-    final elapsedMs = DateTime.now().difference(startedAt).inMilliseconds;
-
-    if (elapsedMs >= _autoIntervalMs) {
-      _autoCycleStartedAt = null;
-      await _advanceToNextAutoButton();
-      return;
-    }
-
-    await _stopAllPlaybacks();
-    await _startAutoButtonPlayback(button, isUserInitialTap: false);
-    notifyListeners();
-  }
-
-  SoundButtonModel? _pickNextAutoButton() {
-    final btns = currentLabel.buttons;
-    if (btns.isEmpty) return null;
-
-    switch (autoTimerPattern) {
-      case AutoTimerPattern.singleRepeat:
-        if (_autoSingleTargetButtonId == null) return null;
-        return btns.firstWhere(
-          (b) => b.id == _autoSingleTargetButtonId,
-          orElse: () => btns.first,
-        );
-
-      case AutoTimerPattern.sequenceOnce:
-        while (_autoQueueButtonIds.isNotEmpty) {
-          final nextId = _autoQueueButtonIds.removeAt(0);
-          final idx = btns.indexWhere((b) => b.id == nextId);
-          if (idx != -1) return btns[idx];
-        }
-        return null;
-
-      case AutoTimerPattern.sequenceRepeat:
-        if (_autoQueueButtonIds.isEmpty) {
-          final currentId = _currentAutoPlayingButtonId;
-          final currentIdx = currentId != null
-              ? btns.indexWhere((b) => b.id == currentId)
-              : -1;
-          final baseIdx = currentIdx >= 0 ? currentIdx : -1;
-          for (int offset = 1; offset <= btns.length; offset++) {
-            _autoQueueButtonIds.add(btns[(baseIdx + offset) % btns.length].id);
-          }
-        }
-        while (_autoQueueButtonIds.isNotEmpty) {
-          final nextId = _autoQueueButtonIds.removeAt(0);
-          final idx = btns.indexWhere((b) => b.id == nextId);
-          if (idx != -1) return btns[idx];
-        }
-        return btns.first;
-
-      case AutoTimerPattern.randomOnce:
-        while (_autoQueueButtonIds.isNotEmpty) {
-          final nextId = _autoQueueButtonIds.removeAt(0);
-          final idx = btns.indexWhere((b) => b.id == nextId);
-          if (idx != -1) return btns[idx];
-        }
-        return null;
-
-      case AutoTimerPattern.randomRepeat:
-        return btns[_rng.nextInt(btns.length)];
-    }
-  }
-
-  Future<void> _advanceToNextAutoButton() async {
-    if (currentMode != PlayMode.autoTimer) return;
-    await _stopAllPlaybacks();
-
-    final nextBtn = _pickNextAutoButton();
-    if (nextBtn == null) {
-      _stopAutoTimersOnly();
-      _currentAutoPlayingButtonId = null;
-      _currentAutoButtonHasDopagaki = false;
-      notifyListeners();
-      return;
-    }
-
-    await _startAutoButtonPlayback(nextBtn, isUserInitialTap: true);
-    notifyListeners();
-  }
-
-  // =========================================================================
-  // モード切替・試聴・通常ボタン再生
-  // =========================================================================
-
   Future<bool> setPlayMode(PlayMode mode) async {
-    if (isSelectionDeleteMode) return false;
-    if (currentMode == mode) return false;
-
-    bool shouldOpenClipping = false;
-    if (isRecordingBuffer) {
-      stopBufferRecording();
-      shouldOpenClipping = true;
-    }
-
-    await stopAllPlayback();
+    final prevMode = currentMode;
     currentMode = mode;
-    _resetAutoTimerState(waitForUserTap: true);
+    await stopAllPlayback();
 
     if (mode == PlayMode.dj) {
       preloadCurrentDjTabButtons();
+    } else if (prevMode == PlayMode.dj) {
+      unawaited(_disposePreloadedDjPlayers());
+    }
+
+    if (mode == PlayMode.autoTimer) {
+      _restartAutoTimer();
     }
 
     notifyListeners();
-    return shouldOpenClipping;
+    return false;
   }
 
   void setAutoIntervalSec(int sec) {
-    autoIntervalSec = sec.clamp(3, 300).toInt();
-    if (currentMode == PlayMode.autoTimer &&
-        _currentAutoPlayingButtonId != null &&
-        _currentAutoButtonHasDopagaki) {
-      _autoCycleStartedAt = DateTime.now();
-      final btn = findButtonById(_currentAutoPlayingButtonId!);
-      if (btn != null) {
-        unawaited(_restartCurrentDopagakiWithNewInterval(btn));
-      }
+    autoIntervalSec = sec.clamp(3, 120);
+    if (currentMode == PlayMode.autoTimer) {
+      _restartAutoTimer();
     }
     notifyListeners();
   }
 
-  Future<void> _restartCurrentDopagakiWithNewInterval(
-    SoundButtonModel button,
-  ) async {
-    if (currentMode != PlayMode.autoTimer) return;
-    await _stopAllPlaybacks();
-    await _startAutoButtonPlayback(button, isUserInitialTap: true);
-    notifyListeners();
-  }
-
-  void _emitGlitch(String buttonId) {
-    lastGlitchedButtonId = buttonId;
-    glitchNonce++;
-  }
-
   Future<void> previewAudio({
-    required String? filePath,
-    bool isAsset = false,
+    required String filePath,
+    required bool isAsset,
     required int seekMs,
     required double volume,
     int? durationMs,
   }) async {
-    if (filePath == null || filePath.isEmpty) return;
-    await stopAllPlayback();
-    await stopPreviewPlayback();
-
-    final safeSeek = max(0, seekMs).toInt();
-    final safeVol = volume.clamp(0.0, 1.0).toDouble();
-
+    _previewStopTimer?.cancel();
     try {
-      final loadedDur = await _setAudioSource(
+      await _previewPlayer.stop();
+      await _setAudioSource(
         _previewPlayer,
         filePath: filePath,
         isAsset: isAsset,
       );
-      await _previewPlayer.setVolume(safeVol);
-      await _previewPlayer.setSpeed(1.0);
-      await _previewPlayer.seek(Duration(milliseconds: safeSeek));
+      await _previewPlayer.setVolume(volume.clamp(0.0, 1.0));
+      await _previewPlayer.setLoopMode(LoopMode.off);
+      await _previewPlayer.seek(Duration(milliseconds: max(0, seekMs)));
       unawaited(_previewPlayer.play());
 
-      final totalMs =
-          _previewPlayer.duration?.inMilliseconds ?? loadedDur?.inMilliseconds;
-      int? stopAfterMs = durationMs;
-      if (stopAfterMs == null && totalMs != null && totalMs > safeSeek) {
-        stopAfterMs = totalMs - safeSeek;
-      }
-
-      if (stopAfterMs != null && stopAfterMs > 0) {
-        _previewStopTimer = Timer(
-          Duration(milliseconds: max(200, stopAfterMs)),
-          () {
-            stopPreviewPlayback();
-          },
-        );
-      }
+      final ms = durationMs ?? 2000;
+      _previewStopTimer = Timer(Duration(milliseconds: max(200, ms)), () {
+        unawaited(stopPreviewPlayback());
+      });
     } catch (_) {}
   }
 
   Future<void> stopPreviewPlayback() async {
     _previewStopTimer?.cancel();
     _previewStopTimer = null;
-    await _stopLayerPlayers();
     try {
       await _previewPlayer.stop();
     } catch (_) {}
   }
 
   Future<void> onButtonTapped(SoundButtonModel button) async {
-    if (isSelectionDeleteMode) {
-      toggleDeleteSelection(button.id);
-      return;
-    }
-
     await stopPreviewPlayback();
     await _pulseFeedback();
 
@@ -1294,7 +804,10 @@ class MuseumController extends ChangeNotifier {
         break;
 
       case PlayMode.autoTimer:
-        await _onAutoButtonTapped(button);
+        await _stopAllPlaybacks();
+        await _playConfiguredButton(button);
+        _emitGlitch(button.id);
+        _restartAutoTimer();
         break;
 
       case PlayMode.dj:
@@ -1311,14 +824,9 @@ class MuseumController extends ChangeNotifier {
     notifyListeners();
   }
 
-  // =========================================================================
-  // DJボタン再生（押している間再生 / 指定時間重ね再生）
-  // =========================================================================
-
-  Future<void> handleDjPointerMove(int pointerId, String? targetButtonId) async {
-    if (isSelectionDeleteMode) return;
+  void handleDjPointerMove(int pointerId, String? hoveredButtonId) {
     final prevId = _djPointerToButtonId[pointerId];
-    if (prevId == targetButtonId) return;
+    if (prevId == hoveredButtonId) return;
 
     if (prevId != null) {
       _djPointerToButtonId.remove(pointerId);
@@ -1326,15 +834,19 @@ class MuseumController extends ChangeNotifier {
       if (prevBtn != null &&
           prevBtn.djPlayType == DjButtonPlayType.hold &&
           !_djPointerToButtonId.values.contains(prevId)) {
-        await releaseDjKey(prevId);
+        unawaited(releaseDjKey(prevId));
       }
     }
 
-    if (targetButtonId != null) {
-      _djPointerToButtonId[pointerId] = targetButtonId;
-      final btn = findButtonById(targetButtonId);
+    if (hoveredButtonId != null) {
+      _djPointerToButtonId[pointerId] = hoveredButtonId;
+      final btn = findButtonById(hoveredButtonId);
       if (btn != null) {
-        await pressDjKey(btn);
+        if (btn.djPlayType == DjButtonPlayType.timed) {
+          unawaited(_triggerDjTimedOverlay(btn));
+        } else {
+          unawaited(pressDjKey(btn));
+        }
       }
     }
   }
@@ -1412,79 +924,75 @@ class MuseumController extends ChangeNotifier {
       return;
     }
 
-    if (_pressedDjButtonIds.contains(button.id)) return;
     unawaited(stopPreviewPlayback());
+    unawaited(_pulseFeedback());
+    _emitGlitch(button.id);
 
-    while (_pressedDjButtonIds.length >= maxConcurrentPlayers) {
-      final oldestId = _pressedDjButtonIds.first;
-      await releaseDjKey(oldestId);
+    if (_pressedDjButtonIds.contains(button.id)) {
+      notifyListeners();
+      return;
+    }
+
+    if (!_djKeyPlayers.containsKey(button.id)) {
+      while (_djKeyPlayers.length >= maxConcurrentPlayers) {
+        final oldestId = _djKeyPlayers.keys.first;
+        await releaseDjKey(oldestId);
+      }
     }
 
     _pressedDjButtonIds.add(button.id);
-    unawaited(_pulseFeedback());
-    _emitGlitch(button.id);
-    notifyListeners();
+    _djKeyEndTimers.remove(button.id)?.cancel();
 
     final startMs = max(0, button.rangeStartMs);
-    final endMs = button.rangeEndMs;
     final vol = button.volume.clamp(0.0, 1.0).toDouble();
+    final maxHoldMs = (button.rangeEndMs != null && button.rangeEndMs! > startMs)
+        ? max(200, button.rangeEndMs! - startMs)
+        : 30000;
 
     _recordPlaybackEvent(
       title: button.title,
       filePath: button.filePath,
       isAsset: button.isAsset,
       startMs: startMs,
-      maxDurationMs: (endMs != null && endMs > startMs)
-          ? (endMs - startMs)
-          : maxClipDurationSec * 1000,
+      maxDurationMs: maxHoldMs,
       volume: vol,
     );
 
     final preloaded = _djPreloadedPlayers.remove(button.id);
-    if (preloaded != null) {
-      _djKeyPlayers[button.id] = preloaded;
-      try {
-        await preloaded.setVolume(vol);
-        await preloaded.setLoopMode(LoopMode.off);
-        await preloaded.seek(Duration(milliseconds: startMs));
-        unawaited(preloaded.play());
-      } catch (_) {
-        _djKeyPlayers.remove(button.id);
-        _pressedDjButtonIds.remove(button.id);
-        await preloaded.dispose();
-        notifyListeners();
-        return;
-      }
-    } else {
-      final player = AudioPlayer();
-      _djKeyPlayers[button.id] = player;
-      try {
+    final player = preloaded ?? AudioPlayer();
+    _djKeyPlayers[button.id] = player;
+
+    try {
+      if (preloaded == null) {
         await _setAudioSource(
           player,
           filePath: button.filePath,
           isAsset: button.isAsset,
         );
-        await player.setVolume(vol);
-        await player.setLoopMode(LoopMode.off);
-        await player.seek(Duration(milliseconds: startMs));
-        unawaited(player.play());
-      } catch (_) {
-        _djKeyPlayers.remove(button.id);
-        _pressedDjButtonIds.remove(button.id);
-        await player.dispose();
-        notifyListeners();
-        return;
       }
-    }
+      await player.setVolume(vol);
+      await player.setLoopMode(LoopMode.off);
+      await player.setSpeed(1.0);
+      await player.seek(Duration(milliseconds: startMs));
 
-    if (endMs != null && endMs > startMs) {
-      _djKeyEndTimers[button.id]?.cancel();
-      _djKeyEndTimers[button.id] = Timer(
-        Duration(milliseconds: endMs - startMs),
-        () {
-          releaseDjKey(button.id);
-        },
-      );
+      if (button.rangeEndMs != null && button.rangeEndMs! > startMs) {
+        final spanMs = button.rangeEndMs! - startMs;
+        _djKeyEndTimers[button.id] = Timer(
+          Duration(milliseconds: spanMs),
+          () {
+            unawaited(releaseDjKey(button.id));
+          },
+        );
+      }
+
+      notifyListeners();
+      unawaited(player.play());
+    } catch (_) {
+      _djKeyEndTimers.remove(button.id)?.cancel();
+      _pressedDjButtonIds.remove(button.id);
+      _djKeyPlayers.remove(button.id);
+      await player.dispose();
+      notifyListeners();
     }
 
     unawaited(preloadDjKey(button));
@@ -1626,10 +1134,6 @@ class MuseumController extends ChangeNotifier {
     await _stopAllDjTimedSessions();
   }
 
-  // =========================================================================
-  // 再生履歴（最大60秒）＆ 時間軸ベースひとまとめ切り抜き（最大15秒）
-  // =========================================================================
-
   void _recordPlaybackEvent({
     required String title,
     required String filePath,
@@ -1644,285 +1148,42 @@ class MuseumController extends ChangeNotifier {
         ? max(0, now.difference(_recordingStartedAt!).inMilliseconds)
         : 0;
     final spanMs = max(1000, min(maxDurationMs, maxClipDurationSec * 1000));
-
     _recordedEvents.add(
       RecordedAudioEvent(
         title: title,
         filePath: filePath,
         isAsset: isAsset,
-        startMs: max(0, startMs),
-        endMs: max(0, startMs) + spanMs,
-        volume: volume.clamp(0.0, 1.0),
+        startMs: startMs,
+        endMs: startMs + spanMs,
+        volume: volume,
         recordedAtOffsetMs: offsetMs,
       ),
     );
   }
 
-  void startBufferRecording() {
-    if (currentMode == PlayMode.revival || isRecordingBuffer) return;
-    isRecordingBuffer = true;
-    recordedBufferSec = 0;
-    _lastSavedClipStartMs = null;
-    _lastSavedClipEndMs = null;
-    _recordingStartedAt = DateTime.now();
-    _recordedEvents.clear();
-    _recordingTimer?.cancel();
-    _recordingTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (recordedBufferSec + 1 >= maxRecordingBufferSec) {
-        recordedBufferSec = maxRecordingBufferSec;
-        stopBufferRecording();
-        notifyListeners();
-        return;
-      }
-      recordedBufferSec++;
-      notifyListeners();
-    });
-    notifyListeners();
-  }
-
-  void stopBufferRecording() {
-    _recordingTimer?.cancel();
-    _recordingTimer = null;
-    isRecordingBuffer = false;
-    notifyListeners();
-  }
-
   bool toggleBufferRecording() {
-    if (currentMode == PlayMode.revival) return isRecordingBuffer;
     if (!isRecordingBuffer) {
-      startBufferRecording();
+      isRecordingBuffer = true;
+      recordedBufferSec = 0;
+      _recordingStartedAt = DateTime.now();
+      _recordedEvents.clear();
+      _recordingTimer?.cancel();
+      _recordingTimer = Timer.periodic(const Duration(seconds: 1), (t) {
+        recordedBufferSec++;
+        if (recordedBufferSec >= maxRecordingBufferSec) {
+          t.cancel();
+          isRecordingBuffer = false;
+        }
+        notifyListeners();
+      });
+      notifyListeners();
       return true;
     } else {
-      stopBufferRecording();
+      _recordingTimer?.cancel();
+      isRecordingBuffer = false;
+      notifyListeners();
       return false;
     }
-  }
-
-  List<RecordedAudioEvent> eventsInTimelineWindow({
-    required int startRelMs,
-    required int endRelMs,
-    List<RecordedAudioEvent>? sourceEvents,
-  }) {
-    final pool = sourceEvents ?? _recordedEvents;
-    final winStart = max(0, startRelMs);
-    final winEnd = max(winStart + 100, endRelMs);
-    return pool.where((ev) {
-      final evStart = ev.recordedAtOffsetMs;
-      final evEnd = evStart + max(500, ev.endMs - ev.startMs);
-      return evStart < winEnd && evEnd > winStart;
-    }).toList();
-  }
-
-  bool isClipRangeAlreadySaved({
-    required int startMs,
-    required int endMs,
-  }) {
-    return _lastSavedClipStartMs == startMs && _lastSavedClipEndMs == endMs;
-  }
-
-  Future<void> saveTimelineClip({
-    required String title,
-    required int startRelMs,
-    required int endRelMs,
-    required double volume,
-  }) async {
-    final safeStart = max(0, startRelMs);
-    final maxAllowedEnd = safeStart + maxClipDurationSec * 1000;
-    final safeEnd = endRelMs.clamp(safeStart + 500, maxAllowedEnd).toInt();
-
-    if (isClipRangeAlreadySaved(startMs: safeStart, endMs: safeEnd)) {
-      return;
-    }
-
-    final layers = eventsInTimelineWindow(
-      startRelMs: safeStart,
-      endRelMs: safeEnd,
-    );
-
-    _lastSavedClipStartMs = safeStart;
-    _lastSavedClipEndMs = safeEnd;
-
-    final clip = RevivalClipModel(
-      id: 'clip_${DateTime.now().microsecondsSinceEpoch}',
-      title: title.trim().isEmpty
-          ? '切り抜き ${((safeEnd - safeStart) / 1000).toStringAsFixed(1)}s'
-          : title.trim(),
-      volume: volume.clamp(0.0, 1.0),
-      isNew: true,
-      startRelMs: safeStart,
-      endRelMs: safeEnd,
-      layers: layers.isNotEmpty
-          ? layers
-          : (_recordedEvents.isNotEmpty ? [_recordedEvents.last] : []),
-    );
-
-    revivalClips.insert(0, clip);
-    await _saveToStorage();
-    notifyListeners();
-  }
-
-  void clearRecordedBuffer() {
-    recordedBufferSec = 0;
-    _lastSavedClipStartMs = null;
-    _lastSavedClipEndMs = null;
-    _recordingStartedAt = null;
-    _recordedEvents.clear();
-    notifyListeners();
-  }
-
-  Future<void> _stopLayerPlayers() async {
-    for (final t in _layerTimers) {
-      t.cancel();
-    }
-    _layerTimers.clear();
-
-    final players = List<AudioPlayer>.from(_layerPlayers);
-    _layerPlayers.clear();
-    for (final p in players) {
-      try {
-        await p.stop();
-      } catch (_) {}
-      await p.dispose();
-    }
-  }
-
-  Future<void> _playMultiLayerWindow({
-    required List<RecordedAudioEvent> layers,
-    required int windowStartRelMs,
-    required int windowEndRelMs,
-    required double masterVolume,
-  }) async {
-    await _stopLayerPlayers();
-    final spanMs = max(200, windowEndRelMs - windowStartRelMs);
-    final safeMasterVol = masterVolume.clamp(0.0, 1.0).toDouble();
-
-    for (final ev in layers) {
-      final evStartRel = ev.recordedAtOffsetMs;
-      final evDurationMs = max(200, ev.endMs - ev.startMs);
-      final evEndRel = evStartRel + evDurationMs;
-
-      final overlapStartRel = max(windowStartRelMs, evStartRel);
-      final overlapEndRel = min(windowEndRelMs, evEndRel);
-      if (overlapEndRel <= overlapStartRel) continue;
-
-      final delayMs = max(0, overlapStartRel - windowStartRelMs);
-      final seekOffsetWithinEventMs = max(0, overlapStartRel - evStartRel);
-      final playMs = max(150, overlapEndRel - overlapStartRel);
-      final layerVol =
-          (ev.volume.clamp(0.0, 1.0) * safeMasterVol).clamp(0.0, 1.0).toDouble();
-
-      Future<void> launchOne() async {
-        final player = AudioPlayer();
-        _layerPlayers.add(player);
-        try {
-          await _setAudioSource(
-            player,
-            filePath: ev.filePath,
-            isAsset: ev.isAsset,
-          );
-          await player.setVolume(layerVol);
-          await player.setLoopMode(LoopMode.off);
-          await player.seek(
-            Duration(milliseconds: ev.startMs + seekOffsetWithinEventMs),
-          );
-          unawaited(player.play());
-
-          final stopT = Timer(Duration(milliseconds: playMs), () async {
-            _layerPlayers.remove(player);
-            try {
-              await player.stop();
-            } catch (_) {}
-            await player.dispose();
-          });
-          _layerTimers.add(stopT);
-        } catch (_) {
-          _layerPlayers.remove(player);
-          await player.dispose();
-        }
-      }
-
-      if (delayMs == 0) {
-        unawaited(launchOne());
-      } else {
-        final startT = Timer(Duration(milliseconds: delayMs), () {
-          unawaited(launchOne());
-        });
-        _layerTimers.add(startT);
-      }
-    }
-
-    final masterStop = Timer(Duration(milliseconds: spanMs), () async {
-      await _stopLayerPlayers();
-      if (playingRevivalClipId != null) {
-        playingRevivalClipId = null;
-        notifyListeners();
-      }
-    });
-    _layerTimers.add(masterStop);
-  }
-
-  Future<void> previewTimelineRange({
-    required int startRelMs,
-    required int endRelMs,
-    required double volume,
-    List<RecordedAudioEvent>? layers,
-  }) async {
-    await stopAllPlayback();
-    await stopPreviewPlayback();
-
-    final safeStart = max(0, startRelMs);
-    final safeEnd = max(safeStart + 200, endRelMs);
-    final matched = layers ??
-        eventsInTimelineWindow(startRelMs: safeStart, endRelMs: safeEnd);
-
-    if (matched.isNotEmpty) {
-      await _playMultiLayerWindow(
-        layers: matched,
-        windowStartRelMs: safeStart,
-        windowEndRelMs: safeEnd,
-        masterVolume: volume,
-      );
-      return;
-    }
-
-    if (_recordedEvents.isNotEmpty) {
-      final fallback = _recordedEvents.first;
-      await previewAudio(
-        filePath: fallback.filePath,
-        isAsset: fallback.isAsset,
-        seekMs: fallback.startMs,
-        volume: volume,
-        durationMs: min(2500, safeEnd - safeStart),
-      );
-    }
-  }
-
-  Future<void> playRevivalClip(RevivalClipModel clip) async {
-    if (isSelectionDeleteMode) {
-      toggleDeleteSelection(clip.id);
-      return;
-    }
-
-    await stopAllPlayback();
-    await stopPreviewPlayback();
-    await _pulseFeedback();
-
-    if (clip.layers.isEmpty) return;
-
-    if (clip.isNew) {
-      clip.isNew = false;
-      await _saveToStorage();
-    }
-
-    playingRevivalClipId = clip.id;
-    notifyListeners();
-
-    await _playMultiLayerWindow(
-      layers: clip.layers,
-      windowStartRelMs: clip.startRelMs,
-      windowEndRelMs: clip.startRelMs + clip.durationMs,
-      masterVolume: clip.volume,
-    );
   }
 
   void updateRevivalClip(
@@ -1946,7 +1207,6 @@ class MuseumController extends ChangeNotifier {
     if (playingRevivalClipId == clipId) {
       playingRevivalClipId = null;
       _revivalTimer?.cancel();
-      await _stopLayerPlayers();
       await _stopAllPlaybacks();
     }
     revivalClips.removeWhere((c) => c.id == clipId);
@@ -1954,32 +1214,98 @@ class MuseumController extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> playRevivalClip(RevivalClipModel clip) async {
+    await stopPreviewPlayback();
+    await _pulseFeedback();
+    await stopAllPlayback();
+
+    clip.isNew = false;
+    await _saveToStorage();
+
+    final player = AudioPlayer();
+    final playback = _ActivePlayback(
+      player: player,
+      buttonId: clip.id,
+      startMs: clip.startMs,
+    );
+
+    try {
+      await _setAudioSource(
+        player,
+        filePath: clip.sourceFilePath,
+        isAsset: clip.isAsset,
+      );
+      await player.setVolume(clip.volume.clamp(0.0, 1.0));
+      await player.setLoopMode(LoopMode.off);
+      await player.seek(Duration(milliseconds: max(0, clip.startMs)));
+      _activePlaybacks.add(playback);
+      playingRevivalClipId = clip.id;
+
+      playback.stopTimer = Timer(Duration(milliseconds: clip.durationMs), () {
+        if (playingRevivalClipId == clip.id) {
+          playingRevivalClipId = null;
+        }
+        unawaited(_stopPlaybacks([playback]));
+        notifyListeners();
+      });
+
+      notifyListeners();
+      unawaited(player.play());
+    } catch (_) {
+      playback.stopTimer?.cancel();
+      _activePlaybacks.remove(playback);
+      playingRevivalClipId = null;
+      await player.dispose();
+      notifyListeners();
+    }
+  }
+
   Future<void> stopAllPlayback() async {
-    _stopAutoTimersOnly();
-    _currentAutoPlayingButtonId = null;
-    _currentAutoButtonHasDopagaki = false;
+    _stopAutoTimer();
     _revivalTimer?.cancel();
     playingRevivalClipId = null;
-    await _stopLayerPlayers();
     await _releaseAllDjKeys();
     await _stopAllPlaybacks();
     notifyListeners();
   }
 
-  int _resolveStartMs(SoundButtonModel button, int? totalDurationMs) {
-    final total = totalDurationMs ?? button.durationMs ?? 60000;
-    final startBound =
-        button.rangeStartMs.clamp(0, max(0, total - 300)).toInt();
+  void _restartAutoTimer() {
+    _stopAutoTimer();
+    _autoTimer =
+        Timer.periodic(Duration(seconds: autoIntervalSec), (_) async {
+      final pool = currentLabel.buttons;
+      if (pool.isEmpty) return;
+      final btn = pool[_rng.nextInt(pool.length)];
+      await _stopAllPlaybacks();
+      await _playConfiguredButton(btn);
+      _emitGlitch(btn.id);
+      notifyListeners();
+    });
+  }
 
-    if (button.dopagakiRandom) {
-      final rawEnd = button.rangeEndMs ?? total;
-      final endBound = rawEnd
-          .clamp(startBound + 300, max(startBound + 300, total))
-          .toInt();
-      final span = max(1, endBound - startBound);
-      return startBound + _rng.nextInt(span);
+  void _stopAutoTimer() {
+    _autoTimer?.cancel();
+    _autoTimer = null;
+  }
+
+  int _resolveStartMs(SoundButtonModel button, int? actualDurationMs) {
+    final safeStart = max(0, button.rangeStartMs);
+    if (!button.dopagakiRandom) {
+      return safeStart;
     }
-    return startBound;
+
+    int upperBoundMs = safeStart + 1000;
+    if (button.rangeEndMs != null && button.rangeEndMs! > safeStart) {
+      upperBoundMs = actualDurationMs != null
+          ? min<int>(button.rangeEndMs!, actualDurationMs)
+          : button.rangeEndMs!;
+    } else if (actualDurationMs != null && actualDurationMs > safeStart) {
+      upperBoundMs = actualDurationMs;
+    }
+
+    final span = upperBoundMs - safeStart;
+    if (span <= 200) return safeStart;
+    return safeStart + _rng.nextInt(span);
   }
 
   Future<void> _playConfiguredButton(SoundButtonModel button) async {
@@ -2072,6 +1398,11 @@ class MuseumController extends ChangeNotifier {
     }
   }
 
+  void _emitGlitch(String buttonId) {
+    lastGlitchedButtonId = buttonId;
+    glitchNonce++;
+  }
+
   SoundButtonModel? findButtonById(String buttonId) {
     for (final lbl in [...standardLabels, ...djLabels]) {
       for (final btn in lbl.buttons) {
@@ -2091,11 +1422,10 @@ class MuseumController extends ChangeNotifier {
 
   @override
   void dispose() {
-    _stopAutoTimersOnly();
+    _stopAutoTimer();
     _recordingTimer?.cancel();
     _revivalTimer?.cancel();
     _previewStopTimer?.cancel();
-    unawaited(_stopLayerPlayers());
     for (final t in _djKeyEndTimers.values) {
       t.cancel();
     }

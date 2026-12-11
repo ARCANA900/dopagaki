@@ -480,6 +480,9 @@ class MuseumController extends ChangeNotifier {
 
   bool get hasAnyOwnedCostume => ownedCostumeIds.isNotEmpty;
 
+  List<CostumeAnimalTabInfo> get shopAnimalTabs =>
+      MuseumController.shopAnimalTabs;
+
   List<CostumeItemModel> shopItemsForAnimal(
     String animalId, {
     CostumeCategory? category,

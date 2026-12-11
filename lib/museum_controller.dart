@@ -221,8 +221,8 @@ class RecordedAudioEvent {
   final String title;
   final String filePath;
   final bool isAsset;
-  final int startMs;
-  final int endMs;
+  final int sourceStartMs;
+  final int durationMs;
   final double volume;
   final int recordedAtOffsetMs;
 
@@ -230,11 +230,79 @@ class RecordedAudioEvent {
     required this.title,
     required this.filePath,
     required this.isAsset,
-    required this.startMs,
-    required this.endMs,
+    required this.sourceStartMs,
+    required this.durationMs,
     required this.volume,
     required this.recordedAtOffsetMs,
   });
+
+  int get recordedEndOffsetMs => recordedAtOffsetMs + max<int>(100, durationMs);
+
+  Map<String, dynamic> toJson() => {
+        'title': title,
+        'filePath': filePath,
+        'isAsset': isAsset,
+        'sourceStartMs': sourceStartMs,
+        'durationMs': durationMs,
+        'volume': volume,
+        'recordedAtOffsetMs': recordedAtOffsetMs,
+      };
+
+  factory RecordedAudioEvent.fromJson(Map<String, dynamic> json) {
+    final legacyStart = json['startMs'] as int?;
+    final legacyEnd = json['endMs'] as int?;
+    final resolvedSourceStart = json['sourceStartMs'] as int? ?? legacyStart ?? 0;
+    final resolvedDur = json['durationMs'] as int? ??
+        (legacyEnd != null && legacyStart != null
+            ? max<int>(100, legacyEnd - legacyStart)
+            : 1000);
+    return RecordedAudioEvent(
+      title: json['title'] as String? ?? '音源',
+      filePath: json['filePath'] as String? ?? '',
+      isAsset: json['isAsset'] as bool? ?? false,
+      sourceStartMs: max<int>(0, resolvedSourceStart),
+      durationMs: max<int>(100, resolvedDur),
+      volume: ((json['volume'] as num?)?.toDouble() ?? 1.0).clamp(0.0, 1.0),
+      recordedAtOffsetMs: max<int>(0, json['recordedAtOffsetMs'] as int? ?? 0),
+    );
+  }
+}
+
+class RevivalClipSegment {
+  final String filePath;
+  final bool isAsset;
+  final int sourceStartMs;
+  final int playDurationMs;
+  final int relativeOffsetMs;
+  final double volume;
+
+  RevivalClipSegment({
+    required this.filePath,
+    required this.isAsset,
+    required this.sourceStartMs,
+    required this.playDurationMs,
+    required this.relativeOffsetMs,
+    required this.volume,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'filePath': filePath,
+        'isAsset': isAsset,
+        'sourceStartMs': sourceStartMs,
+        'playDurationMs': playDurationMs,
+        'relativeOffsetMs': relativeOffsetMs,
+        'volume': volume,
+      };
+
+  factory RevivalClipSegment.fromJson(Map<String, dynamic> json) =>
+      RevivalClipSegment(
+        filePath: json['filePath'] as String? ?? '',
+        isAsset: json['isAsset'] as bool? ?? false,
+        sourceStartMs: max<int>(0, json['sourceStartMs'] as int? ?? 0),
+        playDurationMs: max<int>(100, json['playDurationMs'] as int? ?? 500),
+        relativeOffsetMs: max<int>(0, json['relativeOffsetMs'] as int? ?? 0),
+        volume: ((json['volume'] as num?)?.toDouble() ?? 1.0).clamp(0.0, 1.0),
+      );
 }
 
 class RevivalClipModel {
@@ -242,58 +310,77 @@ class RevivalClipModel {
   String title;
   double volume;
   bool isNew;
-  final int startMs;
-  final int endMs;
-  final String sourceFilePath;
-  final bool isAsset;
+  final int totalDurationMs;
+  final List<RevivalClipSegment> segments;
 
   RevivalClipModel({
     required this.id,
     required this.title,
     this.volume = 1.0,
     this.isNew = true,
-    required this.startMs,
-    required this.endMs,
-    required this.sourceFilePath,
-    this.isAsset = false,
+    required this.totalDurationMs,
+    required this.segments,
   });
 
   int get durationMs => max<int>(
         500,
-        min<int>(MuseumController.maxClipDurationSec * 1000, endMs - startMs),
+        min<int>(MuseumController.maxClipDurationSec * 1000, totalDurationMs),
       );
-
-  int get durationSec => max<int>(1, (durationMs / 1000).round());
 
   Map<String, dynamic> toJson() => {
         'id': id,
         'title': title,
         'volume': volume,
         'isNew': isNew,
-        'startMs': startMs,
-        'endMs': endMs,
-        'sourceFilePath': sourceFilePath,
-        'isAsset': isAsset,
+        'totalDurationMs': totalDurationMs,
+        'segments': segments.map((s) => s.toJson()).toList(),
       };
 
   factory RevivalClipModel.fromJson(Map<String, dynamic> json) {
-    final legacyStartSec = json['startSec'] as int?;
-    final legacyEndSec = json['endSec'] as int?;
-    final resolvedStartMs = json['startMs'] as int? ??
-        (legacyStartSec != null ? legacyStartSec * 1000 : 0);
-    final resolvedEndMs = json['endMs'] as int? ??
-        (legacyEndSec != null
-            ? legacyEndSec * 1000
-            : resolvedStartMs + 15000);
+    final rawSegments = (json['segments'] as List?) ?? [];
+    if (rawSegments.isNotEmpty) {
+      final segs = rawSegments
+          .map((e) => RevivalClipSegment.fromJson(Map<String, dynamic>.from(e)))
+          .where((s) => s.filePath.isNotEmpty)
+          .toList();
+      final totalMs = json['totalDurationMs'] as int? ??
+          segs.fold<int>(
+            500,
+            (prev, s) => max<int>(prev, s.relativeOffsetMs + s.playDurationMs),
+          );
+      return RevivalClipModel(
+        id: json['id'] as String,
+        title: json['title'] as String? ?? '無題のクリップ',
+        volume: ((json['volume'] as num?)?.toDouble() ?? 1.0).clamp(0.0, 1.0),
+        isNew: json['isNew'] as bool? ?? false,
+        totalDurationMs: max<int>(500, totalMs),
+        segments: segs,
+      );
+    }
+
+    final legacyStartMs = json['startMs'] as int? ?? 0;
+    final legacyEndMs = json['endMs'] as int? ?? (legacyStartMs + 1500);
+    final legacyPath = json['sourceFilePath'] as String? ?? '';
+    final legacyIsAsset = json['isAsset'] as bool? ?? false;
+    final dur = max<int>(500, legacyEndMs - legacyStartMs);
     return RevivalClipModel(
       id: json['id'] as String,
       title: json['title'] as String? ?? '無題のクリップ',
       volume: ((json['volume'] as num?)?.toDouble() ?? 1.0).clamp(0.0, 1.0),
       isNew: json['isNew'] as bool? ?? false,
-      startMs: resolvedStartMs,
-      endMs: resolvedEndMs,
-      sourceFilePath: json['sourceFilePath'] as String? ?? '',
-      isAsset: json['isAsset'] as bool? ?? false,
+      totalDurationMs: dur,
+      segments: legacyPath.isEmpty
+          ? []
+          : [
+              RevivalClipSegment(
+                filePath: legacyPath,
+                isAsset: legacyIsAsset,
+                sourceStartMs: legacyStartMs,
+                playDurationMs: dur,
+                relativeOffsetMs: 0,
+                volume: 1.0,
+              ),
+            ],
     );
   }
 }
@@ -302,12 +389,14 @@ class _ActivePlayback {
   final AudioPlayer player;
   final String buttonId;
   final int startMs;
+  final int? recordedEventIndex;
   Timer? stopTimer;
 
   _ActivePlayback({
     required this.player,
     required this.buttonId,
     required this.startMs,
+    this.recordedEventIndex,
     this.stopTimer,
   });
 }
@@ -316,12 +405,14 @@ class _ActiveDjTimedSession {
   final String sessionId;
   final String buttonId;
   final AudioPlayer player;
+  final int? recordedEventIndex;
   Timer? stopTimer;
 
   _ActiveDjTimedSession({
     required this.sessionId,
     required this.buttonId,
     required this.player,
+    this.recordedEventIndex,
     this.stopTimer,
   });
 }
@@ -355,7 +446,7 @@ class MuseumController extends ChangeNotifier {
   static const int maxRecordingBufferSec = 60;
   static const int maxClipDurationSec = 15;
   static const int maxDailyPreviewsPerItem = 3;
-  static const String _storageKey = 'dopagaki_museum_state_v12';
+  static const String _storageKey = 'dopagaki_museum_state_v13';
 
   static final RegExp _closedTagPattern = RegExp(r'#[^#\r\n]+#');
   static final RegExp _catTagPattern = RegExp(r'#ねこ#');
@@ -416,6 +507,7 @@ class MuseumController extends ChangeNotifier {
 
   final List<_ActivePlayback> _activePlaybacks = [];
   final Map<String, AudioPlayer> _djKeyPlayers = {};
+  final Map<String, int> _djKeyRecordIndex = {};
   final Map<String, AudioPlayer> _djPreloadedPlayers = {};
   final Set<String> _djPreloadingIds = {};
   final Map<String, Timer> _djKeyEndTimers = {};
@@ -426,6 +518,9 @@ class MuseumController extends ChangeNotifier {
   final AudioPlayer _previewPlayer = AudioPlayer();
   Timer? _previewStopTimer;
   String? _previewingItemId;
+
+  final List<Timer> _timelineTimers = [];
+  final List<AudioPlayer> _timelinePlayers = [];
 
   final List<PickedAudioCandidate> audioLibrary = [];
   late List<LabelModel> standardLabels;
@@ -441,10 +536,14 @@ class MuseumController extends ChangeNotifier {
   int autoIntervalSec = 30;
   bool isFullScreen = false;
 
+  bool isSelectionDeleteMode = false;
+  final Set<String> _selectedDeleteIds = {};
+
   bool isRecordingBuffer = false;
   int recordedBufferSec = 0;
   Timer? _recordingTimer;
   DateTime? _recordingStartedAt;
+  DateTime? _recordingEndedAt;
   final List<RecordedAudioEvent> _recordedEvents = [];
 
   final List<RevivalClipModel> revivalClips = [];
@@ -456,6 +555,8 @@ class MuseumController extends ChangeNotifier {
   String? lastGlitchedButtonId;
 
   String? get previewingItemId => _previewingItemId;
+  int get selectedDeleteCount => _selectedDeleteIds.length;
+  bool isItemSelectedForDelete(String id) => _selectedDeleteIds.contains(id);
 
   static String _todayDateKey() {
     final now = DateTime.now();
@@ -635,6 +736,25 @@ class MuseumController extends ChangeNotifier {
   List<RecordedAudioEvent> get recordedEvents =>
       List<RecordedAudioEvent>.unmodifiable(_recordedEvents);
 
+  int get totalRecordedTimelineMs {
+    if (_recordedEvents.isEmpty) return 0;
+    final maxEventEnd = _recordedEvents.fold<int>(
+      0,
+      (prev, e) => max<int>(prev, e.recordedEndOffsetMs),
+    );
+    int recordedSpanMs = recordedBufferSec * 1000;
+    if (_recordingStartedAt != null && _recordingEndedAt != null) {
+      recordedSpanMs = max<int>(
+        recordedSpanMs,
+        _recordingEndedAt!.difference(_recordingStartedAt!).inMilliseconds,
+      );
+    }
+    return min<int>(
+      maxRecordingBufferSec * 1000,
+      max<int>(500, max<int>(maxEventEnd, recordedSpanMs)),
+    );
+  }
+
   List<String> get activeButtonIds {
     final ids = <String>{
       ..._activePlaybacks.map((p) => p.buttonId),
@@ -707,7 +827,7 @@ class MuseumController extends ChangeNotifier {
 
       final loadedClips = ((data['revivalClips'] as List?) ?? [])
           .map((e) => RevivalClipModel.fromJson(Map<String, dynamic>.from(e)))
-          .where((c) => c.sourceFilePath.isNotEmpty)
+          .where((c) => c.segments.isNotEmpty)
           .toList();
       revivalClips
         ..clear()
@@ -757,6 +877,60 @@ class MuseumController extends ChangeNotifier {
     } catch (_) {}
   }
 
+  Future<void> enterSelectionDeleteMode() async {
+    await stopAllPlayback();
+    isSelectionDeleteMode = true;
+    _selectedDeleteIds.clear();
+    notifyListeners();
+  }
+
+  void cancelSelectionDeleteMode() {
+    isSelectionDeleteMode = false;
+    _selectedDeleteIds.clear();
+    notifyListeners();
+  }
+
+  void toggleSelectionForDelete(String id) {
+    if (!isSelectionDeleteMode) return;
+    if (_selectedDeleteIds.contains(id)) {
+      _selectedDeleteIds.remove(id);
+    } else {
+      _selectedDeleteIds.add(id);
+    }
+    notifyListeners();
+  }
+
+  Future<int> executeSelectionDelete() async {
+    final targets = Set<String>.from(_selectedDeleteIds);
+    isSelectionDeleteMode = false;
+    _selectedDeleteIds.clear();
+    if (targets.isEmpty) {
+      notifyListeners();
+      return 0;
+    }
+
+    if (currentMode == PlayMode.revival) {
+      if (playingRevivalClipId != null &&
+          targets.contains(playingRevivalClipId)) {
+        playingRevivalClipId = null;
+        await stopAllPlayback();
+      }
+      revivalClips.removeWhere((c) => targets.contains(c.id));
+    } else {
+      for (final btnId in targets) {
+        await _stopPlaybackByButtonId(btnId);
+        await releaseDjKey(btnId);
+        await _stopDjTimedSessionsByButtonId(btnId);
+        await _disposePreloadedDjPlayers(onlyButtonId: btnId);
+      }
+      currentLabel.buttons.removeWhere((b) => targets.contains(b.id));
+    }
+
+    await _saveToStorage();
+    notifyListeners();
+    return targets.length;
+  }
+
   void toggleFullScreen() {
     isFullScreen = !isFullScreen;
     notifyListeners();
@@ -776,6 +950,7 @@ class MuseumController extends ChangeNotifier {
   }
 
   Future<void> selectLabel(String labelId) async {
+    if (isSelectionDeleteMode) return;
     if (currentLabel.id == labelId) return;
     await stopAllPlayback();
     if (currentMode == PlayMode.dj) {
@@ -795,6 +970,7 @@ class MuseumController extends ChangeNotifier {
     required String name,
     required bool fullCapacityPurchase,
   }) async {
+    if (isSelectionDeleteMode) return;
     final trimmed = name.trim();
     if (trimmed.isEmpty) return;
 
@@ -846,6 +1022,7 @@ class MuseumController extends ChangeNotifier {
   }
 
   void setGridColumns(int cols) {
+    if (isSelectionDeleteMode) return;
     currentLabel.gridColumns = cols.clamp(2, 4).toInt();
     _saveToStorage();
     notifyListeners();
@@ -947,7 +1124,7 @@ class MuseumController extends ChangeNotifier {
   }
 
   Future<void> moveOrSwapButton(int fromIndex, int toIndex) async {
-    if (currentMode == PlayMode.dj) return;
+    if (currentMode == PlayMode.dj || isSelectionDeleteMode) return;
     final btns = currentLabel.buttons;
     if (fromIndex < 0 || fromIndex >= btns.length) return;
     if (toIndex < 0 || toIndex >= btns.length || fromIndex == toIndex) return;
@@ -1013,6 +1190,7 @@ class MuseumController extends ChangeNotifier {
   }
 
   Future<bool> setPlayMode(PlayMode mode) async {
+    if (isSelectionDeleteMode) return false;
     final prevMode = currentMode;
     currentMode = mode;
     await stopAllPlayback();
@@ -1086,6 +1264,7 @@ class MuseumController extends ChangeNotifier {
   }
 
   Future<void> onButtonTapped(SoundButtonModel button) async {
+    if (isSelectionDeleteMode) return;
     await stopPreviewPlayback();
     await _pulseFeedback();
 
@@ -1129,6 +1308,7 @@ class MuseumController extends ChangeNotifier {
   }
 
   void handleDjPointerMove(int pointerId, String? hoveredButtonId) {
+    if (isSelectionDeleteMode) return;
     final prevId = _djPointerToButtonId[pointerId];
     if (prevId == hoveredButtonId) return;
 
@@ -1223,6 +1403,7 @@ class MuseumController extends ChangeNotifier {
   }
 
   Future<void> pressDjKey(SoundButtonModel button) async {
+    if (isSelectionDeleteMode) return;
     if (button.djPlayType == DjButtonPlayType.timed) {
       await _triggerDjTimedOverlay(button);
       return;
@@ -1253,14 +1434,17 @@ class MuseumController extends ChangeNotifier {
         ? max<int>(200, button.rangeEndMs! - startMs)
         : 30000;
 
-    _recordPlaybackEvent(
+    final recIndex = _recordPlaybackEvent(
       title: button.title,
       filePath: button.filePath,
       isAsset: button.isAsset,
-      startMs: startMs,
-      maxDurationMs: maxHoldMs,
+      sourceStartMs: startMs,
+      plannedDurationMs: maxHoldMs,
       volume: vol,
     );
+    if (recIndex != null) {
+      _djKeyRecordIndex[button.id] = recIndex;
+    }
 
     final preloaded = _djPreloadedPlayers.remove(button.id);
     final player = preloaded ?? AudioPlayer();
@@ -1303,6 +1487,7 @@ class MuseumController extends ChangeNotifier {
   }
 
   Future<void> _triggerDjTimedOverlay(SoundButtonModel button) async {
+    if (isSelectionDeleteMode) return;
     unawaited(stopPreviewPlayback());
     unawaited(_pulseFeedback());
     _emitGlitch(button.id);
@@ -1310,6 +1495,7 @@ class MuseumController extends ChangeNotifier {
     while (_djTimedSessions.length >= maxDjTimedOverlays) {
       final oldest = _djTimedSessions.removeAt(0);
       oldest.stopTimer?.cancel();
+      _finalizeRecordedEventDuration(oldest.recordedEventIndex);
       try {
         await oldest.player.stop();
       } catch (_) {}
@@ -1324,12 +1510,12 @@ class MuseumController extends ChangeNotifier {
     }
 
     final vol = button.volume.clamp(0.0, 1.0).toDouble();
-    _recordPlaybackEvent(
+    final recIndex = _recordPlaybackEvent(
       title: button.title,
       filePath: button.filePath,
       isAsset: button.isAsset,
-      startMs: startMs,
-      maxDurationMs: playDurationMs,
+      sourceStartMs: startMs,
+      plannedDurationMs: playDurationMs,
       volume: vol,
     );
 
@@ -1342,6 +1528,7 @@ class MuseumController extends ChangeNotifier {
       sessionId: sessionId,
       buttonId: button.id,
       player: player,
+      recordedEventIndex: recIndex,
     );
 
     try {
@@ -1382,6 +1569,7 @@ class MuseumController extends ChangeNotifier {
     if (idx == -1) return;
     final session = _djTimedSessions.removeAt(idx);
     session.stopTimer?.cancel();
+    _finalizeRecordedEventDuration(session.recordedEventIndex);
     notifyListeners();
     try {
       await session.player.stop();
@@ -1402,6 +1590,7 @@ class MuseumController extends ChangeNotifier {
     _djTimedSessions.clear();
     for (final s in copy) {
       s.stopTimer?.cancel();
+      _finalizeRecordedEventDuration(s.recordedEventIndex);
       try {
         await s.player.stop();
       } catch (_) {}
@@ -1412,6 +1601,8 @@ class MuseumController extends ChangeNotifier {
   Future<void> releaseDjKey(String buttonId) async {
     _pressedDjButtonIds.remove(buttonId);
     _djKeyEndTimers.remove(buttonId)?.cancel();
+    final recIdx = _djKeyRecordIndex.remove(buttonId);
+    _finalizeRecordedEventDuration(recIdx);
     final player = _djKeyPlayers.remove(buttonId);
     notifyListeners();
     if (player != null) {
@@ -1438,45 +1629,83 @@ class MuseumController extends ChangeNotifier {
     await _stopAllDjTimedSessions();
   }
 
-  void _recordPlaybackEvent({
+  int? _recordPlaybackEvent({
     required String title,
     required String filePath,
     required bool isAsset,
-    required int startMs,
-    required int maxDurationMs,
+    required int sourceStartMs,
+    required int plannedDurationMs,
     required double volume,
   }) {
-    if (!isRecordingBuffer || filePath.isEmpty) return;
+    if (!isRecordingBuffer || filePath.isEmpty || _recordingStartedAt == null) {
+      return null;
+    }
     final now = DateTime.now();
-    final offsetMs = _recordingStartedAt != null
-        ? max<int>(0, now.difference(_recordingStartedAt!).inMilliseconds)
-        : 0;
-    final spanMs = max<int>(1000, min<int>(maxDurationMs, maxClipDurationSec * 1000));
+    final offsetMs = max<int>(
+      0,
+      now.difference(_recordingStartedAt!).inMilliseconds,
+    );
+    final spanMs = max<int>(
+      150,
+      min<int>(plannedDurationMs, maxRecordingBufferSec * 1000),
+    );
     _recordedEvents.add(
       RecordedAudioEvent(
         title: title,
         filePath: filePath,
         isAsset: isAsset,
-        startMs: startMs,
-        endMs: startMs + spanMs,
-        volume: volume,
+        sourceStartMs: sourceStartMs,
+        durationMs: spanMs,
+        volume: volume.clamp(0.0, 1.0),
         recordedAtOffsetMs: offsetMs,
       ),
     );
+    return _recordedEvents.length - 1;
   }
 
-  bool toggleBufferRecording() {
+  void _finalizeRecordedEventDuration(int? eventIndex) {
+    if (!isRecordingBuffer ||
+        eventIndex == null ||
+        eventIndex < 0 ||
+        eventIndex >= _recordedEvents.length ||
+        _recordingStartedAt == null) {
+      return;
+    }
+    final ev = _recordedEvents[eventIndex];
+    final currentOffsetMs = max<int>(
+      0,
+      DateTime.now().difference(_recordingStartedAt!).inMilliseconds,
+    );
+    final actualPlayedMs = max<int>(150, currentOffsetMs - ev.recordedAtOffsetMs);
+    if (actualPlayedMs < ev.durationMs) {
+      _recordedEvents[eventIndex] = RecordedAudioEvent(
+        title: ev.title,
+        filePath: ev.filePath,
+        isAsset: ev.isAsset,
+        sourceStartMs: ev.sourceStartMs,
+        durationMs: actualPlayedMs,
+        volume: ev.volume,
+        recordedAtOffsetMs: ev.recordedAtOffsetMs,
+      );
+    }
+  }
+
+  Future<bool> toggleBufferRecording() async {
     if (!isRecordingBuffer) {
+      await stopAllPlayback();
       isRecordingBuffer = true;
       recordedBufferSec = 0;
       _recordingStartedAt = DateTime.now();
+      _recordingEndedAt = null;
       _recordedEvents.clear();
       _recordingTimer?.cancel();
       _recordingTimer = Timer.periodic(const Duration(seconds: 1), (t) {
         recordedBufferSec++;
         if (recordedBufferSec >= maxRecordingBufferSec) {
           t.cancel();
+          _recordingEndedAt = DateTime.now();
           isRecordingBuffer = false;
+          unawaited(stopAllPlayback());
         }
         notifyListeners();
       });
@@ -1484,61 +1713,193 @@ class MuseumController extends ChangeNotifier {
       return true;
     } else {
       _recordingTimer?.cancel();
+      _recordingEndedAt = DateTime.now();
+      await stopAllPlayback();
       isRecordingBuffer = false;
       notifyListeners();
       return false;
     }
   }
 
+  List<RevivalClipSegment> _extractTimelineSegments({
+    required int startOffsetMs,
+    required int endOffsetMs,
+  }) {
+    final safeStart = max<int>(0, startOffsetMs);
+    final safeEnd = max<int>(safeStart + 200, endOffsetMs);
+    final segments = <RevivalClipSegment>[];
+
+    for (final ev in _recordedEvents) {
+      final evStart = ev.recordedAtOffsetMs;
+      final evEnd = ev.recordedEndOffsetMs;
+      final overlapStart = max<int>(safeStart, evStart);
+      final overlapEnd = min<int>(safeEnd, evEnd);
+      if (overlapEnd <= overlapStart) continue;
+
+      final shiftFromEvStart = overlapStart - evStart;
+      final playSpanMs = overlapEnd - overlapStart;
+      final relOffsetMs = overlapStart - safeStart;
+
+      segments.add(
+        RevivalClipSegment(
+          filePath: ev.filePath,
+          isAsset: ev.isAsset,
+          sourceStartMs: ev.sourceStartMs + shiftFromEvStart,
+          playDurationMs: playSpanMs,
+          relativeOffsetMs: relOffsetMs,
+          volume: ev.volume,
+        ),
+      );
+    }
+
+    segments.sort((a, b) => a.relativeOffsetMs.compareTo(b.relativeOffsetMs));
+    return segments;
+  }
+
+  Future<void> stopRecordedTimelinePreview() async {
+    for (final t in _timelineTimers) {
+      t.cancel();
+    }
+    _timelineTimers.clear();
+    final players = List<AudioPlayer>.from(_timelinePlayers);
+    _timelinePlayers.clear();
+    for (final p in players) {
+      try {
+        await p.stop();
+      } catch (_) {}
+      await p.dispose();
+    }
+  }
+
+  Future<void> _playTimelineSegments({
+    required List<RevivalClipSegment> segments,
+    required double masterVolume,
+    VoidCallback? onCompleted,
+    int? explicitTotalMs,
+  }) async {
+    await stopRecordedTimelinePreview();
+    if (segments.isEmpty) {
+      onCompleted?.call();
+      return;
+    }
+
+    int computedTotalMs = explicitTotalMs ?? 500;
+    for (final seg in segments) {
+      computedTotalMs = max<int>(
+        computedTotalMs,
+        seg.relativeOffsetMs + seg.playDurationMs,
+      );
+    }
+
+    for (final seg in segments) {
+      Future<void> launchSegment() async {
+        final player = AudioPlayer();
+        _timelinePlayers.add(player);
+        try {
+          await _setAudioSource(
+            player,
+            filePath: seg.filePath,
+            isAsset: seg.isAsset,
+          );
+          final effectiveVol =
+              (seg.volume * masterVolume).clamp(0.0, 1.0).toDouble();
+          await player.setVolume(effectiveVol);
+          await player.setLoopMode(LoopMode.off);
+          await player.seek(Duration(milliseconds: max<int>(0, seg.sourceStartMs)));
+          unawaited(player.play());
+
+          final stopTimer = Timer(
+            Duration(milliseconds: max<int>(100, seg.playDurationMs)),
+            () async {
+              _timelinePlayers.remove(player);
+              try {
+                await player.stop();
+              } catch (_) {}
+              await player.dispose();
+            },
+          );
+          _timelineTimers.add(stopTimer);
+        } catch (_) {
+          _timelinePlayers.remove(player);
+          await player.dispose();
+        }
+      }
+
+      if (seg.relativeOffsetMs <= 0) {
+        unawaited(launchSegment());
+      } else {
+        final startTimer = Timer(
+          Duration(milliseconds: seg.relativeOffsetMs),
+          () => unawaited(launchSegment()),
+        );
+        _timelineTimers.add(startTimer);
+      }
+    }
+
+    final finishTimer = Timer(
+      Duration(milliseconds: max<int>(200, computedTotalMs)),
+      () {
+        unawaited(stopRecordedTimelinePreview());
+        onCompleted?.call();
+      },
+    );
+    _timelineTimers.add(finishTimer);
+  }
+
+  Future<void> previewRecordedTimeline({
+    required int startOffsetMs,
+    required int endOffsetMs,
+  }) async {
+    final segments = _extractTimelineSegments(
+      startOffsetMs: startOffsetMs,
+      endOffsetMs: endOffsetMs,
+    );
+    await _playTimelineSegments(
+      segments: segments,
+      masterVolume: 1.0,
+      explicitTotalMs: max<int>(200, endOffsetMs - startOffsetMs),
+    );
+  }
+
   Future<RevivalClipModel?> createClipFromRecordedEvents({
     String? customTitle,
-    int? clipStartOffsetMs,
-    int? clipDurationMs,
+    required int clipStartOffsetMs,
+    required int clipEndOffsetMs,
   }) async {
     if (_recordedEvents.isEmpty) return null;
 
-    final int totalRecordedMs = max<int>(
-      1000,
-      max<int>(
-        recordedBufferSec * 1000,
-        _recordedEvents.last.recordedAtOffsetMs +
-            (_recordedEvents.last.endMs - _recordedEvents.last.startMs),
-      ),
+    final int totalMs = totalRecordedTimelineMs;
+    final int safeStart = clipStartOffsetMs
+        .clamp(0, max<int>(0, totalMs - 200))
+        .toInt();
+    final int safeEnd = clipEndOffsetMs
+        .clamp(
+          min<int>(totalMs, safeStart + 200),
+          min<int>(totalMs, safeStart + maxClipDurationSec * 1000),
+        )
+        .toInt();
+    final int spanMs = max<int>(200, safeEnd - safeStart);
+
+    var segments = _extractTimelineSegments(
+      startOffsetMs: safeStart,
+      endOffsetMs: safeEnd,
     );
 
-    final int safeOffsetMs = max<int>(
-      0,
-      min<int>(
-        clipStartOffsetMs ?? 0,
-        max<int>(0, totalRecordedMs - 500),
-      ),
-    );
-    final int safeSpanMs = max<int>(
-      500,
-      min<int>(
-        maxClipDurationSec * 1000,
-        clipDurationMs ??
-            min<int>(maxClipDurationSec * 1000, totalRecordedMs - safeOffsetMs),
-      ),
-    );
-    final int windowEndMs = safeOffsetMs + safeSpanMs;
+    if (segments.isEmpty) {
+      final fallback = _recordedEvents.last;
+      segments = [
+        RevivalClipSegment(
+          filePath: fallback.filePath,
+          isAsset: fallback.isAsset,
+          sourceStartMs: fallback.sourceStartMs,
+          playDurationMs: min<int>(spanMs, fallback.durationMs),
+          relativeOffsetMs: 0,
+          volume: fallback.volume,
+        ),
+      ];
+    }
 
-    final RecordedAudioEvent chosenEvent = _recordedEvents.firstWhere(
-      (ev) =>
-          ev.recordedAtOffsetMs >= safeOffsetMs &&
-          ev.recordedAtOffsetMs < windowEndMs,
-      orElse: () => _recordedEvents.last,
-    );
-
-    final int eventStart = chosenEvent.startMs;
-    final int eventSpan = max<int>(500, chosenEvent.endMs - chosenEvent.startMs);
-    final int clippedEnd = min<int>(
-      chosenEvent.endMs,
-      eventStart + min<int>(safeSpanMs, eventSpan),
-    );
-
-    final defaultName =
-        '奇跡の切り抜き ${revivalClips.length + 1} (${chosenEvent.title})';
+    final defaultName = '奇跡の切り抜き ${revivalClips.length + 1}';
     final resolvedTitle =
         (customTitle != null && customTitle.trim().isNotEmpty)
             ? customTitle.trim()
@@ -1547,12 +1908,10 @@ class MuseumController extends ChangeNotifier {
     final clip = RevivalClipModel(
       id: 'clip_${DateTime.now().microsecondsSinceEpoch}',
       title: resolvedTitle,
-      volume: chosenEvent.volume,
+      volume: 1.0,
       isNew: true,
-      startMs: eventStart,
-      endMs: max<int>(eventStart + 500, clippedEnd),
-      sourceFilePath: chosenEvent.filePath,
-      isAsset: chosenEvent.isAsset,
+      totalDurationMs: spanMs,
+      segments: segments,
     );
 
     revivalClips.insert(0, clip);
@@ -1563,13 +1922,14 @@ class MuseumController extends ChangeNotifier {
 
   void updateRevivalClip(
     String clipId, {
-    required String title,
+    String? title,
     required double volume,
   }) {
     for (final c in revivalClips) {
       if (c.id == clipId) {
-        final trimmed = title.trim();
-        if (trimmed.isNotEmpty) c.title = trimmed;
+        if (title != null && title.trim().isNotEmpty) {
+          c.title = title.trim();
+        }
         c.volume = volume.clamp(0.0, 1.0);
         break;
       }
@@ -1582,6 +1942,7 @@ class MuseumController extends ChangeNotifier {
     if (playingRevivalClipId == clipId) {
       playingRevivalClipId = null;
       _revivalTimer?.cancel();
+      await stopRecordedTimelinePreview();
       await _stopAllPlaybacks();
     }
     revivalClips.removeWhere((c) => c.id == clipId);
@@ -1590,6 +1951,7 @@ class MuseumController extends ChangeNotifier {
   }
 
   Future<void> playRevivalClip(RevivalClipModel clip) async {
+    if (isSelectionDeleteMode) return;
     await stopPreviewPlayback();
     await _pulseFeedback();
     await stopAllPlayback();
@@ -1597,48 +1959,28 @@ class MuseumController extends ChangeNotifier {
     clip.isNew = false;
     await _saveToStorage();
 
-    final player = AudioPlayer();
-    final playback = _ActivePlayback(
-      player: player,
-      buttonId: clip.id,
-      startMs: clip.startMs,
-    );
+    playingRevivalClipId = clip.id;
+    _emitGlitch(clip.id);
+    notifyListeners();
 
-    try {
-      await _setAudioSource(
-        player,
-        filePath: clip.sourceFilePath,
-        isAsset: clip.isAsset,
-      );
-      await player.setVolume(clip.volume.clamp(0.0, 1.0));
-      await player.setLoopMode(LoopMode.off);
-      await player.seek(Duration(milliseconds: max<int>(0, clip.startMs)));
-      _activePlaybacks.add(playback);
-      playingRevivalClipId = clip.id;
-
-      playback.stopTimer = Timer(Duration(milliseconds: clip.durationMs), () {
+    await _playTimelineSegments(
+      segments: clip.segments,
+      masterVolume: clip.volume,
+      explicitTotalMs: clip.durationMs,
+      onCompleted: () {
         if (playingRevivalClipId == clip.id) {
           playingRevivalClipId = null;
+          notifyListeners();
         }
-        unawaited(_stopPlaybacks([playback]));
-        notifyListeners();
-      });
-
-      notifyListeners();
-      unawaited(player.play());
-    } catch (_) {
-      playback.stopTimer?.cancel();
-      _activePlaybacks.remove(playback);
-      playingRevivalClipId = null;
-      await player.dispose();
-      notifyListeners();
-    }
+      },
+    );
   }
 
   Future<void> stopAllPlayback() async {
     _stopAutoTimer();
     _revivalTimer?.cancel();
     playingRevivalClipId = null;
+    await stopRecordedTimelinePreview();
     await _releaseAllDjKeys();
     await _stopAllPlaybacks();
     notifyListeners();
@@ -1648,6 +1990,7 @@ class MuseumController extends ChangeNotifier {
     _stopAutoTimer();
     _autoTimer =
         Timer.periodic(Duration(seconds: autoIntervalSec), (_) async {
+      if (isSelectionDeleteMode) return;
       final pool = currentLabel.buttons;
       if (pool.isEmpty) return;
       final btn = pool[_rng.nextInt(pool.length)];
@@ -1689,6 +2032,7 @@ class MuseumController extends ChangeNotifier {
     while (_activePlaybacks.length >= maxConcurrentPlayers) {
       final oldest = _activePlaybacks.removeAt(0);
       oldest.stopTimer?.cancel();
+      _finalizeRecordedEventDuration(oldest.recordedEventIndex);
       await oldest.player.dispose();
     }
 
@@ -1717,12 +2061,12 @@ class MuseumController extends ChangeNotifier {
         stopAfterMs = actualDurationMs - startMs;
       }
 
-      _recordPlaybackEvent(
+      final recIndex = _recordPlaybackEvent(
         title: button.title,
         filePath: button.filePath,
         isAsset: button.isAsset,
-        startMs: startMs,
-        maxDurationMs: stopAfterMs ?? (maxClipDurationSec * 1000),
+        sourceStartMs: startMs,
+        plannedDurationMs: stopAfterMs ?? (maxRecordingBufferSec * 1000),
         volume: vol,
       );
 
@@ -1730,6 +2074,7 @@ class MuseumController extends ChangeNotifier {
         player: player,
         buttonId: button.id,
         startMs: startMs,
+        recordedEventIndex: recIndex,
       );
 
       await player.setVolume(vol);
@@ -1759,6 +2104,7 @@ class MuseumController extends ChangeNotifier {
   Future<void> _stopPlaybacks(List<_ActivePlayback> targets) async {
     for (final p in targets) {
       p.stopTimer?.cancel();
+      _finalizeRecordedEventDuration(p.recordedEventIndex);
       _activePlaybacks.remove(p);
       await p.player.dispose();
     }
@@ -1769,6 +2115,7 @@ class MuseumController extends ChangeNotifier {
     _activePlaybacks.clear();
     for (final p in copy) {
       p.stopTimer?.cancel();
+      _finalizeRecordedEventDuration(p.recordedEventIndex);
       await p.player.dispose();
     }
   }
@@ -1801,6 +2148,7 @@ class MuseumController extends ChangeNotifier {
     _recordingTimer?.cancel();
     _revivalTimer?.cancel();
     _previewStopTimer?.cancel();
+    unawaited(stopRecordedTimelinePreview());
     for (final t in _djKeyEndTimers.values) {
       t.cancel();
     }

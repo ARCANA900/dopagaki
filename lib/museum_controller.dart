@@ -1369,6 +1369,8 @@ class MuseumController extends ChangeNotifier {
     await _pulseFeedback();
 
     switch (currentMode) {
+      case PlayMode.concert:
+        break;
       case PlayMode.single:
         await _stopAllPlaybacks();
         await _playConfiguredButton(button);

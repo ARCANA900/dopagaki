@@ -555,6 +555,7 @@ class MuseumController extends ChangeNotifier {
   late String activeRevivalLabelId;
 
   final Set<String> ownedCostumeIds = {};
+  bool showOwnedCostumesOnly = false;
   String _previewDateKey = _todayDateKey();
   final Map<String, int> _dailyPreviewCounts = {};
 
@@ -703,6 +704,44 @@ class MuseumController extends ChangeNotifier {
     await onShopCatButtonPressed(item);
   }
 
+  Future<void> startHoldCostumePreview(CostumeItemModel item) async {
+    await stopAllPlayback();
+    _previewStopTimer?.cancel();
+    _previewStopTimer = null;
+    _previewingItemId = item.id;
+    _emitGlitch(item.id);
+    unawaited(_pulseFeedback());
+    try {
+      await _previewPlayer.stop();
+      await _setAudioSource(
+        _previewPlayer,
+        filePath: item.assetPath,
+        isAsset: true,
+      );
+      await _previewPlayer.setVolume(1.0);
+      await _previewPlayer.setLoopMode(LoopMode.one);
+      await _previewPlayer.seek(
+        Duration(milliseconds: max<int>(0, item.defaultStartMs)),
+      );
+      notifyListeners();
+      unawaited(_previewPlayer.play());
+    } catch (_) {
+      _previewingItemId = null;
+      notifyListeners();
+    }
+  }
+
+  Future<void> stopHoldCostumePreview() async {
+    await stopPreviewPlayback();
+  }
+
+  Future<void> setShowOwnedCostumesOnly(bool value) async {
+    if (showOwnedCostumesOnly == value) return;
+    showOwnedCostumesOnly = value;
+    await _saveToStorage();
+    notifyListeners();
+  }
+
   Future<void> purchaseCostumeItem(String costumeId) async {
     final exists = catalogCostumes.any((c) => c.id == costumeId);
     if (!exists) return;
@@ -792,6 +831,17 @@ class MuseumController extends ChangeNotifier {
   bool isRevivalTabFull(String tabId) {
     return clipsForRevivalTab(tabId).length >= maxRevivalClipsPerTab;
   }
+
+  LabelModel? firstAvailableRevivalTab() {
+    for (final tab in revivalLabels) {
+      if (!isRevivalTabFull(tab.id)) {
+        return tab;
+      }
+    }
+    return null;
+  }
+
+  bool get areAllRevivalTabsFull => firstAvailableRevivalTab() == null;
 
   Future<LabelModel?> purchaseNewRevivalTab({String? name}) async {
     if (isSelectionDeleteMode) return null;
@@ -951,6 +1001,7 @@ class MuseumController extends ChangeNotifier {
       ownedCostumeIds
         ..clear()
         ..addAll(loadedOwned);
+      showOwnedCostumesOnly = data['showOwnedCostumesOnly'] as bool? ?? false;
 
       final savedPatternName = data['autoTimerPattern'] as String?;
       autoTimerPattern = AutoTimerPattern.values.firstWhere(
@@ -992,6 +1043,7 @@ class MuseumController extends ChangeNotifier {
         'activeRevivalLabelId': activeRevivalLabelId,
         'revivalClips': revivalClips.map((c) => c.toJson()).toList(),
         'ownedCostumeIds': ownedCostumeIds.toList(),
+        'showOwnedCostumesOnly': showOwnedCostumesOnly,
         'autoTimerPattern': autoTimerPattern.name,
         'repeatTargetButtonId': _repeatTargetButtonId,
         'lastPlayedButtonId': _lastPlayedButtonId,

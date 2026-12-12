@@ -1172,105 +1172,308 @@ class _MuseumHomePageState extends State<MuseumHomePage>
   }
 
   Future<CostumeItemModel?> _pickOwnedCostumeDialog() async {
-    final ownedAnimals = controller.ownedCostumeAnimals;
-    if (ownedAnimals.isEmpty) return null;
+    final animalTabs = controller.shopAnimalTabs;
+    if (animalTabs.isEmpty) return null;
 
-    String selectedAnimal = ownedAnimals.first.animalId;
-    CostumeCategory? selectedCategory;
+    await controller.stopAllPlayback();
+    await controller.stopPreviewPlayback();
+    if (!mounted) return null;
 
-    return await showDialog<CostumeItemModel>(
+    String selectedAnimal = animalTabs.first.animalId;
+    bool ownedOnly = controller.showOwnedCostumesOnly;
+
+    final picked = await showDialog<CostumeItemModel>(
       context: context,
       barrierDismissible: false,
       builder: (ctx) => PopScope(
         canPop: false,
         child: StatefulBuilder(
           builder: (sCtx, setLocal) {
-            final items = controller.ownedCostumesSorted(
-              animalId: selectedAnimal,
-              category: selectedCategory,
+            final allVoiceItems = controller.shopItemsForAnimal(
+              selectedAnimal,
+              category: CostumeCategory.voice,
             );
+            final allSongItems = controller.shopItemsForAnimal(
+              selectedAnimal,
+              category: CostumeCategory.song,
+            );
+
+            final voiceItems = ownedOnly
+                ? allVoiceItems
+                    .where((item) => controller.isCostumeOwned(item.id))
+                    .toList()
+                : allVoiceItems;
+            final songItems = ownedOnly
+                ? allSongItems
+                    .where((item) => controller.isCostumeOwned(item.id))
+                    .toList()
+                : allSongItems;
+
+            Widget buildSelectCard(CostumeItemModel item) {
+              final owned = controller.isCostumeOwned(item.id);
+              final isPlayingThis = controller.previewingItemId == item.id;
+              final activeAsset = item.category == CostumeCategory.song
+                  ? 'assets/images/button_red_active_cat2.gif'
+                  : 'assets/images/button_red_active_cat.gif';
+
+              return GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onLongPressStart: (_) async {
+                  await controller.startHoldCostumePreview(item);
+                  if (sCtx.mounted) setLocal(() {});
+                },
+                onLongPressEnd: (_) async {
+                  await controller.stopHoldCostumePreview();
+                  if (sCtx.mounted) setLocal(() {});
+                },
+                onLongPressCancel: () async {
+                  await controller.stopHoldCostumePreview();
+                  if (sCtx.mounted) setLocal(() {});
+                },
+                onDoubleTap: owned
+                    ? () async {
+                        await controller.stopHoldCostumePreview();
+                        if (ctx.mounted) Navigator.pop(ctx, item);
+                      }
+                    : null,
+                child: Opacity(
+                  opacity: owned ? 1.0 : 0.42,
+                  child: Container(
+                    padding: const EdgeInsets.all(6),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF1D1D2E),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: isPlayingThis
+                            ? const Color(0xFFFF2A85)
+                            : (owned
+                                ? const Color(0xFF00F0FF)
+                                : Colors.white24),
+                        width: isPlayingThis ? 1.8 : 1.0,
+                      ),
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        SizedBox(
+                          height: 58,
+                          child: Image.asset(
+                            isPlayingThis
+                                ? activeAsset
+                                : 'assets/images/button_red_normal_cat.png',
+                            fit: BoxFit.contain,
+                            gaplessPlayback: true,
+                            errorBuilder: (_, __, ___) => const Icon(
+                              Icons.pets,
+                              color: Color(0xFFFF2A85),
+                              size: 30,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          item.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          owned ? '購入済' : '未購入',
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                            color: owned
+                                ? const Color(0xFF00F0FF)
+                                : Colors.white38,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            }
+
+            Widget buildThreeColumnSection(
+              String sectionTitle,
+              List<CostumeItemModel> list,
+            ) {
+              if (list.isEmpty) {
+                return const SizedBox.shrink();
+              }
+              final rows = <Widget>[];
+              for (int i = 0; i < list.length; i += 3) {
+                final chunk = [
+                  list[i],
+                  if (i + 1 < list.length) list[i + 1],
+                  if (i + 2 < list.length) list[i + 2],
+                ];
+                rows.add(
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        for (int c = 0; c < 3; c++) ...[
+                          if (c > 0) const SizedBox(width: 6),
+                          Expanded(
+                            child: c < chunk.length
+                                ? buildSelectCard(chunk[c])
+                                : const SizedBox.shrink(),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                );
+              }
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    sectionTitle,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                      color: Color(0xFF00F0FF),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  ...rows,
+                ],
+              );
+            }
 
             return AlertDialog(
               backgroundColor: const Color(0xFF151522),
-              title: const Text('着せ替えボタンを選択'),
+              title: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: const [
+                  Text('着せ替えボタンの選択'),
+                  SizedBox(height: 4),
+                  Text(
+                    '長押しで視聴出来ます。
+ダブルタップで選択',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.normal,
+                      color: Colors.white70,
+                      height: 1.4,
+                    ),
+                  ),
+                ],
+              ),
               content: SizedBox(
                 width: double.maxFinite,
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     SingleChildScrollView(
                       scrollDirection: Axis.horizontal,
                       child: Row(
-                        children: ownedAnimals.map((a) {
+                        children: animalTabs.map((tabInfo) {
+                          final isSel = tabInfo.animalId == selectedAnimal;
                           return Padding(
                             padding: const EdgeInsets.only(right: 6),
                             child: ChoiceChip(
-                              label: Text(a.label),
-                              selected: a.animalId == selectedAnimal,
-                              onSelected: (_) {
-                                setLocal(() => selectedAnimal = a.animalId);
+                              label: Text(tabInfo.label),
+                              selected: isSel,
+                              onSelected: (_) async {
+                                await controller.stopHoldCostumePreview();
+                                setLocal(
+                                  () => selectedAnimal = tabInfo.animalId,
+                                );
                               },
                             ),
                           );
                         }).toList(),
                       ),
                     ),
-                    const SizedBox(height: 6),
-                    Row(
-                      children: [
-                        ChoiceChip(
-                          label: const Text('すべて'),
-                          selected: selectedCategory == null,
-                          onSelected: (_) =>
-                              setLocal(() => selectedCategory = null),
-                        ),
-                        const SizedBox(width: 6),
-                        ChoiceChip(
-                          label: const Text('VOICE'),
-                          selected: selectedCategory == CostumeCategory.voice,
-                          onSelected: (_) => setLocal(
-                            () => selectedCategory = CostumeCategory.voice,
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        ChoiceChip(
-                          label: const Text('SONG'),
-                          selected: selectedCategory == CostumeCategory.song,
-                          onSelected: (_) => setLocal(
-                            () => selectedCategory = CostumeCategory.song,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Flexible(
-                      child: ListView.separated(
-                        shrinkWrap: true,
-                        itemCount: items.length,
-                        separatorBuilder: (_, __) => const Divider(height: 1),
-                        itemBuilder: (_, idx) {
-                          final item = items[idx];
-                          return ListTile(
-                            dense: true,
-                            title: Text(item.title),
-                            subtitle: Text(
-                              item.category == CostumeCategory.song
-                                  ? 'SONG（音量調整可）'
-                                  : 'VOICE（音量調整可）',
-                              style: const TextStyle(fontSize: 11),
+                    const SizedBox(height: 4),
+                    InkWell(
+                      onTap: () async {
+                        final next = !ownedOnly;
+                        setLocal(() => ownedOnly = next);
+                        await controller.setShowOwnedCostumesOnly(next);
+                      },
+                      borderRadius: BorderRadius.circular(6),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            SizedBox(
+                              width: 22,
+                              height: 22,
+                              child: Checkbox(
+                                value: ownedOnly,
+                                activeColor: const Color(0xFF00F0FF),
+                                checkColor: Colors.black,
+                                materialTapTargetSize:
+                                    MaterialTapTargetSize.shrinkWrap,
+                                onChanged: (val) async {
+                                  final next = val ?? false;
+                                  setLocal(() => ownedOnly = next);
+                                  await controller
+                                      .setShowOwnedCostumesOnly(next);
+                                },
+                              ),
                             ),
-                            trailing: const Icon(Icons.chevron_right),
-                            onTap: () => Navigator.pop(ctx, item),
-                          );
-                        },
+                            const SizedBox(width: 6),
+                            const Text(
+                              '購入済のみ表示',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
+                    ),
+                    const SizedBox(height: 6),
+                    Flexible(
+                      child: (voiceItems.isEmpty && songItems.isEmpty)
+                          ? const Padding(
+                              padding: EdgeInsets.symmetric(vertical: 24),
+                              child: Center(
+                                child: Text(
+                                  '購入済みのボタンがありません',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: Colors.white60,
+                                  ),
+                                ),
+                              ),
+                            )
+                          : SingleChildScrollView(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  buildThreeColumnSection('VOICE', voiceItems),
+                                  if (voiceItems.isNotEmpty &&
+                                      songItems.isNotEmpty)
+                                    const SizedBox(height: 8),
+                                  buildThreeColumnSection('SONG', songItems),
+                                ],
+                              ),
+                            ),
                     ),
                   ],
                 ),
               ),
               actions: [
                 TextButton(
-                  onPressed: () => Navigator.pop(ctx),
+                  onPressed: () async {
+                    await controller.stopHoldCostumePreview();
+                    if (ctx.mounted) Navigator.pop(ctx);
+                  },
                   child: const Text('キャンセル'),
                 ),
               ],
@@ -1279,6 +1482,9 @@ class _MuseumHomePageState extends State<MuseumHomePage>
         ),
       ),
     );
+
+    await controller.stopHoldCostumePreview();
+    return picked;
   }
 
   int _resolveFileDurationMs({
@@ -2228,8 +2434,14 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     );
 
     String selectedRevivalTabId = controller.activeRevivalLabelId;
-    if (!controller.revivalLabels.any((l) => l.id == selectedRevivalTabId)) {
-      selectedRevivalTabId = controller.revivalLabels.first.id;
+    if (!controller.revivalLabels.any((l) => l.id == selectedRevivalTabId) ||
+        controller.isRevivalTabFull(selectedRevivalTabId)) {
+      final available = controller.firstAvailableRevivalTab();
+      if (available != null) {
+        selectedRevivalTabId = available.id;
+      } else {
+        selectedRevivalTabId = controller.revivalLabels.first.id;
+      }
     }
 
     int? lastSavedStartMs;
@@ -2302,9 +2514,9 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                       },
                     ),
                     const SizedBox(height: 8),
-                    if (revTabs.length >= 2 && !currentTabFull) ...[
+                    if (revTabs.length >= 2) ...[
                       const Text(
-                        '保存先リバイバルタブ',
+                        '保存先リバイバルタブ（12個満タンのタブは選択不可）',
                         style: TextStyle(fontSize: 12, color: Colors.white70),
                       ),
                       const SizedBox(height: 4),
@@ -2313,18 +2525,25 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                         dropdownColor: const Color(0xFF1B1B2B),
                         items: revTabs.map((t) {
                           final count = controller.clipsForRevivalTab(t.id).length;
+                          final isFull = controller.isRevivalTabFull(t.id);
                           final labelText =
                               MuseumController.formatTabDisplayName(t.name);
                           return DropdownMenuItem<String>(
                             value: t.id,
+                            enabled: !isFull,
                             child: Text(
-                              '$labelText ($count/${MuseumController.maxRevivalClipsPerTab})',
-                              style: const TextStyle(fontSize: 12.5),
+                              isFull
+                                  ? '$labelText ($count/${MuseumController.maxRevivalClipsPerTab} 満タン)'
+                                  : '$labelText ($count/${MuseumController.maxRevivalClipsPerTab})',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                color: isFull ? Colors.white38 : Colors.white,
+                              ),
                             ),
                           );
                         }).toList(),
                         onChanged: (val) {
-                          if (val != null) {
+                          if (val != null && !controller.isRevivalTabFull(val)) {
                             setLocal(() => selectedRevivalTabId = val);
                           }
                         },
@@ -2414,15 +2633,23 @@ class _MuseumHomePageState extends State<MuseumHomePage>
 
                     String resolvedTabId = selectedRevivalTabId;
                     if (controller.isRevivalTabFull(resolvedTabId)) {
-                      final boughtTabId =
-                          await _showRevivalTabPurchaseFlowDialog(ctx);
-                      if (boughtTabId == null) {
-                        return;
+                      final fallbackAvailable = controller.firstAvailableRevivalTab();
+                      if (fallbackAvailable != null) {
+                        resolvedTabId = fallbackAvailable.id;
+                        setLocal(() {
+                          selectedRevivalTabId = resolvedTabId;
+                        });
+                      } else {
+                        final boughtTabId =
+                            await _showRevivalTabPurchaseFlowDialog(ctx);
+                        if (boughtTabId == null) {
+                          return;
+                        }
+                        resolvedTabId = boughtTabId;
+                        setLocal(() {
+                          selectedRevivalTabId = resolvedTabId;
+                        });
                       }
-                      resolvedTabId = boughtTabId;
-                      setLocal(() {
-                        selectedRevivalTabId = resolvedTabId;
-                      });
                     }
 
                     if (lastSavedStartMs != null &&
@@ -2479,6 +2706,14 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                       lastSavedStartMs = sMs;
                       lastSavedEndMs = eMs;
                       lastSavedTabId = resolvedTabId;
+                      if (controller.isRevivalTabFull(resolvedTabId)) {
+                        final nextAvailable = controller.firstAvailableRevivalTab();
+                        if (nextAvailable != null) {
+                          setLocal(() {
+                            selectedRevivalTabId = nextAvailable.id;
+                          });
+                        }
+                      }
                       _showBriefToast('保存しました', seconds: 2);
                     }
                   },
@@ -2515,6 +2750,8 @@ class _MuseumHomePageState extends State<MuseumHomePage>
 
     scheduleClipPreview(vol);
 
+    final titleCtrl = TextEditingController(text: clip.title);
+
     await showDialog<void>(
       context: context,
       barrierDismissible: false,
@@ -2523,11 +2760,18 @@ class _MuseumHomePageState extends State<MuseumHomePage>
         child: StatefulBuilder(
           builder: (sCtx, setLocal) => AlertDialog(
             backgroundColor: const Color(0xFF151522),
-            title: Text('${clip.title} の音量設定'),
+            title: const Text('ボタン設定'),
             content: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                TextField(
+                  controller: titleCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'ボタン名',
+                  ),
+                ),
+                const SizedBox(height: 14),
                 Text('音量: ${(vol * 100).round()}%'),
                 Slider(
                   min: 0.0,
@@ -2555,6 +2799,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                   await controller.stopAllPlayback();
                   controller.updateRevivalClip(
                     clip.id,
+                    title: titleCtrl.text,
                     volume: vol,
                   );
                   if (ctx.mounted) Navigator.pop(ctx);
@@ -3483,69 +3728,124 @@ class _MarqueeSingleLineText extends StatefulWidget {
   State<_MarqueeSingleLineText> createState() => _MarqueeSingleLineTextState();
 }
 
-class _MarqueeSingleLineTextState extends State<_MarqueeSingleLineText> {
-  final ScrollController _scrollController = ScrollController();
-  Timer? _startTimer;
-  Timer? _restartTimer;
+class _MarqueeSingleLineTextState extends State<_MarqueeSingleLineText>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _animController;
+  double _singleWidth = 0;
+  double _containerWidth = 0;
+  static const double _gap = 36.0;
+  static const TextStyle _style = TextStyle(
+    fontSize: 11.5,
+    fontWeight: FontWeight.bold,
+    color: Colors.white,
+  );
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _setupMarquee());
+    _animController = AnimationController(vsync: this);
   }
 
-  void _setupMarquee() {
-    _startTimer?.cancel();
-    _restartTimer?.cancel();
-    if (!_scrollController.hasClients) return;
-    final maxScroll = _scrollController.position.maxScrollExtent;
-    if (maxScroll <= 0) return;
+  @override
+  void didUpdateWidget(covariant _MarqueeSingleLineText oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.text != widget.text) {
+      _singleWidth = 0;
+    }
+  }
 
-    _startTimer = Timer(const Duration(milliseconds: 900), () async {
-      if (!mounted || !_scrollController.hasClients) return;
-      final dist = _scrollController.position.maxScrollExtent;
-      if (dist <= 0) return;
-      final durationMs = max<int>(1200, (dist * 35).round());
-      try {
-        await _scrollController.animateTo(
-          dist,
-          duration: Duration(milliseconds: durationMs),
-          curve: Curves.linear,
-        );
-      } catch (_) {}
-      if (!mounted) return;
-      _restartTimer = Timer(const Duration(milliseconds: 700), () {
-        if (!mounted || !_scrollController.hasClients) return;
-        _scrollController.jumpTo(0);
-        _setupMarquee();
-      });
-    });
+  void _syncAnimation(double containerWidth, double textWidth) {
+    final bool shouldScroll = textWidth > containerWidth + 1.0;
+    if (!shouldScroll) {
+      if (_animController.isAnimating) {
+        _animController.stop();
+        _animController.value = 0;
+      }
+      return;
+    }
+    final double loopDistance = textWidth + _gap;
+    final int durationMs = max<int>(2000, (loopDistance * 28).round());
+    final nextDur = Duration(milliseconds: durationMs);
+    if (_animController.duration != nextDur || !_animController.isAnimating) {
+      _animController.duration = nextDur;
+      _animController.repeat();
+    }
   }
 
   @override
   void dispose() {
-    _startTimer?.cancel();
-    _restartTimer?.cancel();
-    _scrollController.dispose();
+    _animController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      controller: _scrollController,
-      scrollDirection: Axis.horizontal,
-      physics: const NeverScrollableScrollPhysics(),
-      child: Text(
-        widget.text,
-        maxLines: 1,
-        softWrap: false,
-        style: const TextStyle(
-          fontSize: 11.5,
-          fontWeight: FontWeight.bold,
-          color: Colors.white,
-        ),
-      ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final maxW = constraints.maxWidth.isFinite ? constraints.maxWidth : 100.0;
+        final painter = TextPainter(
+          text: TextSpan(text: widget.text, style: _style),
+          maxLines: 1,
+          textDirection: TextDirection.ltr,
+        )..layout();
+        final textW = painter.width;
+        _singleWidth = textW;
+        _containerWidth = maxW;
+
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) {
+            _syncAnimation(_containerWidth, _singleWidth);
+          }
+        });
+
+        if (textW <= maxW + 1.0) {
+          return Center(
+            child: Text(
+              widget.text,
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.visible,
+              style: _style,
+            ),
+          );
+        }
+
+        final double loopDistance = textW + _gap;
+        return ClipRect(
+          child: AnimatedBuilder(
+            animation: _animController,
+            builder: (context, _) {
+              final dx = -_animController.value * loopDistance;
+              return OverflowBox(
+                alignment: Alignment.centerLeft,
+                minWidth: 0,
+                maxWidth: double.infinity,
+                child: Transform.translate(
+                  offset: Offset(dx, 0),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        widget.text,
+                        maxLines: 1,
+                        softWrap: false,
+                        style: _style,
+                      ),
+                      const SizedBox(width: _gap),
+                      Text(
+                        widget.text,
+                        maxLines: 1,
+                        softWrap: false,
+                        style: _style,
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        );
+      },
     );
   }
 }

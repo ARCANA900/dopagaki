@@ -1958,12 +1958,6 @@ class MuseumController extends ChangeNotifier {
       _recordingTimer?.cancel();
       _recordingTimer = Timer.periodic(const Duration(seconds: 1), (t) {
         recordedBufferSec++;
-        if (recordedBufferSec >= maxRecordingBufferSec) {
-          t.cancel();
-          _recordingEndedAt = DateTime.now();
-          isRecordingBuffer = false;
-          unawaited(stopAllPlayback());
-        }
         notifyListeners();
       });
       notifyListeners();

@@ -1357,8 +1357,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                   Text('着せ替えボタンの選択'),
                   SizedBox(height: 4),
                   Text(
-                    '長押しで視聴出来ます。
-ダブルタップで選択',
+                    '長押しで視聴出来ます。\nダブルタップで選択',
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.normal,

@@ -1299,9 +1299,74 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     }
   }
 
+  Future<bool> _handleSelectionDeleteOnScreenSwitch() async {
+    if (!controller.isSelectionDeleteMode) return true;
+    final count = controller.selectedDeleteCount;
+    if (count == 0) {
+      final abort = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) => PopScope(
+          canPop: false,
+          child: AlertDialog(
+            backgroundColor: const Color(0xFF151522),
+            title: const Text('選択削除の確認'),
+            content: const Text('選択削除を中止しますか？'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('いいえ'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('はい'),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (abort == true) {
+        controller.cancelSelectionDeleteMode();
+        return true;
+      }
+      return false;
+    } else {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) => PopScope(
+          canPop: false,
+          child: AlertDialog(
+            backgroundColor: const Color(0xFF151522),
+            title: const Text('選択削除の確認'),
+            content: Text('選択した $count 件を削除しますか？'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('いいえ'),
+              ),
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: Colors.redAccent,
+                ),
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('はい'),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (confirmed == true) {
+        await controller.executeSelectionDelete();
+        _showBriefToast('$count件削除しました', seconds: 2);
+        return true;
+      }
+      return false;
+    }
+  }
+
   Future<void> _returnToTitleScreen() async {
-    if (controller.isSelectionDeleteMode) {
-      _showBriefToast('選択削除中です。', seconds: 2);
+    if (!await _handleSelectionDeleteOnScreenSwitch()) {
       return;
     }
     await controller.stopAllPlayback();
@@ -1401,8 +1466,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
   }
 
   Future<void> _showAppGuideDialog() async {
-    if (controller.isSelectionDeleteMode) {
-      _showBriefToast('選択削除中です。', seconds: 2);
+    if (!await _handleSelectionDeleteOnScreenSwitch()) {
       return;
     }
     GuideRuleItem? selectedRule;
@@ -1590,8 +1654,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
   }
 
   Future<void> _showCostumeShopDialog() async {
-    if (controller.isSelectionDeleteMode) {
-      _showBriefToast('選択削除中です。', seconds: 2);
+    if (!await _handleSelectionDeleteOnScreenSwitch()) {
       return;
     }
     await showCostumeShopDialog(
@@ -1806,21 +1869,20 @@ class _MuseumHomePageState extends State<MuseumHomePage>
 
               return GestureDetector(
                 behavior: HitTestBehavior.opaque,
-                onLongPressStart: (_) async {
-                  await controller.startHoldCostumePreview(item);
-                  if (sCtx.mounted) setLocal(() {});
-                },
-                onLongPressEnd: (_) async {
-                  await controller.stopHoldCostumePreview();
-                  if (sCtx.mounted) setLocal(() {});
-                },
-                onLongPressCancel: () async {
-                  await controller.stopHoldCostumePreview();
+                onTap: () async {
+                  await controller.previewAudio(
+                    filePath: item.assetPath,
+                    isAsset: true,
+                    seekMs: item.defaultStartMs,
+                    volume: 1.0,
+                    durationMs: 3000,
+                    itemId: item.id,
+                  );
                   if (sCtx.mounted) setLocal(() {});
                 },
                 onDoubleTap: owned
                     ? () async {
-                        await controller.stopHoldCostumePreview();
+                        await controller.stopPreviewPlayback();
                         if (ctx.mounted) Navigator.pop(ctx, item);
                       }
                     : null,
@@ -1943,13 +2005,13 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                 mainAxisSize: MainAxisSize.min,
                 children: const [
                   Text('着せ替えボタンの選択'),
-                  SizedBox(height: 4),
+                  SizedBox(height: 6),
                   Text(
-                    '長押しで視聴出来ます。\nダブルタップで選択',
+                    '(※)ダブルタップで選択出来ます。',
                     style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.normal,
-                      color: Colors.white70,
+                      fontSize: 14,
+                      fontWeight: FontWeight.bold,
+                      color: Color(0xFF00F0FF),
                       height: 1.4,
                     ),
                   ),
@@ -2662,6 +2724,11 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                         minBound: 0.0,
                         maxBound: safeMaxSec,
                         minGap: effectiveGap,
+                        waveformLoader: () => controller.loadWaveformBars(
+                          filePath: filePath,
+                          isAsset: isAsset,
+                          barCount: 64,
+                        ),
                         summaryBuilder: (s, e) =>
                             '開始: ${s.toStringAsFixed(1)}秒  〜  終了: ${e.toStringAsFixed(1)}秒',
                         onChanged: (s, e, thumb) {
@@ -3074,6 +3141,10 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                       minBound: 0.0,
                       maxBound: totalRecordedSec,
                       minGap: effectiveGap,
+                      initialWaveformBars: controller.buildRecordedTimelineWaveformBars(
+                        totalTimelineMs: totalRecordedMs,
+                        barCount: 72,
+                      ),
                       summaryBuilder: (s, e) =>
                           '開始: ${s.toStringAsFixed(1)}秒  〜  終了: ${e.toStringAsFixed(1)}秒（長さ: ${(e - s).toStringAsFixed(1)}秒）',
                       onChanged: (s, e, thumb) {
@@ -3608,8 +3679,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                 final selected = controller.currentMode == mode;
                 return GestureDetector(
                   onTap: () async {
-                    if (controller.isSelectionDeleteMode) {
-                      _showBriefToast('選択削除中です。', seconds: 2);
+                    if (!await _handleSelectionDeleteOnScreenSwitch()) {
                       return;
                     }
                     if (mode == PlayMode.concert) {
@@ -3699,12 +3769,11 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                       final displayName =
                           MuseumController.formatTabDisplayName(tab.name);
                       return GestureDetector(
-                        onTap: () {
-                          if (controller.isSelectionDeleteMode) {
-                            _showBriefToast('選択削除中です。', seconds: 2);
+                        onTap: () async {
+                          if (!await _handleSelectionDeleteOnScreenSwitch()) {
                             return;
                           }
-                          controller.selectLabel(tab.id);
+                          await controller.selectLabel(tab.id);
                         },
                         onDoubleTap: () => _showRenameTabDialog(tab),
                         child: Container(
@@ -4443,6 +4512,8 @@ class _AlignedRangeBar extends StatefulWidget {
   final double minBound;
   final double maxBound;
   final double minGap;
+  final List<double>? initialWaveformBars;
+  final Future<List<double>> Function()? waveformLoader;
   final String Function(double startVal, double endVal) summaryBuilder;
   final void Function(double newStart, double newEnd, String activeThumb)
       onChanged;
@@ -4456,6 +4527,8 @@ class _AlignedRangeBar extends StatefulWidget {
     required this.minBound,
     required this.maxBound,
     required this.minGap,
+    this.initialWaveformBars,
+    this.waveformLoader,
     required this.summaryBuilder,
     required this.onChanged,
     this.onChangeEnd,
@@ -4467,6 +4540,27 @@ class _AlignedRangeBar extends StatefulWidget {
 
 class _AlignedRangeBarState extends State<_AlignedRangeBar> {
   static const double _thumbRadius = 14.0;
+  List<double> _waveformBars = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.initialWaveformBars != null &&
+        widget.initialWaveformBars!.isNotEmpty) {
+      _waveformBars = widget.initialWaveformBars!;
+    } else {
+      _loadBars();
+    }
+  }
+
+  Future<void> _loadBars() async {
+    final loader = widget.waveformLoader;
+    if (loader == null) return;
+    final loaded = await loader();
+    if (mounted && loaded.isNotEmpty) {
+      setState(() => _waveformBars = loaded);
+    }
+  }
 
   double _ratioToValue(double ratio) {
     final span = max<double>(0.001, widget.maxBound - widget.minBound);
@@ -4573,7 +4667,7 @@ class _AlignedRangeBarState extends State<_AlignedRangeBar> {
                   ),
                   const SizedBox(height: 4),
                   SizedBox(
-                    height: 10,
+                    height: 36,
                     width: fullWidth,
                     child: Stack(
                       alignment: Alignment.centerLeft,
@@ -4581,23 +4675,32 @@ class _AlignedRangeBarState extends State<_AlignedRangeBar> {
                         Positioned(
                           left: _thumbRadius,
                           right: _thumbRadius,
-                          child: Container(
-                            height: 6,
-                            decoration: BoxDecoration(
-                              color: Colors.white12,
-                              borderRadius: BorderRadius.circular(3),
+                          top: 0,
+                          bottom: 0,
+                          child: CustomPaint(
+                            painter: _WaveformTrackPainter(
+                              bars: _waveformBars,
+                              startRatio: startRatio.clamp(0.0, 1.0),
+                              endRatio: endRatio.clamp(0.0, 1.0),
                             ),
                           ),
                         ),
                         Positioned(
-                          left: startCenterX,
-                          width: max<double>(4.0, endCenterX - startCenterX),
+                          left: startCenterX - 1.0,
+                          top: 0,
+                          bottom: 0,
                           child: Container(
-                            height: 6,
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF00F0FF),
-                              borderRadius: BorderRadius.circular(3),
-                            ),
+                            width: 2.0,
+                            color: const Color(0xFF00F0FF),
+                          ),
+                        ),
+                        Positioned(
+                          left: endCenterX - 1.0,
+                          top: 0,
+                          bottom: 0,
+                          child: Container(
+                            width: 2.0,
+                            color: const Color(0xFFFF2A85),
                           ),
                         ),
                       ],
@@ -4655,5 +4758,98 @@ class _AlignedRangeBarState extends State<_AlignedRangeBar> {
         ),
       ],
     );
+  }
+}
+
+class _WaveformTrackPainter extends CustomPainter {
+  final List<double> bars;
+  final double startRatio;
+  final double endRatio;
+
+  const _WaveformTrackPainter({
+    required this.bars,
+    required this.startRatio,
+    required this.endRatio,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final bgRect = RRect.fromRectAndRadius(
+      Offset.zero & size,
+      const Radius.circular(6),
+    );
+    final bgPaint = Paint()..color = Colors.white.withOpacity(0.08);
+    canvas.drawRRect(bgRect, bgPaint);
+
+    final selLeft = (startRatio * size.width).clamp(0.0, size.width);
+    final selRight = (endRatio * size.width).clamp(selLeft, size.width);
+    if (selRight > selLeft) {
+      final selRect = Rect.fromLTRB(selLeft, 0, selRight, size.height);
+      final selBgPaint = Paint()
+        ..color = const Color(0xFF00F0FF).withOpacity(0.14);
+      canvas.drawRect(selRect, selBgPaint);
+    }
+
+    // Center baseline
+    final centerY = size.height / 2;
+    final baselinePaint = Paint()
+      ..color = Colors.white24
+      ..strokeWidth = 1.0;
+    canvas.drawLine(
+      Offset(0, centerY),
+      Offset(size.width, centerY),
+      baselinePaint,
+    );
+
+    final effectiveBars = bars.isNotEmpty
+        ? bars
+        : List<double>.generate(
+            48,
+            (i) => (i % 7 == 0) ? 0.04 : (0.25 + 0.55 * sin(i * 0.7).abs()),
+          );
+
+    final count = effectiveBars.length;
+    final slotW = size.width / count;
+    final barW = max<double>(1.5, slotW * 0.62);
+
+    final activeSoundPaint = Paint()
+      ..color = const Color(0xFF00F0FF)
+      ..style = PaintingStyle.fill;
+    final inactiveSoundPaint = Paint()
+      ..color = Colors.white38
+      ..style = PaintingStyle.fill;
+    final silentPaint = Paint()
+      ..color = Colors.white12
+      ..style = PaintingStyle.fill;
+
+    for (int i = 0; i < count; i++) {
+      final ratio = (i + 0.5) / count;
+      final inRange = ratio >= startRatio && ratio <= endRatio;
+      final amp = effectiveBars[i].clamp(0.02, 1.0);
+      final isSilent = amp <= 0.06;
+      final barH = isSilent
+          ? 2.0
+          : max<double>(4.0, amp * (size.height - 6.0));
+      final cx = (i + 0.5) * slotW;
+      final rect = RRect.fromRectAndRadius(
+        Rect.fromCenter(
+          center: Offset(cx, centerY),
+          width: barW,
+          height: barH,
+        ),
+        const Radius.circular(1.5),
+      );
+      final paint = isSilent
+          ? silentPaint
+          : (inRange ? activeSoundPaint : inactiveSoundPaint);
+      canvas.drawRRect(rect, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _WaveformTrackPainter oldDelegate) {
+    return oldDelegate.startRatio != startRatio ||
+        oldDelegate.endRatio != endRatio ||
+        oldDelegate.bars != bars;
   }
 }

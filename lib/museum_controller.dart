@@ -1143,9 +1143,6 @@ class MuseumController extends ChangeNotifier {
       activeRevivalLabelId = labelId;
     } else {
       activeStandardLabelId = labelId;
-      if (currentMode == PlayMode.autoTimer) {
-        _restartAutoTimer();
-      }
     }
     await _saveToStorage();
     notifyListeners();
@@ -1414,9 +1411,7 @@ class MuseumController extends ChangeNotifier {
       unawaited(_disposePreloadedDjPlayers());
     }
 
-    if (mode == PlayMode.autoTimer) {
-      _restartAutoTimer();
-    }
+    // 自動タイマーモードはボタンをタップしてからスタートする
 
     notifyListeners();
     return false;

@@ -695,20 +695,406 @@ class StartupSplashPage extends StatefulWidget {
   State<StartupSplashPage> createState() => _StartupSplashPageState();
 }
 
+class _StartupPrecautionsPageViewerDialog extends StatefulWidget {
+  const _StartupPrecautionsPageViewerDialog();
+
+  @override
+  State<_StartupPrecautionsPageViewerDialog> createState() =>
+      _StartupPrecautionsPageViewerDialogState();
+}
+
+class _StartupPrecautionsPageViewerDialogState
+    extends State<_StartupPrecautionsPageViewerDialog> {
+  static const List<String> _imagePaths = [
+    'assets/images/precautions_guide01.jpg',
+    'assets/images/precautions_guide02.jpg',
+  ];
+
+  static const List<String> _fallbackPaths = [
+    'assets/images/precautions_guide01.png',
+    'assets/images/precautions_guide02.png',
+  ];
+
+  int _pageIndex = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final totalPages = _imagePaths.length;
+
+    return Dialog(
+      backgroundColor: const Color(0xFF141422),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 20),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: const BorderSide(color: Color(0xFFFFD54F), width: 1.6),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.warning_amber_rounded,
+                  color: Color(0xFFFFD54F),
+                  size: 20,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'ご利用前の大切な注意事項（${_pageIndex + 1}/$totalPages）',
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const Divider(height: 1, color: Colors.white12),
+          Flexible(
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Image.asset(
+                _imagePaths[_pageIndex],
+                fit: BoxFit.contain,
+                errorBuilder: (_, __, ___) => Image.asset(
+                  _fallbackPaths[_pageIndex],
+                  fit: BoxFit.contain,
+                  errorBuilder: (_, __, ___) => const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 48),
+                    child: Text(
+                      '注意事項画像を読み込めませんでした',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.white70,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const Divider(height: 1, color: Colors.white12),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            child: Row(
+              children: [
+                OutlinedButton.icon(
+                  onPressed: _pageIndex > 0
+                      ? () => setState(() => _pageIndex--)
+                      : null,
+                  icon: const Icon(Icons.chevron_left, size: 18),
+                  label: const Text('戻る'),
+                ),
+                const Spacer(),
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: _pageIndex < totalPages - 1
+                        ? const Color(0xFF00F0FF)
+                        : const Color(0xFFFFD54F),
+                    foregroundColor: Colors.black,
+                  ),
+                  onPressed: () {
+                    if (_pageIndex < totalPages - 1) {
+                      setState(() => _pageIndex++);
+                    } else {
+                      Navigator.of(context).pop();
+                    }
+                  },
+                  icon: Icon(
+                    _pageIndex < totalPages - 1
+                        ? Icons.chevron_right
+                        : Icons.check,
+                    size: 18,
+                  ),
+                  label: Text(
+                    _pageIndex < totalPages - 1 ? '次へ' : '確認',
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PrecautionsTextAndImageDialog extends StatelessWidget {
+  final VoidCallback? onEnsureSplashBgm;
+
+  const _PrecautionsTextAndImageDialog({
+    this.onEnsureSplashBgm,
+  });
+
+  Widget _buildSection({
+    required String title,
+    required String body,
+  }) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(11),
+      decoration: BoxDecoration(
+        color: const Color(0xFF1D1D2E),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: Colors.white12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.bold,
+              color: Color(0xFF00F0FF),
+            ),
+          ),
+          const SizedBox(height: 5),
+          Text(
+            body,
+            style: const TextStyle(
+              fontSize: 12.5,
+              height: 1.55,
+              color: Colors.white70,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: const Color(0xFF141422),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 20),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: const BorderSide(color: Color(0xFFFFD54F), width: 1.5),
+      ),
+      title: const Row(
+        children: [
+          Icon(
+            Icons.warning_amber_rounded,
+            color: Color(0xFFFFD54F),
+            size: 22,
+          ),
+          SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              '必読：お金とご利用に関する大切な注意事項',
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.bold,
+                color: Colors.white,
+              ),
+            ),
+          ),
+        ],
+      ),
+      content: SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFF2A85).withOpacity(0.18),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: const Color(0xFFFF2A85),
+                  width: 1.5,
+                ),
+              ),
+              child: const Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.recommend,
+                        color: Color(0xFFFF2A85),
+                        size: 18,
+                      ),
+                      SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          'まずは広告のみで遊ぶことをお勧めします',
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xFFFF80B5),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  SizedBox(height: 6),
+                  Text(
+                    '本アプリは課金をしなくても、広告視聴によってボタン枠の追加や新しいタブの追加を行い、十分に遊ぶことができます。\nまずは広告機能で操作感や楽しみ方をお試しください。',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      height: 1.55,
+                      color: Colors.white,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            _buildSection(
+              title: '1. 誤タップ返金（48時間以内）について',
+              body:
+                  'Google Play の規定により、誤操作や意図しない購入の場合、購入から48時間以内であれば Google Play ストアの注文履歴・ヘルプからユーザー様ご自身で返金リクエストが可能です。\n'
+                  '48時間を超えると自動返金の対象外となる場合があります。購入前の確認画面を必ずご確認ください。',
+            ),
+            const SizedBox(height: 10),
+            _buildSection(
+              title: '2. タブ購入はモード・タブごとに個別です',
+              body:
+                  '本アプリは「通常系モード（単発・同時・タイマー）」「DJモード」「リバイバルモード」でタブが完全に分かれています。\n'
+                  '・別モード・別タブへの枠や購入の引き継ぎはありません。\n'
+                  '・枠拡張やタブ追加は各モード・タブごとに個別購入（または広告視聴）が必要となります。',
+            ),
+            const SizedBox(height: 10),
+            _buildSection(
+              title: '3. アカウント登録不要（Googleアカウント前提）',
+              body:
+                  'アプリ独自の会員登録やログインは一切不要です。\n'
+                  'Google Play アカウントを通じて安全に課金や購入管理が行われますので、アプリ起動後すぐにご利用いただけます。',
+            ),
+            const SizedBox(height: 10),
+            _buildSection(
+              title: '4. 再DL・機種変時の購入履歴とローカルデータ',
+              body:
+                  'ストアでの購入履歴は同じ Google アカウントで復元可能です。\n'
+                  '※ただし端末内に保存された録音クリップやボタン配置などのローカルデータは、アプリの再インストールや機種変更時に自動復元されません。',
+            ),
+            const SizedBox(height: 10),
+            _buildSection(
+              title: '5. 大音量再生にご注意',
+              body:
+                  '端末のメディア音量設定や登録した音源ファイルの音量レベルにより、突然大音量で音声が流れる可能性があります。\n'
+                  'イヤホン使用時や周囲の環境に合わせ、事前に端末の音量を下げてご確認ください。',
+            ),
+          ],
+        ),
+      ),
+      actionsAlignment: MainAxisAlignment.spaceBetween,
+      actions: [
+        OutlinedButton.icon(
+          style: OutlinedButton.styleFrom(
+            foregroundColor: const Color(0xFF00F0FF),
+            side: const BorderSide(color: Color(0xFF00F0FF)),
+          ),
+          onPressed: () {
+            onEnsureSplashBgm?.call();
+            showDialog<void>(
+              context: context,
+              barrierDismissible: false,
+              builder: (_) => const PopScope(
+                canPop: false,
+                child: _StartupPrecautionsPageViewerDialog(),
+              ),
+            );
+          },
+          icon: const Icon(Icons.photo_library_outlined, size: 17),
+          label: const Text(
+            '画像でも確認（2枚）',
+            style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+          ),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: const Color(0xFFFFD54F),
+            foregroundColor: Colors.black,
+          ),
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text(
+            '確認',
+            style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _StartupSplashPageState extends State<StartupSplashPage>
     with WidgetsBindingObserver {
   static const double _startupBgmVolume = 0.25;
 
   final AudioPlayer _bgmPlayer = AudioPlayer();
+  static bool _startupPrecautionsShownThisSession = false;
+
   bool _navigated = false;
   bool _shopOpen = false;
   bool _guideOpen = false;
+  bool _precautionsOpen = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     unawaited(_startSplashBgm());
+    if (!_startupPrecautionsShownThisSession) {
+      _startupPrecautionsShownThisSession = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_navigated) {
+          unawaited(_showStartupPrecautionsModal());
+        }
+      });
+    }
+  }
+
+  Future<void> _showStartupPrecautionsModal() async {
+    if (_precautionsOpen || _navigated || !mounted) return;
+    _precautionsOpen = true;
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const PopScope(
+        canPop: false,
+        child: _StartupPrecautionsPageViewerDialog(),
+      ),
+    );
+    _precautionsOpen = false;
+    if (!_navigated && !_shopOpen && mounted) {
+      await _startSplashBgm();
+    }
+  }
+
+  Future<void> _onMustReadTap() async {
+    if (_precautionsOpen || _guideOpen || _shopOpen || _navigated) return;
+    _precautionsOpen = true;
+    await _startSplashBgm();
+    if (!mounted) {
+      _precautionsOpen = false;
+      return;
+    }
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => PopScope(
+        canPop: false,
+        child: _PrecautionsTextAndImageDialog(
+          onEnsureSplashBgm: () => unawaited(_startSplashBgm()),
+        ),
+      ),
+    );
+    _precautionsOpen = false;
+    if (!_navigated && !_shopOpen && mounted) {
+      await _startSplashBgm();
+    }
   }
 
   Future<void> _startSplashBgm() async {
@@ -743,7 +1129,7 @@ class _StartupSplashPageState extends State<StartupSplashPage>
   }
 
   Future<void> _onLetsPlayTap() async {
-    if (_navigated) return;
+    if (_navigated || _precautionsOpen) return;
     _navigated = true;
     await _stopSplashBgm();
     if (!widget.initialized) {
@@ -758,7 +1144,7 @@ class _StartupSplashPageState extends State<StartupSplashPage>
   }
 
   Future<void> _onHowToPlayTap() async {
-    if (_guideOpen || _shopOpen || _navigated) return;
+    if (_guideOpen || _shopOpen || _navigated || _precautionsOpen) return;
     _guideOpen = true;
     await _startSplashBgm();
     if (!mounted) {
@@ -827,7 +1213,7 @@ class _StartupSplashPageState extends State<StartupSplashPage>
                       child: GestureDetector(
                         behavior: HitTestBehavior.translucent,
                         onTap: () async {
-                          if (_shopOpen || _navigated) return;
+                          if (_shopOpen || _navigated || _precautionsOpen) return;
                           _shopOpen = true;
                           await _stopSplashBgm();
                           if (!widget.initialized) {
@@ -857,6 +1243,51 @@ class _StartupSplashPageState extends State<StartupSplashPage>
                       child: GestureDetector(
                         behavior: HitTestBehavior.translucent,
                         onTap: _onHowToPlayTap,
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    right: 12,
+                    bottom: 12,
+                    child: Material(
+                      color: const Color(0xFF141422).withOpacity(0.94),
+                      borderRadius: BorderRadius.circular(20),
+                      elevation: 6,
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(20),
+                        onTap: _onMustReadTap,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 7,
+                          ),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(
+                              color: const Color(0xFFFFD54F),
+                              width: 1.5,
+                            ),
+                          ),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.warning_amber_rounded,
+                                size: 16,
+                                color: Color(0xFFFFD54F),
+                              ),
+                              SizedBox(width: 4),
+                              Text(
+                                '必読お願いします!!',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.bold,
+                                  color: Color(0xFFFFD54F),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
                     ),
                   ),

@@ -609,19 +609,19 @@ class _AppI18n {
         zhTw: '選擇裝扮按鍵',
       );
   String get doubleTapToSelectHint => pick(
-        ja: i18n.doubleTapToSelectHint,
+        ja: '（※）ダブルタップで選択できます。',
         en: '(*) Double-tap to select.',
         zhCn: '（※）双击即可选择。',
         zhTw: '（※）連點兩下即可選取。',
       );
   String get ownedOnlyLabel => pick(
-        ja: i18n.ownedOnlyLabel,
+        ja: '購入済みのみ表示',
         en: 'Owned only',
         zhCn: '仅显示已购买',
         zhTw: '僅顯示已購買',
       );
   String get noOwnedButtonsLabel => pick(
-        ja: i18n.noOwnedButtonsLabel,
+        ja: '購入済みのボタンがありません',
         en: 'No purchased buttons',
         zhCn: '没有已购买的按键',
         zhTw: '沒有已購買的按鍵',
@@ -674,25 +674,25 @@ class _AppI18n {
       );
 
   String get chooseRegisterMethodTitle => pick(
-        ja: i18n.chooseRegisterMethodTitle,
+        ja: 'ボタンの登録方法を選択',
         en: 'Choose Button Source',
         zhCn: '选择添加按键方式',
         zhTw: '選擇新增按鍵方式',
       );
   String get chooseRegisterMethodBody => pick(
-        ja: i18n.chooseRegisterMethodBody,
+        ja: '端末の音声ファイルを選ぶか、SHOPで購入済みの着せ替えボタンから選択してください。',
         en: 'Pick an audio file from your device or choose a purchased costume button.',
         zhCn: '请选择设备中的音频文件，或选择已购买的装扮按键。',
         zhTw: '請選擇裝置中的音訊檔案，或選擇已購買的裝扮按鍵。',
       );
   String get fromDeviceLabel => pick(
-        ja: i18n.fromDeviceLabel,
+        ja: '端末のファイルから選ぶ',
         en: 'From Device',
         zhCn: '从设备选择',
         zhTw: '從裝置選取',
       );
   String get fromCostumeLabel => pick(
-        ja: i18n.fromCostumeLabel,
+        ja: '着せ替えから選ぶ',
         en: 'From Costumes',
         zhCn: '从装扮选择',
         zhTw: '從裝扮選取',
@@ -850,7 +850,7 @@ class _AppI18n {
     }
     return '$name ($count/$maxCap)';
   }
-  String get previewRangeLabel => pick(ja: i18n.previewRangeLabel, en: 'Preview Range', zhCn: '试听区间', zhTw: '試聽區間');
+  String get previewRangeLabel => pick(ja: '区間を試聴', en: 'Preview Range', zhCn: '试听区间', zhTw: '試聽區間');
   String recordedEventsCountLabel(int n) => pick(
         ja: '記録数: $n件',
         en: 'Events: $n',
@@ -858,7 +858,7 @@ class _AppI18n {
         zhTw: '紀錄數：$n筆',
       );
   String get trimMax15Note => pick(
-        ja: i18n.trimMax15Note,
+        ja: '※ 切り抜き上限は15秒です',
         en: '* Max trim length is 15 seconds',
         zhCn: '※ 剪辑上限为15秒',
         zhTw: '※ 剪輯上限為15秒',
@@ -884,10 +884,10 @@ class _AppI18n {
         zhTw: '例：奇蹟時刻 $nextIdx',
       );
   String get editButtonSettingsTitle => pick(ja: 'ボタン設定', en: 'Button Settings', zhCn: '按键设置', zhTw: '按鍵設定');
-  String get exitFullScreenLabel => pick(ja: i18n.exitFullScreenLabel, en: 'Exit Fullscreen', zhCn: '退出全屏', zhTw: '退出全螢幕');
-  String get enterFullScreenLabel => pick(ja: i18n.enterFullScreenLabel, en: 'Fullscreen', zhCn: '全屏', zhTw: '全螢幕');
-  String get recordLabel => pick(ja: i18n.recordLabel, en: 'Rec', zhCn: '录音', zhTw: '錄音');
-  String get stopLabel => pick(ja: i18n.stopLabel, en: 'Stop', zhCn: i18n.stopLabel, zhTw: '停止');
+  String get exitFullScreenLabel => pick(ja: '全画面解除', en: 'Exit Fullscreen', zhCn: '退出全屏', zhTw: '退出全螢幕');
+  String get enterFullScreenLabel => pick(ja: '全画面', en: 'Fullscreen', zhCn: '全屏', zhTw: '全螢幕');
+  String get recordLabel => pick(ja: '録音', en: 'Rec', zhCn: '录音', zhTw: '錄音');
+  String get stopLabel => pick(ja: '停止', en: 'Stop', zhCn: '停止', zhTw: '停止');
   String stopWithSecLabel(int sec) => pick(
         ja: '停止(${sec}s)',
         en: 'Stop (${sec}s)',
@@ -920,10 +920,17 @@ class _AppI18n {
         zhTw: '自動間隔：${sec}秒',
       );
   String get revivalEmptyGuideText => pick(
-        ja: i18n.revivalEmptyGuideText,
+        ja: '他のモードで録音・切り抜き保存した\n「15秒の奇跡」クリップがここに展示されます',
         en: 'Your 15-second "Miracle" clips recorded and trimmed in other modes appear here.',
         zhCn: '在其他模式中录音剪辑保存的\n“15秒奇迹”片段将展示在这里',
         zhTw: '在其他模式中錄音剪輯儲存的\n「15秒奇蹟」片段將展示在這裡',
+      );
+
+  String precautionsPageTitle(int page, int total) => pick(
+        ja: '必読：注意事項（$page/$total）',
+        en: 'Must Read: Precautions ($page/$total)',
+        zhCn: '必读：注意事项（$page/$total）',
+        zhTw: '必讀：注意事項（$page/$total）',
       );
 
   String precautionImageOverlayText(int pageIndex) {
@@ -1886,11 +1893,13 @@ class _GuideImageViewerDialogState extends State<GuideImageViewerDialog> {
 class GuideRuleDetailPage extends StatelessWidget {
   final GuideRuleItem rule;
   final VoidCallback? onEnsureSplashBgm;
+  final String localeCode;
 
   const GuideRuleDetailPage({
     super.key,
     required this.rule,
     this.onEnsureSplashBgm,
+    this.localeCode = 'ja',
   });
 
   @override
@@ -1972,7 +1981,7 @@ class GuideRuleDetailPage extends StatelessWidget {
                           barrierDismissible: false,
                           builder: (_) => PopScope(
                             canPop: false,
-                            child: GuideImageViewerDialog(rule: rule),
+                            child: GuideImageViewerDialog(rule: rule, localeCode: localeCode),
                           ),
                         );
                       },
@@ -2000,10 +2009,12 @@ class GuideRuleDetailPage extends StatelessWidget {
 
 class GuideRuleListPage extends StatelessWidget {
   final VoidCallback? onEnsureSplashBgm;
+  final String localeCode;
 
   const GuideRuleListPage({
     super.key,
     this.onEnsureSplashBgm,
+    this.localeCode = 'ja',
   });
 
   @override
@@ -2035,6 +2046,7 @@ class GuideRuleListPage extends StatelessWidget {
                     builder: (_) => GuideRuleDetailPage(
                       rule: rule,
                       onEnsureSplashBgm: onEnsureSplashBgm,
+                      localeCode: localeCode,
                     ),
                   ),
                 );
@@ -2663,6 +2675,7 @@ class _StartupSplashPageState extends State<StartupSplashPage>
       MaterialPageRoute<void>(
         builder: (_) => GuideRuleListPage(
           onEnsureSplashBgm: () => unawaited(_startSplashBgm()),
+          localeCode: widget.controller.localeCode,
         ),
       ),
     );
@@ -2956,6 +2969,7 @@ Future<void> showCostumeShopDialog({
   if (!context.mounted) return;
 
   String selectedAnimal = 'cat';
+  final resolvedLocale = controller.localeCode;
   await showDialog<void>(
     context: context,
     barrierDismissible: false,
@@ -3244,6 +3258,8 @@ class _MuseumHomePageState extends State<MuseumHomePage>
   late final AnimationController _shakeController;
   late final AnimationController _glitchController;
   int _lastSeenGlitchNonce = 0;
+
+  _AppI18n get i18n => _AppI18n(widget.localeCode ?? controller.localeCode);
 
   @override
   void initState() {
@@ -3670,7 +3686,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                   Navigator.pop(ctx);
                   Navigator.of(context).push(
                     MaterialPageRoute<void>(
-                      builder: (_) => const GuideRuleListPage(),
+                      builder: (_) => GuideRuleListPage(localeCode: i18n.code),
                     ),
                   );
                 },
@@ -3715,7 +3731,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
               TextField(
                 controller: nameCtrl,
                 autofocus: true,
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   hintText: i18n.renameTabHint,
                 ),
               ),
@@ -4096,12 +4112,12 @@ class _MuseumHomePageState extends State<MuseumHomePage>
               title: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
-                children: const [
+                children: [
                   Text(i18n.selectCostumeTitle),
-                  SizedBox(height: 6),
+                  const SizedBox(height: 6),
                   Text(
                     i18n.doubleTapToSelectHint,
-                    style: TextStyle(
+                    style: const TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.bold,
                       color: Color(0xFF00F0FF),
@@ -4168,7 +4184,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                               ),
                             ),
                             const SizedBox(width: 6),
-                            const Text(
+                            Text(
                               i18n.ownedOnlyLabel,
                               style: TextStyle(
                                 fontSize: 12.5,
@@ -4412,7 +4428,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
           canPop: false,
           child: AlertDialog(
             backgroundColor: const Color(0xFF151522),
-            title: const Text(
+            title: Text(
               i18n.chooseRegisterMethodTitle,
               textAlign: TextAlign.center,
             ),
@@ -4420,10 +4436,10 @@ class _MuseumHomePageState extends State<MuseumHomePage>
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                const Text(
+                Text(
                   i18n.chooseRegisterMethodBody,
                   textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 13.5, height: 1.5),
+                  style: const TextStyle(fontSize: 13.5, height: 1.5),
                 ),
                 const SizedBox(height: 18),
                 SizedBox(
@@ -4436,9 +4452,9 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                       alignment: Alignment.center,
                     ),
                     onPressed: () => Navigator.pop(ctx, 'file'),
-                    child: const Text(
+                    child: Text(
                       i18n.fromDeviceLabel,
-                      style: TextStyle(
+                      style: const TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.bold,
                       ),
@@ -4456,9 +4472,9 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                       alignment: Alignment.center,
                     ),
                     onPressed: () => Navigator.pop(ctx, 'costume'),
-                    child: const Text(
+                    child: Text(
                       i18n.fromCostumeLabel,
-                      style: TextStyle(
+                      style: const TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.bold,
                       ),
@@ -5322,9 +5338,9 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                             scheduleTimelinePreview(clipStartSec, clipEndSec);
                           },
                           icon: const Icon(Icons.play_arrow, size: 16),
-                          label: const Text(
+                          label: Text(
                             i18n.previewRangeLabel,
-                            style: TextStyle(fontSize: 12),
+                            style: const TextStyle(fontSize: 12),
                           ),
                         ),
                         const SizedBox(width: 8),
@@ -5345,7 +5361,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                         padding: EdgeInsets.only(top: 6),
                         child: Text(
                           i18n.trimMax15Note,
-                          style: TextStyle(fontSize: 11, color: Colors.orangeAccent),
+                          style: const TextStyle(fontSize: 11, color: Colors.orangeAccent),
                         ),
                       ),
                   ],
@@ -5753,7 +5769,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                   SizedBox(width: 4),
                   Text(
                     i18n.exitFullScreenLabel,
-                    style: TextStyle(fontSize: 11, color: Color(0xFF00F0FF)),
+                    style: const TextStyle(fontSize: 11, color: Color(0xFF00F0FF)),
                   ),
                 ],
               ),
@@ -5823,7 +5839,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                       SizedBox(width: 2),
                       Text(
                         i18n.enterFullScreenLabel,
-                        style: TextStyle(fontSize: 11, color: Color(0xFF00F0FF)),
+                        style: const TextStyle(fontSize: 11, color: Color(0xFF00F0FF)),
                       ),
                     ],
                   ),
@@ -6049,9 +6065,9 @@ class _MuseumHomePageState extends State<MuseumHomePage>
             ),
             onPressed: () => controller.stopAllPlayback(),
             icon: const Icon(Icons.stop, size: 13),
-            label: const Text(
+            label: Text(
               i18n.stopLabel,
-              style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold),
+              style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold),
             ),
           ),
           const SizedBox(width: 5),
@@ -6262,7 +6278,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
   Widget _buildRevivalExhibitionGrid() {
     final clips = controller.currentRevivalClips;
     if (clips.isEmpty) {
-      return const Center(
+      return Center(
         child: Text(
           i18n.revivalEmptyGuideText,
           textAlign: TextAlign.center,

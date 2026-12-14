@@ -246,13 +246,20 @@ const List<GuideRuleItem> kGuideRules = [
   GuideRuleItem(
     number: 10,
     title: 'その10：リバイバルモード',
-    summary: '切り抜いたクリップの展示・再生と名称・音量設定',
+    summary: 'リバイバルタブの切替・クリップ再生・タブと保存枠の管理',
     body:
-        '1. リバイバルモードの仕組み\n'
-        '・録音から切り抜いたクリップ（「奇跡の切り抜き」など）が展示され、タップすると再生できます。\n\n'
-        '2. クリップの編集と管理\n'
-        '・クリップ下の名札をダブルタップすると、クリップ名や音量の変更ができます。',
-    imageAssets: [],
+        '1. リバイバルモードの切り替え方\n'
+        '・上部のモードバーから「リバイバル」をタップすると切り替わり、リバイバル専用タブ一覧（「リバイバル1」など）が表示されます。\n'
+        '・他のモードで録音・切り抜き保存した「15秒の奇跡」クリップがここに展示されます。\n\n'
+        '2. クリップの再生\n'
+        '・展示されているクリップのボタンをタップすると再生されます。\n'
+        '・再生中のクリップをもう一度タップすると再生が止まります（または別のクリップをタップすると切り替わります）。\n\n'
+        '3. リバイバルタブの管理と保存枠\n'
+        '・タブバー右端の「+」から新しいリバイバルタブを購入して追加できます（最大12タブまで）。\n'
+        '・1タブあたり最大12クリップまで保存でき、タブのダブルタップで名前変更、右上の「列」ボタンで列数変更ができます。',
+    imageAssets: [
+      'assets/images/rule_1001.jpg',
+    ],
   ),
   GuideRuleItem(
     number: 11,
@@ -3436,7 +3443,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
 
     final titleCtrl = TextEditingController(text: clip.title);
 
-    await showDialog<void>(
+    final result = await showDialog<String>(
       context: context,
       barrierDismissible: false,
       builder: (ctx) => PopScope(
@@ -3466,6 +3473,53 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                     scheduleClipPreview(v);
                   },
                 ),
+                const SizedBox(height: 10),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    style: TextButton.styleFrom(
+                      foregroundColor: Colors.redAccent,
+                    ),
+                    onPressed: () async {
+                      debounce?.cancel();
+                      await controller.stopPreviewPlayback();
+                      if (!ctx.mounted) return;
+                      final targetName = titleCtrl.text.trim().isNotEmpty
+                          ? titleCtrl.text.trim()
+                          : clip.title;
+                      final confirm = await showDialog<bool>(
+                        context: ctx,
+                        barrierDismissible: false,
+                        builder: (cCtx) => PopScope(
+                          canPop: false,
+                          child: AlertDialog(
+                            backgroundColor: const Color(0xFF1B1B2B),
+                            title: const Text('ボタンの削除'),
+                            content: Text('「$targetName」を削除しますか？'),
+                            actions: [
+                              TextButton(
+                                onPressed: () => Navigator.pop(cCtx, false),
+                                child: const Text('キャンセル'),
+                              ),
+                              FilledButton(
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: Colors.redAccent,
+                                ),
+                                onPressed: () => Navigator.pop(cCtx, true),
+                                child: const Text('削除する'),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                      if (confirm == true && ctx.mounted) {
+                        Navigator.pop(ctx, 'delete');
+                      }
+                    },
+                    icon: const Icon(Icons.delete_outline),
+                    label: const Text('このボタンを削除'),
+                  ),
+                ),
               ],
             ),
             actions: [
@@ -3473,7 +3527,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                 onPressed: () async {
                   debounce?.cancel();
                   await controller.stopAllPlayback();
-                  if (ctx.mounted) Navigator.pop(ctx);
+                  if (ctx.mounted) Navigator.pop(ctx, 'cancel');
                 },
                 child: const Text('キャンセル'),
               ),
@@ -3486,7 +3540,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                     title: titleCtrl.text,
                     volume: vol,
                   );
-                  if (ctx.mounted) Navigator.pop(ctx);
+                  if (ctx.mounted) Navigator.pop(ctx, 'save');
                 },
                 child: const Text('保存'),
               ),
@@ -3497,7 +3551,15 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     );
 
     debounce?.cancel();
+    await controller.stopPreviewPlayback();
     await controller.stopAllPlayback();
+
+    if (result == 'delete') {
+      await controller.deleteRevivalClip(clip.id);
+      if (mounted) {
+        _showBriefToast('削除しました', seconds: 2);
+      }
+    }
   }
 
   @override

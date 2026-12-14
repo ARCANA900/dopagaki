@@ -4198,7 +4198,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                     const SizedBox(height: 6),
                     Flexible(
                       child: (voiceItems.isEmpty && songItems.isEmpty)
-                          ? const Padding(
+                          ? Padding(
                               padding: EdgeInsets.symmetric(vertical: 24),
                               child: Center(
                                 child: Text(
@@ -5357,7 +5357,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                       ],
                     ),
                     if (spanSec > 15.01)
-                      const Padding(
+                      Padding(
                         padding: EdgeInsets.only(top: 6),
                         child: Text(
                           i18n.trimMax15Note,

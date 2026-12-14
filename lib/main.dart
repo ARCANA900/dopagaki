@@ -5758,7 +5758,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                 controller.toggleFullScreen();
                 _applySystemUi(controller.isFullScreen);
               },
-              child: const Row(
+              child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Icon(
@@ -5828,7 +5828,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                     controller.toggleFullScreen();
                     _applySystemUi(controller.isFullScreen);
                   },
-                  child: const Row(
+                  child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Icon(

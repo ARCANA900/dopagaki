@@ -214,42 +214,54 @@ const List<GuideRuleItem> kGuideRules = [
   ),
   GuideRuleItem(
     number: 8,
-    title: 'その8：着せ替えSHOPと試聴',
-    summary: '着せ替えアイテムの試聴回数・購入と配置時の選択（仮）',
+    title: 'その8：SHOPと着せ替え',
+    summary: '着せ替えSHOPの開き方・試聴回数制限と配置・設定',
     body:
-        '※こちらは分かりやすい仮説明文です。\n\n'
-        '・SHOPでは着せ替えボタンの試聴（1日あたりの回数制限あり）や購入ができます。\n'
-        '・購入済みの着せ替えボタンは「配置」から選んでタブに配置できます。',
-    imageAssets: [],
+        '1. 着せ替えSHOPの開き方\n'
+        '・タイトル画面やメイン画面上部の「SHOP」から開けます。\n\n'
+        '2. 試聴の仕組みと回数制限（1日3回まで）\n'
+        '・SHOP内の猫ボタンをタップすると試聴できます。\n'
+        '・1アイテムにつき1日あたり最大3回まで試聴でき、「残3/3回」のように残り回数が表示されます（日付が変わるとリセットされます）。\n\n'
+        '3. 配置時の選択と配置済みボタンの設定\n'
+        '・通常タブやDJタブの「配置」＞「着せ替えから選ぶ」から購入済みアイテムを選んで配置できます。\n'
+        '・配置済みの着せ替えボタンは、名札ダブルタップの設定画面から音量調整（およびボタン削除）ができます。',
+    imageAssets: [
+      'assets/images/rule_0801.jpg',
+    ],
   ),
   GuideRuleItem(
     number: 9,
-    title: 'その9：停止と全画面表示',
-    summary: '再生の一括停止と全画面表示の切り替え（仮）',
+    title: 'その9：DJモード',
+    summary: 'DJモードの切替とホールド再生・指定時間再生・スライド演奏',
     body:
-        '※こちらは分かりやすい仮説明文です。\n\n'
-        '・「停止」ボタンで再生中の音をまとめて止められます。\n'
-        '・「全画面」／「全画面解除」から表示領域を切り替えてプレイできます。',
-    imageAssets: [],
+        '1. DJモードの切り替え方\n'
+        '・上部のモードバーから「DJモード」をタップすると切り替わり、DJ専用タブ一覧が表示されます。\n\n'
+        '2. 2つの再生タイプとスライド演奏\n'
+        '・押している間（ホールド）：触れている間だけ音が鳴り、離すと止まります。\n'
+        '・指定時間再生：タッチすると設定した時間ぶん独立して重ね再生され、指を滑らせて通過したボタンでも次々と連続再生できます。',
+    imageAssets: [
+      'assets/images/rule_0901.jpg',
+    ],
   ),
   GuideRuleItem(
     number: 10,
-    title: 'その10：保存データと引き継ぎ・注意点',
-    summary: 'タブ・ボタン・クリップの自動保存と操作時の注意（仮）',
+    title: 'その10：リバイバルモード',
+    summary: '切り抜いたクリップの展示・再生と名称・音量設定',
     body:
-        '※こちらは分かりやすい仮説明文です。\n\n'
-        '・作成したタブや配置したボタン、リバイバルクリップなどはアプリ内に保存されます。\n'
-        '・選択削除中は一部操作が制限されるため、完了またはキャンセルしてから操作してください。',
+        '1. リバイバルモードの仕組み\n'
+        '・録音から切り抜いたクリップ（「奇跡の切り抜き」など）が展示され、タップすると再生できます。\n\n'
+        '2. クリップの編集と管理\n'
+        '・クリップ下の名札をダブルタップすると、クリップ名や音量の変更ができます。',
     imageAssets: [],
   ),
   GuideRuleItem(
     number: 11,
-    title: 'その11：よくある質問・困ったときは',
-    summary: '音が鳴らないときや設定を見直したいときの確認ポイント（仮）',
+    title: 'その11：コンサートモード',
+    summary: 'コンサートモードの案内（Coming soon...）',
     body:
-        '※こちらは分かりやすい仮説明文です。\n\n'
-        '・音が出ないときは端末の音量や、ボタン・クリップの音量設定、再生区間の指定を確認してください。\n'
-        '・詳しい操作は「その1〜その10」の各項目や説明画像もあわせてご覧ください。',
+        '1. コンサートモードについて\n'
+        '・上部のモードバーから「コンサート」を選ぶと案内が表示されます。\n'
+        '・現在のバージョンでは準備中（Coming soon...）です。',
     imageAssets: [],
   ),
 ];
@@ -2155,11 +2167,17 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     required bool isAsset,
     required int seekMs,
     required double initialVolume,
-    required Future<void> Function(double volume) onSaveVolume,
+    bool showDjTimedSwitch = false,
+    DjButtonPlayType initialDjPlayType = DjButtonPlayType.hold,
+    required Future<void> Function(
+      double volume,
+      DjButtonPlayType djPlayType,
+    ) onSave,
     Future<void> Function()? onDelete,
   }) async {
     await controller.stopAllPlayback();
     double vol = initialVolume.clamp(0.0, 1.0);
+    bool isTimed = initialDjPlayType == DjButtonPlayType.timed;
     Timer? debounce;
 
     void schedulePreview(double nextVol) {
@@ -2190,6 +2208,22 @@ class _MuseumHomePageState extends State<MuseumHomePage>
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                if (showDjTimedSwitch) ...[
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('指定時間再生'),
+                    subtitle: Text(
+                      isTimed
+                          ? 'ON: タッチで指定時間再生（既定値）'
+                          : 'OFF: 押している間（長押し）再生',
+                    ),
+                    value: isTimed,
+                    onChanged: (v) {
+                      setLocal(() => isTimed = v);
+                    },
+                  ),
+                  const SizedBox(height: 6),
+                ],
                 Text('音量: ${(vol * 100).round()}%'),
                 Slider(
                   min: 0.0,
@@ -2267,7 +2301,10 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     if (result == 'delete' && onDelete != null) {
       await onDelete();
     } else if (result == 'save') {
-      await onSaveVolume(vol);
+      final nextPlayType = showDjTimedSwitch
+          ? (isTimed ? DjButtonPlayType.timed : DjButtonPlayType.hold)
+          : initialDjPlayType;
+      await onSave(vol, nextPlayType);
     }
   }
 
@@ -2408,7 +2445,9 @@ class _MuseumHomePageState extends State<MuseumHomePage>
         isAsset: candidate.isAsset,
         seekMs: startMs,
         initialVolume: 1.0,
-        onSaveVolume: (vol) async {
+        showDjTimedSwitch: isDj,
+        initialDjPlayType: DjButtonPlayType.hold,
+        onSave: (vol, djPlayType) async {
           await controller.placeButtonInCurrentLabel(
             candidate: candidate!,
             title: costume!.title,
@@ -2416,7 +2455,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
             rangeStartMs: startMs,
             rangeEndMs: endMs,
             volume: vol,
-            djPlayType: DjButtonPlayType.hold,
+            djPlayType: isDj ? djPlayType : DjButtonPlayType.hold,
             djTouchDurationMs: 1500,
             costumeId: costume.id,
             normalAssetPath: costume.normalAssetPath,
@@ -2471,6 +2510,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       _showBriefToast('選択削除中です。', seconds: 2);
       return;
     }
+    final isDj = controller.currentMode == PlayMode.dj;
     if (btn.isCostumeLocked) {
       await _showCostumeVolumeOnlyDialog(
         dialogTitle: btn.title,
@@ -2478,7 +2518,9 @@ class _MuseumHomePageState extends State<MuseumHomePage>
         isAsset: btn.isAsset,
         seekMs: max<int>(0, btn.rangeStartMs),
         initialVolume: btn.volume,
-        onSaveVolume: (vol) async {
+        showDjTimedSwitch: isDj,
+        initialDjPlayType: btn.djPlayType,
+        onSave: (vol, djPlayType) async {
           controller.updateButtonSettings(
             btn.id,
             title: btn.title,
@@ -2486,7 +2528,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
             rangeStartMs: btn.rangeStartMs,
             rangeEndMs: btn.rangeEndMs,
             volume: vol,
-            djPlayType: btn.djPlayType,
+            djPlayType: isDj ? djPlayType : btn.djPlayType,
             djTouchDurationMs: btn.djTouchDurationMs,
           );
         },
@@ -2497,7 +2539,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       return;
     }
 
-    final isDj = controller.currentMode == PlayMode.dj;
     final int fileDurationMs = _resolveFileDurationMs(
       candidateDurationMs: btn.durationMs,
       rangeEndMs: btn.rangeEndMs,
@@ -2587,7 +2628,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
         .clamp(min<double>(safeMaxSec, startSec + effectiveGap), safeMaxSec)
         .toDouble();
     double volume = initialVolume.clamp(0.0, 1.0);
-    DjButtonPlayType djPlayType = initialDjPlayType;
+    bool isTimedPlay = initialDjPlayType == DjButtonPlayType.timed;
 
     double currentTimedMaxSec() {
       final spanSec = max<double>(0.1, endSec - startSec);
@@ -2653,37 +2694,21 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                     ),
                     const SizedBox(height: 12),
                     if (isDjTab) ...[
-                      const Text(
-                        'DJボタン再生タイプ',
-                        style: TextStyle(fontSize: 12, color: Colors.white70),
-                      ),
-                      const SizedBox(height: 6),
-                      SegmentedButton<DjButtonPlayType>(
-                        segments: const [
-                          ButtonSegment<DjButtonPlayType>(
-                            value: DjButtonPlayType.hold,
-                            label: Text(
-                              '押している間',
-                              style: TextStyle(fontSize: 11.5),
-                            ),
-                          ),
-                          ButtonSegment<DjButtonPlayType>(
-                            value: DjButtonPlayType.timed,
-                            label: Text(
-                              '指定時間再生',
-                              style: TextStyle(fontSize: 11.5),
-                            ),
-                          ),
-                        ],
-                        selected: {djPlayType},
-                        onSelectionChanged: (set) {
-                          if (set.isNotEmpty) {
-                            setLocal(() => djPlayType = set.first);
-                          }
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('指定時間再生'),
+                        subtitle: Text(
+                          isTimedPlay
+                              ? 'ON: タッチ後に指定時間ぶん独立再生'
+                              : 'OFF: 押している間（ホールド）再生',
+                        ),
+                        value: isTimedPlay,
+                        onChanged: (v) {
+                          setLocal(() => isTimedPlay = v);
                         },
                       ),
-                      if (djPlayType == DjButtonPlayType.timed) ...[
-                        const SizedBox(height: 10),
+                      if (isTimedPlay) ...[
+                        const SizedBox(height: 8),
                         Text(
                           'タッチ後再生時間: ${djTouchSec.toStringAsFixed(1)}秒（最大 ${timedMaxSec.toStringAsFixed(1)}秒）',
                         ),
@@ -2875,13 +2900,15 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       final endMs = (endSec * 1000).round();
       final maxSpanMs = max<int>(100, endMs - startMs);
       final clampedTouchMs = min<int>(maxSpanMs, (djTouchSec * 1000).round());
+      final resolvedDjPlayType =
+          isTimedPlay ? DjButtonPlayType.timed : DjButtonPlayType.hold;
       await onSave(
         titleCtrl.text,
         isDjTab ? false : dopagakiRandom,
         startMs,
         endMs,
         volume,
-        djPlayType,
+        resolvedDjPlayType,
         clampedTouchMs,
       );
     }

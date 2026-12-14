@@ -600,6 +600,128 @@ class MuseumController extends ChangeNotifier {
     await _saveToStorage();
     notifyListeners();
   }
+
+  String get defaultStandardTabName {
+    switch (localeCode) {
+      case 'en':
+        return 'Main Exhibit';
+      case 'zh_CN':
+        return '主展厅';
+      case 'zh_TW':
+        return '主展廳';
+      default:
+        return 'メイン展示';
+    }
+  }
+
+  String get defaultDjTabName {
+    switch (localeCode) {
+      case 'en':
+        return 'DJ Floor 1';
+      case 'zh_CN':
+        return 'DJ舞台1';
+      case 'zh_TW':
+        return 'DJ舞台1';
+      default:
+        return 'DJフロア1';
+    }
+  }
+
+  String defaultRevivalTabName(int index) {
+    switch (localeCode) {
+      case 'en':
+        return 'Revival $index';
+      case 'zh_CN':
+        return '回忆$index';
+      case 'zh_TW':
+        return '回憶$index';
+      default:
+        return 'リバイバル$index';
+    }
+  }
+
+  String defaultClipName(int index) {
+    switch (localeCode) {
+      case 'en':
+        return 'Miracle Clip $index';
+      case 'zh_CN':
+        return '奇迹剪辑 $index';
+      case 'zh_TW':
+        return '奇蹟剪輯 $index';
+      default:
+        return '奇跡の切り抜き $index';
+    }
+  }
+
+  String get untitledAudioName {
+    switch (localeCode) {
+      case 'en':
+        return 'Untitled Audio';
+      case 'zh_CN':
+        return '未命名音频';
+      case 'zh_TW':
+        return '未命名音訊';
+      default:
+        return '無題の音源';
+    }
+  }
+
+  String get filePathErrorMessage {
+    switch (localeCode) {
+      case 'en':
+        return 'Could not retrieve file path';
+      case 'zh_CN':
+        return '无法获取文件路径';
+      case 'zh_TW':
+        return '無法取得檔案路徑';
+      default:
+        return 'ファイルパスを取得できませんでした';
+    }
+  }
+
+  String localizedCostumeTitle(CostumeItemModel item) {
+    final parts = item.id.split('_');
+    final numStr = parts.isNotEmpty ? parts.last : '';
+    if (item.category == CostumeCategory.voice) {
+      switch (localeCode) {
+        case 'en':
+          return 'Cat Voice $numStr';
+        case 'zh_CN':
+          return '猫咪语音 $numStr';
+        case 'zh_TW':
+          return '貓咪語音 $numStr';
+        default:
+          return item.title;
+      }
+    } else {
+      switch (localeCode) {
+        case 'en':
+          return 'Cat Song $numStr';
+        case 'zh_CN':
+          return '猫咪歌曲 $numStr';
+        case 'zh_TW':
+          return '貓咪歌曲 $numStr';
+        default:
+          return item.title;
+      }
+    }
+  }
+
+  String localizedAnimalLabel(String animalId, String fallback) {
+    if (animalId == 'cat') {
+      switch (localeCode) {
+        case 'en':
+          return 'Cat';
+        case 'zh_CN':
+          return '猫咪';
+        case 'zh_TW':
+          return '貓咪';
+        default:
+          return 'ねこ';
+      }
+    }
+    return fallback;
+  }
   String _previewDateKey = _todayDateKey();
   final Map<String, int> _dailyPreviewCounts = {};
 
@@ -808,7 +930,7 @@ class MuseumController extends ChangeNotifier {
     standardLabels = [
       LabelModel(
         id: stdId,
-        name: 'メイン展示',
+        name: defaultStandardTabName,
         isDjTab: false,
         ownedCapacity: defaultOwnedPerTab,
         buttons: [],
@@ -819,7 +941,7 @@ class MuseumController extends ChangeNotifier {
     djLabels = [
       LabelModel(
         id: djId,
-        name: 'DJフロア1',
+        name: defaultDjTabName,
         isDjTab: true,
         ownedCapacity: defaultOwnedPerTab,
         buttons: [],
@@ -830,7 +952,7 @@ class MuseumController extends ChangeNotifier {
     revivalLabels = [
       LabelModel(
         id: revId,
-        name: 'リバイバル1',
+        name: defaultRevivalTabName(1),
         isDjTab: false,
         ownedCapacity: maxRevivalClipsPerTab,
         buttons: [],
@@ -894,7 +1016,7 @@ class MuseumController extends ChangeNotifier {
     final nextIndex = revivalLabels.length + 1;
     final rawName = (name != null && name.trim().isNotEmpty)
         ? name.trim()
-        : 'リバイバル$nextIndex';
+        : defaultRevivalTabName(nextIndex);
     final newId = 'lbl_rev_${DateTime.now().microsecondsSinceEpoch}';
     final newTab = LabelModel(
       id: newId,
@@ -1280,7 +1402,7 @@ class MuseumController extends ChangeNotifier {
 
     final file = result.files.first;
     final path = file.path;
-    if (path == null) return (null, 'ファイルパスを取得できませんでした');
+    if (path == null) return (null, filePathErrorMessage);
 
     int? durationMs;
     final probe = AudioPlayer();
@@ -1294,7 +1416,7 @@ class MuseumController extends ChangeNotifier {
 
     final cleanName = file.name.replaceAll(RegExp(r'\.[^.]+$'), '');
     final candidate = PickedAudioCandidate(
-      title: cleanName.isEmpty ? '無題の音源' : cleanName,
+      title: cleanName.isEmpty ? untitledAudioName : cleanName,
       filePath: path,
       durationMs: durationMs,
       isAsset: false,
@@ -2217,7 +2339,7 @@ class MuseumController extends ChangeNotifier {
       ];
     }
 
-    final defaultName = '奇跡の切り抜き ${revivalClips.length + 1}';
+    final defaultName = defaultClipName(revivalClips.length + 1);
     final resolvedTitle =
         (customTitle != null && customTitle.trim().isNotEmpty)
             ? customTitle.trim()

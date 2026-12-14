@@ -119,6 +119,13 @@ class _AppI18n {
         zhTw: '儲存',
       );
 
+  String get saveActionLabel => pick(
+        ja: '保存する',
+        en: 'Save',
+        zhCn: '保存',
+        zhTw: '儲存',
+      );
+
   String get backLabel => pick(
         ja: '戻る',
         en: 'Back',
@@ -161,11 +168,762 @@ class _AppI18n {
         zhTw: '必讀說明!!',
       );
 
-  String precautionsPageTitle(int page, int total) => pick(
-        ja: 'ご利用前の大切な注意事項（$page/$total）',
-        en: 'Important Precautions Before Use ($page/$total)',
-        zhCn: '使用前的重要注意事项（$page/$total）',
-        zhTw: '使用前的重要注意事項（$page/$total）',
+  String get howToPlayListTitle => pick(
+        ja: '遊び方一覧（その1〜その11）',
+        en: 'How to Play (Parts 1–11)',
+        zhCn: '玩法说明一览（第1～11项）',
+        zhTw: '玩法說明一覽（第1～11項）',
+      );
+
+  String get howToPlay11Title => pick(
+        ja: '遊び方一覧（11項目）',
+        en: 'How to Play (11 Topics)',
+        zhCn: '玩法说明一览（11项）',
+        zhTw: '玩法說明一覽（11項）',
+      );
+
+  String get backToTitleLabel => pick(
+        ja: 'タイトルに戻る',
+        en: 'Back to Title',
+        zhCn: '返回标题',
+        zhTw: '返回標題',
+      );
+
+  String get backToListLabel => pick(
+        ja: '一覧に戻る',
+        en: 'Back to List',
+        zhCn: '返回列表',
+        zhTw: '返回列表',
+      );
+
+  String get viewGuideDetailLabel => pick(
+        ja: '遊び方を詳しく',
+        en: 'Detailed Guide',
+        zhCn: '查看详细玩法',
+        zhTw: '查看詳細玩法',
+      );
+
+  String viewGuideImagesLabel(int count) => pick(
+        ja: '説明画像を見る（$count枚）',
+        en: 'View Guide Images ($count)',
+        zhCn: '查看说明图片（$count张）',
+        zhTw: '查看說明圖片（$count張）',
+      );
+
+  String get guideImagesPreparingLabel => pick(
+        ja: '説明画像（画像準備中）',
+        en: 'Guide Images (Coming soon)',
+        zhCn: '说明图片（准备中）',
+        zhTw: '說明圖片（準備中）',
+      );
+
+  String get precautionImageLoadError => pick(
+        ja: '注意事項画像を読み込めませんでした',
+        en: 'Could not load precaution image',
+        zhCn: '无法加载注意事项图片',
+        zhTw: '無法載入注意事項圖片',
+      );
+
+  String get checkWithImagesLabel => pick(
+        ja: '画像でも確認（2枚）',
+        en: 'View Images (2)',
+        zhCn: '看图确认（2张）',
+        zhTw: '看圖確認（2張）',
+      );
+
+  String get precautionsModalTitle => pick(
+        ja: '必読：お金とご利用に関する大切な注意事項',
+        en: 'Must Read: Important Notes on Purchases & Usage',
+        zhCn: '必读：关于付费与使用的注意事项',
+        zhTw: '必讀：關於付費與使用的注意事項',
+      );
+
+  String get adFirstRecommendationTitle => pick(
+        ja: 'まずは広告のみで遊ぶことをお勧めします',
+        en: 'We recommend trying with ads first',
+        zhCn: '建议先仅通过广告体验',
+        zhTw: '建議先僅透過廣告體驗',
+      );
+
+  String get adFirstRecommendationBody => pick(
+        ja: '本アプリは課金をしなくても、広告視聴によってボタン枠の追加や新しいタブの追加を行い、十分に遊ぶことができます。\nまずは広告機能で操作感や楽しみ方をお試しください。',
+        en: 'You can enjoy the app thoroughly without paying by watching ads to unlock extra button slots and new tabs.\nTry the controls and gameplay with ads first.',
+        zhCn: '无需付费，通过观看广告即可增加按键槽位和新增标签页，充分体验本应用。\n建议先通过广告功能熟悉操作与玩法。',
+        zhTw: '無需付費，透過觀看廣告即可增加按鍵槽位與新增分頁，充分體驗本應用程式。\n建議先透過廣告功能熟悉操作與玩法。',
+      );
+
+  List<(String, String)> get precautionSections => [
+        (
+          pick(
+            ja: '1. 誤タップ返金（48時間以内）について',
+            en: '1. Accidental Tap Refunds (Within 48 Hours)',
+            zhCn: '1. 误触退款（48小时内）',
+            zhTw: '1. 誤觸退款（48小時內）',
+          ),
+          pick(
+            ja: 'Google Play の規定により、誤操作や意図しない購入の場合、購入から48時間以内であれば Google Play ストアの注文履歴・ヘルプからユーザー様ご自身で返金リクエストが可能です。\n48時間を超えると自動返金の対象外となる場合があります。購入前の確認画面を必ずご確認ください。',
+            en: 'Under Google Play policies, you can request a refund directly from your Google Play order history/help within 48 hours of an accidental or unintended purchase.\nRequests after 48 hours may not qualify. Please review the confirmation dialog before purchasing.',
+            zhCn: '根据 Google Play 规则，如因误操作或非本意购买，在购买后48小时内可在 Google Play 商店的订单历史记录或帮助中自行申请退款。\n超过48小时可能无法退款，购买前请务必确认提示信息。',
+            zhTw: '依 Google Play 規範，如因誤操作或非本意購買，在購買後48小時內可於 Google Play 商店的訂單紀錄或說明中自行申請退款。\n超過48小時可能無法退款，購買前請務必確認提示資訊。',
+          ),
+        ),
+        (
+          pick(
+            ja: '2. タブ購入はモード・タブごとに個別です',
+            en: '2. Tab Purchases Are Separate per Mode & Tab',
+            zhCn: '2. 标签页购买按模式与标签页独立计算',
+            zhTw: '2. 分頁購買依模式與分頁獨立計算',
+          ),
+          pick(
+            ja: '本アプリは「通常系モード（単発・同時・タイマー）」「DJモード」「リバイバルモード」でタブが完全に分かれています。\n・別モード・別タブへの枠や購入の引き継ぎはありません。\n・枠拡張やタブ追加は各モード・タブごとに個別購入（または広告視聴）が必要となります。',
+            en: 'Tabs are completely separate across Standard modes (Single / Multi / Timer), DJ Mode, and Revival Mode.\n• Slots and purchases do not carry over to other modes or tabs.\n• Slot expansions and new tabs require separate purchases (or ad views) per mode/tab.',
+            zhCn: '本应用的标签页在“普通模式（单曲/同时/定时器）”、“DJ模式”、“回忆模式”之间完全独立。\n• 槽位与购买不会跨模式或跨标签页继承。\n• 槽位扩容与新增标签页需按各模式和标签页分别购买（或观看广告）。',
+            zhTw: '本應用程式的分頁在「一般模式（單曲/同時/計時器）」、「DJ模式」、「回憶模式」之間完全獨立。\n• 槽位與購買不會跨模式或跨分頁繼承。\n• 槽位擴充與新增分頁需依各模式與分頁分別購買（或觀看廣告）。',
+          ),
+        ),
+        (
+          pick(
+            ja: '3. アカウント登録不要（Googleアカウント前提）',
+            en: '3. No Separate Account Needed (Google Account)',
+            zhCn: '3. 无需单独注册账号（基于 Google 账号）',
+            zhTw: '3. 無需另外註冊帳號（基於 Google 帳號）',
+          ),
+          pick(
+            ja: 'アプリ独自の会員登録やログインは一切不要です。\nGoogle Play アカウントを通じて安全に課金や購入管理が行われますので、アプリ起動後すぐにご利用いただけます。',
+            en: 'No separate app registration or login is required.\nPurchases are managed securely through your Google Play account so you can start right away.',
+            zhCn: '无需注册应用专属账号或登录。\n付费与购买记录通过您的 Google Play 账号安全管理，启动后即可立即使用。',
+            zhTw: '無需註冊應用程式專屬帳號或登入。\n付費與購買紀錄透過您的 Google Play 帳號安全管理，啟動後即可立即使用。',
+          ),
+        ),
+        (
+          pick(
+            ja: '4. 再DL・機種変時の購入履歴とローカルデータ',
+            en: '4. Reinstalls / Device Changes: Purchases vs. Local Data',
+            zhCn: '4. 重新下载/更换设备时的购买记录与本地数据',
+            zhTw: '4. 重新下載/更換裝置時的購買紀錄與本機資料',
+          ),
+          pick(
+            ja: 'ストアでの購入履歴は同じ Google アカウントで復元可能です。\n※ただし端末内に保存された録音クリップやボタン配置などのローカルデータは、アプリの再インストールや機種変更時に自動復元されません。',
+            en: 'Store purchases can be restored with the same Google account.\n* However, local data such as recorded clips and button layouts saved on the device is not automatically restored upon reinstall or device change.',
+            zhCn: '使用同一 Google 账号可恢复商店购买记录。\n※ 但保存在设备本地的录音剪辑与按键布局等数据，在重新安装或更换设备时不会自动恢复。',
+            zhTw: '使用同一 Google 帳號可還原商店購買紀錄。\n※ 但保存在裝置本機的錄音剪輯與按鍵配置等資料，在重新安裝或更換裝置時不會自動還原。',
+          ),
+        ),
+        (
+          pick(
+            ja: '5. 大音量再生にご注意',
+            en: '5. High Volume Caution',
+            zhCn: '5. 注意高音量播放',
+            zhTw: '5. 注意高音量播放',
+          ),
+          pick(
+            ja: '端末のメディア音量設定や登録した音源ファイルの音量レベルにより、突然大音量で音声が流れる可能性があります。\nイヤホン使用時や周囲の環境に合わせ、事前に端末の音量を下げてご確認ください。',
+            en: 'Depending on media volume settings and audio file levels, loud sound may play suddenly.\nLower your device volume beforehand, especially when using earphones or in quiet surroundings.',
+            zhCn: '根据设备媒体音量设置和导入音频的音量电平，可能会突然播放较大音量。\n使用耳机或身处安静环境时，请提前调低设备音量确认。',
+            zhTw: '依裝置媒體音量設定與匯入音訊的音量電平，可能會突然播放較大音量。\n使用耳機或身處安靜環境時，請提前調低裝置音量確認。',
+          ),
+        ),
+      ];
+
+  String get shopTitle => pick(
+        ja: '着せ替え SHOP（猫ボタンタップで試聴）',
+        en: 'Costume SHOP (Tap cat button to preview)',
+        zhCn: '装扮商店（点击猫咪按钮试听）',
+        zhTw: '裝扮商店（點擊貓咪按鈕試聽）',
+      );
+  String get shopVoiceSection => pick(
+        ja: 'VOICE（起動GIF: active_cat）',
+        en: 'VOICE (Active GIF: active_cat)',
+        zhCn: '语音（播放动画: active_cat）',
+        zhTw: '語音（播放動畫: active_cat）',
+      );
+  String get shopSongSection => pick(
+        ja: 'SONG（起動GIF: active_cat2）',
+        en: 'SONG (Active GIF: active_cat2)',
+        zhCn: '歌曲（播放动画: active_cat2）',
+        zhTw: '歌曲（播放動畫: active_cat2）',
+      );
+  String get purchaseConfirmTitle => pick(
+        ja: '購入確認',
+        en: 'Confirm Purchase',
+        zhCn: '购买确认',
+        zhTw: '購買確認',
+      );
+  String get purchaseButtonLabel => pick(
+        ja: '購入する',
+        en: 'Buy',
+        zhCn: '购买',
+        zhTw: '購買',
+      );
+  String get ownedBadgeLabel => pick(
+        ja: '所持済',
+        en: 'Owned',
+        zhCn: '已拥有',
+        zhTw: '已擁有',
+      );
+  String get purchasedBadgeLabel => pick(
+        ja: '購入済',
+        en: 'Purchased',
+        zhCn: '已购买',
+        zhTw: '已購買',
+      );
+  String get unpurchasedBadgeLabel => pick(
+        ja: '未購入',
+        en: 'Not owned',
+        zhCn: '未购买',
+        zhTw: '未購買',
+      );
+  String remainingPreviewLabel(int remain) => pick(
+        ja: '残$remain/3回',
+        en: '$remain/3 left',
+        zhCn: '剩$remain/3次',
+        zhTw: '剩$remain/3次',
+      );
+
+  String modeLabel(PlayMode mode) {
+    switch (mode) {
+      case PlayMode.single:
+        return pick(ja: '単発切替', en: 'Single', zhCn: '单曲切换', zhTw: '單曲切換');
+      case PlayMode.multi:
+        return pick(ja: '同時(5)', en: 'Multi (5)', zhCn: '同时(5)', zhTw: '同時(5)');
+      case PlayMode.autoTimer:
+        return pick(ja: '自動タイマー', en: 'Auto Timer', zhCn: '自动定时器', zhTw: '自動計時器');
+      case PlayMode.dj:
+        return pick(ja: 'DJモード', en: 'DJ Mode', zhCn: 'DJ模式', zhTw: 'DJ模式');
+      case PlayMode.revival:
+        return pick(ja: 'リバイバル', en: 'Revival', zhCn: '回忆模式', zhTw: '回憶模式');
+      case PlayMode.concert:
+        return pick(ja: 'コンサート', en: 'Concert', zhCn: '演唱会', zhTw: '演唱會');
+    }
+  }
+
+  String modeDescription(PlayMode mode) {
+    switch (mode) {
+      case PlayMode.single:
+        return pick(
+          ja: 'ボタンをタップすると、現在再生中の音を自動で停止し、新しくタップした音だけを単独で再生します。',
+          en: 'Tapping a button automatically stops any currently playing sound and plays only the newly tapped sound.',
+          zhCn: '点击按钮时会自动停止当前正在播放的声音，仅单独播放新点击的声音。',
+          zhTw: '點擊按鈕時會自動停止目前正在播放的聲音，僅單獨播放新點擊的聲音。',
+        );
+      case PlayMode.multi:
+        return pick(
+          ja: '最大5つまでの音声を同時に重ねて再生できます。複数のSEやボイスを組み合わせて鳴らしたい時に最適です。',
+          en: 'Layer up to 5 sounds simultaneously. Great for combining multiple sound effects or voices.',
+          zhCn: '最多可同时叠加播放5个音频，适合组合多个音效或语音一起播放。',
+          zhTw: '最多可同時疊加播放5個音訊，適合組合多個音效或語音一起播放。',
+        );
+      case PlayMode.autoTimer:
+        return pick(
+          ja: '設定した間隔（3秒〜120秒）ごとに自動再生を行います。右のボタンで「ランダム」「巡回」「1曲リピート」を切り替えられます（長押しで説明）。',
+          en: 'Auto-plays at your chosen interval (3s–120s). Use the button on the right to switch Random, Sequential, or Single Repeat (long-press for details).',
+          zhCn: '按设定的间隔（3秒～120秒）自动播放。右侧按钮可切换“随机”、“顺序”、“单曲循环”（长按查看说明）。',
+          zhTw: '依設定的間隔（3秒～120秒）自動播放。右側按鈕可切換「隨機」、「順序」、「單曲循環」（長按查看說明）。',
+        );
+      case PlayMode.dj:
+        return pick(
+          ja: '押している間だけ鳴るホールド再生と、タッチ後に指定時間ぶん独立して重ね再生できるDJボタンで演奏できるモードです。',
+          en: 'Play with Hold buttons that sound while pressed and DJ buttons that layer independently for a set duration on touch.',
+          zhCn: '可使用按住时发声的保持播放，以及触摸后按设定时间独立叠加播放的DJ按键进行演奏。',
+          zhTw: '可使用按住時發聲的保持播放，以及觸摸後依設定時間獨立疊加播放的DJ按鍵進行演奏。',
+        );
+      case PlayMode.revival:
+        return pick(
+          ja: 'アプリ内で録音（再生履歴・区間記録）して切り抜いた音声を展示・再生する特別モードです。',
+          en: 'A special mode to showcase and play back audio clips recorded and trimmed inside the app.',
+          zhCn: '用于展示与播放应用内录音剪辑片段的特别模式。',
+          zhTw: '用於展示與播放應用程式內錄音剪輯片段的特別模式。',
+        );
+      case PlayMode.concert:
+        return pick(
+          ja: 'コンサートモードです（𝙲𝚘𝚖𝚒𝚗𝚐 𝚜𝚘𝚘𝚗...）。',
+          en: 'Concert Mode (Coming soon...).',
+          zhCn: '演唱会模式（敬请期待...）。',
+          zhTw: '演唱會模式（敬請期待...）。',
+        );
+    }
+  }
+
+  String autoTimerPatternLabel(AutoTimerPattern pattern) {
+    switch (pattern) {
+      case AutoTimerPattern.random:
+        return pick(ja: 'ランダム', en: 'Random', zhCn: '随机', zhTw: '隨機');
+      case AutoTimerPattern.sequential:
+        return pick(ja: '巡回', en: 'Sequential', zhCn: '顺序', zhTw: '順序');
+      case AutoTimerPattern.singleRepeat:
+        return pick(ja: '1曲リピート', en: 'Single Repeat', zhCn: '单曲循环', zhTw: '單曲循環');
+    }
+  }
+
+  String autoTimerPatternDescription(AutoTimerPattern pattern) {
+    switch (pattern) {
+      case AutoTimerPattern.random:
+        return pick(
+          ja: 'ランダム：現在のタブ内のボタンからランダムで自動再生します。2度続けて同じボタンにならないように選びます。',
+          en: 'Random: Auto-plays buttons at random in the current tab while avoiding repeating the same button twice in a row.',
+          zhCn: '随机：在当前标签页的按钮中随机自动播放，尽量避免连续两次选中同一按钮。',
+          zhTw: '隨機：在目前分頁的按鈕中隨機自動播放，盡量避免連續兩次選中同一按鈕。',
+        );
+      case AutoTimerPattern.sequential:
+        return pick(
+          ja: '巡回：現在のタブ内のボタンを順番に再生し、最後までいったら先頭へ戻ります。',
+          en: 'Sequential: Plays buttons in order in the current tab and loops back to the start after the last one.',
+          zhCn: '顺序：按顺序播放当前标签页的按钮，到达末尾后返回开头。',
+          zhTw: '順序：依序播放目前分頁的按鈕，到達結尾後返回開頭。',
+        );
+      case AutoTimerPattern.singleRepeat:
+        return pick(
+          ja: '1曲リピート：直前に押した（または選んだ）1つのボタンを繰り返し自動再生します。',
+          en: 'Single Repeat: Repeatedly auto-plays the single button you pressed or selected most recently.',
+          zhCn: '单曲循环：重复自动播放刚刚按下的（或选定的）单个按钮。',
+          zhTw: '單曲循環：重複自動播放剛剛按下的（或選定的）單一按鈕。',
+        );
+    }
+  }
+
+  String get autoTimerSwitchNote => pick(
+        ja: '※ 切り替えを押すと再生中の音は止まり、そのあと押したボタンから適用されます。',
+        en: '* Switching stops current playback and applies from the next button you tap.',
+        zhCn: '※ 切换时会停止当前播放的声音，之后从点击的按钮开始生效。',
+        zhTw: '※ 切換時會停止目前播放的聲音，之後從點擊的按鈕開始生效。',
+      );
+
+  String get selectionDeleteConfirmTitle => pick(
+        ja: '選択削除の確認',
+        en: 'Confirm Selection Delete',
+        zhCn: '确认批量删除',
+        zhTw: '確認批次刪除',
+      );
+  String get abortSelectionDeleteMessage => pick(
+        ja: '選択削除を中止しますか？',
+        en: 'Cancel selection delete mode?',
+        zhCn: '要中止选择删除吗？',
+        zhTw: '要中止選擇刪除嗎？',
+      );
+  String confirmDeleteCountMessage(int count) => pick(
+        ja: '選択した $count 件を削除しますか？',
+        en: 'Delete $count selected item(s)?',
+        zhCn: '要删除选中的 $count 项吗？',
+        zhTw: '要刪除選取的 $count 項嗎？',
+      );
+  String deletedCountToast(int count) => pick(
+        ja: '$count件削除しました',
+        en: 'Deleted $count item(s)',
+        zhCn: '已删除 $count 项',
+        zhTw: '已刪除 $count 項',
+      );
+  String get inSelectionDeleteToast => pick(
+        ja: '選択削除中です。',
+        en: 'In selection delete mode.',
+        zhCn: '正在进行选择删除。',
+        zhTw: '正在進行選擇刪除。',
+      );
+  String get savedToast => pick(ja: '保存しました', en: 'Saved', zhCn: '已保存', zhTw: '已儲存');
+  String get alreadySavedToast => pick(ja: '保存済みです', en: 'Already saved', zhCn: '已保存', zhTw: '已儲存');
+  String get deletedToast => pick(ja: '削除しました', en: 'Deleted', zhCn: '已删除', zhTw: '已刪除');
+  String get startRecordingToast => pick(ja: '録音を開始します', en: 'Recording started', zhCn: '开始录音', zhTw: '開始錄音');
+  String get stopRecordingToast => pick(ja: '録音を終了します', en: 'Recording stopped', zhCn: '结束录音', zhTw: '結束錄音');
+
+  String get renameTabTitle => pick(ja: 'タブ名を変更', en: 'Rename Tab', zhCn: '重命名标签页', zhTw: '重新命名分頁');
+  String get renameTabHint => pick(
+        ja: '例: #ねこ# や いや#ねこ#し',
+        en: 'e.g. #cat# or My Tab #cat#',
+        zhCn: '例：#猫咪# 或 我的展厅#猫咪#',
+        zhTw: '例：#貓咪# 或 我的展廳#貓咪#',
+      );
+  String get renameTabHelper => pick(
+        ja: '※ #...# で囲んだ文字は表示から消えます。\n※ #ねこ# を含めると背景が猫背景に変わります。',
+        en: '* Text inside #...# is hidden from display.\n* Including #cat# switches to the cat background.',
+        zhCn: '※ #...# 包裹的文字不会显示在名称中。\n※ 包含 #猫咪# 时背景会切换为猫咪背景。',
+        zhTw: '※ #...# 包裹的文字不會顯示在名稱中。\n※ 包含 #貓咪# 時背景會切換為貓咪背景。',
+      );
+  String get changeLabel => pick(ja: '変更', en: 'Update', zhCn: '修改', zhTw: '修改');
+  String get deleteActionLabel => pick(ja: '削除する', en: 'Delete', zhCn: '删除', zhTw: '刪除');
+
+  String get notEnoughSlotsTitle => pick(
+        ja: '手元のボタン枠が足りません',
+        en: 'Not enough button slots',
+        zhCn: '当前按键槽位不足',
+        zhTw: '目前按鍵槽位不足',
+      );
+  String get notEnoughSlotsBody => pick(
+        ja: '30秒広告を見るとボタン枠が2個追加されます。\n購入するとこのタブが上限20個まで拡張されます。',
+        en: 'Watch a 30s ad to add 2 button slots.\nPurchasing expands this tab up to the max of 20 slots.',
+        zhCn: '观看30秒广告可增加2个按键槽位。\n购买可将此标签页扩展至上限20个。',
+        zhTw: '觀看30秒廣告可增加2個按鍵槽位。\n購買可將此分頁擴充至上限20個。',
+      );
+  String get adPlus2Label => pick(ja: '30秒広告（+2個）', en: '30s Ad (+2)', zhCn: '30秒广告（+2个）', zhTw: '30秒廣告（+2個）');
+  String get buyMax20Label => pick(ja: '購入（満20個）', en: 'Buy (Max 20)', zhCn: '购买（满20个）', zhTw: '購買（滿20個）');
+  String get mockAdTitle => pick(ja: '広告再生中（モック）', en: 'Playing Ad (Mock)', zhCn: '广告播放中（模拟）', zhTw: '廣告播放中（模擬）');
+  String mockAdBody(int secLeft) => pick(
+        ja: '残り $secLeft 秒...\n（※広告SDK連携時に差し替え可能な処理です）',
+        en: '$secLeft sec remaining...\n(* Placeholder replaced when ad SDK is connected)',
+        zhCn: '剩余 $secLeft 秒...\n（※ 接入广告SDK时可替换为正式逻辑）',
+        zhTw: '剩餘 $secLeft 秒...\n（※ 介接廣告SDK時可替換為正式邏輯）',
+      );
+
+  String newTabDialogTitle({required bool isRevival, required bool isDj}) {
+    if (isRevival) {
+      return pick(
+        ja: 'リバイバルタブを購入（最大12個）',
+        en: 'Buy Revival Tab (Max 12)',
+        zhCn: '购买回忆标签页（最多12个）',
+        zhTw: '購買回憶分頁（最多12個）',
+      );
+    }
+    if (isDj) {
+      return pick(ja: 'DJ専用タブを追加', en: 'Add DJ Tab', zhCn: '添加DJ专用标签页', zhTw: '新增DJ專用分頁');
+    }
+    return pick(ja: '新しいタブを追加', en: 'Add New Tab', zhCn: '添加新标签页', zhTw: '新增分頁');
+  }
+
+  String newTabHint({required bool isRevival, required bool isDj, required int nextRevIdx}) {
+    if (isRevival) {
+      return pick(
+        ja: '例: リバイバル$nextRevIdx',
+        en: 'e.g. Revival $nextRevIdx',
+        zhCn: '例：回忆$nextRevIdx',
+        zhTw: '例：回憶$nextRevIdx',
+      );
+    }
+    if (isDj) {
+      return pick(ja: '例: 鍵盤セットA', en: 'e.g. Deck Set A', zhCn: '例：音轨组A', zhTw: '例：音軌組A');
+    }
+    return pick(ja: '例: #ねこ# や ボス戦', en: 'e.g. #cat# or Boss Stage', zhCn: '例：#猫咪# 或 Boss战', zhTw: '例：#貓咪# 或 Boss戰');
+  }
+
+  String get addByAd4Label => pick(
+        ja: '広告で追加（4個所持）',
+        en: 'Add via Ad (4 slots)',
+        zhCn: '看广告添加（4槽位）',
+        zhTw: '看廣告新增（4槽位）',
+      );
+  String buyNewTabLabel(bool isRevival) => isRevival
+      ? pick(ja: '購入して追加', en: 'Buy & Add', zhCn: '购买并添加', zhTw: '購買並新增')
+      : pick(ja: '購入で追加（満20個）', en: 'Buy & Add (Max 20)', zhCn: '购买添加（满20槽位）', zhTw: '購買新增（滿20槽位）');
+
+  String get selectCostumeTitle => pick(
+        ja: '着せ替えボタンの選択',
+        en: 'Select Costume Button',
+        zhCn: '选择装扮按键',
+        zhTw: '選擇裝扮按鍵',
+      );
+  String get doubleTapToSelectHint => pick(
+        ja: i18n.doubleTapToSelectHint,
+        en: '(*) Double-tap to select.',
+        zhCn: '（※）双击即可选择。',
+        zhTw: '（※）連點兩下即可選取。',
+      );
+  String get ownedOnlyLabel => pick(
+        ja: i18n.ownedOnlyLabel,
+        en: 'Owned only',
+        zhCn: '仅显示已购买',
+        zhTw: '僅顯示已購買',
+      );
+  String get noOwnedButtonsLabel => pick(
+        ja: i18n.noOwnedButtonsLabel,
+        en: 'No purchased buttons',
+        zhCn: '没有已购买的按键',
+        zhTw: '沒有已購買的按鍵',
+      );
+
+  String get timedPlaybackTitle => pick(
+        ja: '指定時間再生',
+        en: 'Timed Playback',
+        zhCn: '指定时长播放',
+        zhTw: '指定時長播放',
+      );
+  String djTimedToggleSubtitle(bool isTimed) => isTimed
+      ? pick(
+          ja: 'ON: タッチで指定時間再生（既定値）',
+          en: 'ON: Play for set duration on touch (default)',
+          zhCn: '开启：触摸后按指定时长播放（默认）',
+          zhTw: '開啟：觸摸後依指定時長播放（預設）',
+        )
+      : pick(
+          ja: 'OFF: 押している間（長押し）再生',
+          en: 'OFF: Play while holding',
+          zhCn: '关闭：按住时播放',
+          zhTw: '關閉：按住時播放',
+        );
+
+  String volumeLabel(int pct) => pick(
+        ja: '音量: $pct%',
+        en: 'Volume: $pct%',
+        zhCn: '音量：$pct%',
+        zhTw: '音量：$pct%',
+      );
+
+  String get deleteButtonDialogTitle => pick(
+        ja: 'ボタンの削除',
+        en: 'Delete Button',
+        zhCn: '删除按键',
+        zhTw: '刪除按鍵',
+      );
+  String confirmDeleteNamedMessage(String name) => pick(
+        ja: '「$name」を削除しますか？',
+        en: 'Delete "$name"?',
+        zhCn: '要删除“$name”吗？',
+        zhTw: '要刪除「$name」嗎？',
+      );
+  String get deleteThisButtonLabel => pick(
+        ja: 'このボタンを削除',
+        en: 'Delete this button',
+        zhCn: '删除此按键',
+        zhTw: '刪除此按鍵',
+      );
+
+  String get chooseRegisterMethodTitle => pick(
+        ja: i18n.chooseRegisterMethodTitle,
+        en: 'Choose Button Source',
+        zhCn: '选择添加按键方式',
+        zhTw: '選擇新增按鍵方式',
+      );
+  String get chooseRegisterMethodBody => pick(
+        ja: i18n.chooseRegisterMethodBody,
+        en: 'Pick an audio file from your device or choose a purchased costume button.',
+        zhCn: '请选择设备中的音频文件，或选择已购买的装扮按键。',
+        zhTw: '請選擇裝置中的音訊檔案，或選擇已購買的裝扮按鍵。',
+      );
+  String get fromDeviceLabel => pick(
+        ja: i18n.fromDeviceLabel,
+        en: 'From Device',
+        zhCn: '从设备选择',
+        zhTw: '從裝置選取',
+      );
+  String get fromCostumeLabel => pick(
+        ja: i18n.fromCostumeLabel,
+        en: 'From Costumes',
+        zhCn: '从装扮选择',
+        zhTw: '從裝扮選取',
+      );
+
+  String costumeVolumeDialogTitle(String title) => pick(
+        ja: '$title の音量設定',
+        en: '$title Volume',
+        zhCn: '$title 音量设置',
+        zhTw: '$title 音量設定',
+      );
+  String get placeButtonDialogTitle => pick(
+        ja: 'ボタンを配置',
+        en: 'Place Button',
+        zhCn: '添加按键',
+        zhTw: '新增按鍵',
+      );
+  String buttonSettingsDialogTitle(String title) => pick(
+        ja: '$title の設定',
+        en: '$title Settings',
+        zhCn: '$title 设置',
+        zhTw: '$title 設定',
+      );
+  String get buttonNameFieldLabel => pick(
+        ja: 'ボタン名',
+        en: 'Button Name',
+        zhCn: '按键名称',
+        zhTw: '按鍵名稱',
+      );
+  String get djTimedOnDesc => pick(
+        ja: 'ON: タッチ後に指定時間ぶん独立再生',
+        en: 'ON: Independent playback for set duration on touch',
+        zhCn: '开启：触摸后按指定时长独立播放',
+        zhTw: '開啟：觸摸後依指定時長獨立播放',
+      );
+  String get djTimedOffDesc => pick(
+        ja: 'OFF: 押している間（ホールド）再生',
+        en: 'OFF: Play while holding',
+        zhCn: '关闭：按住时播放',
+        zhTw: '關閉：按住時播放',
+      );
+  String touchDurationLabel(String cur, String maxSec) => pick(
+        ja: 'タッチ後再生時間: ${cur}秒（最大 ${maxSec}秒）',
+        en: 'Touch duration: ${cur}s (Max ${maxSec}s)',
+        zhCn: '触摸播放时长：${cur}秒（最大 ${maxSec}秒）',
+        zhTw: '觸摸播放時長：${cur}秒（最大 ${maxSec}秒）',
+      );
+  String fixedCostumeRangeLabel(String startSec, String endSec) => pick(
+        ja: '着せ替え固定区間: 開始 ${startSec}秒 〜 終了 ${endSec}秒（変更不可）',
+        en: 'Fixed costume range: ${startSec}s – ${endSec}s (Locked)',
+        zhCn: '装扮固定区间：开始 ${startSec}秒 ～ 结束 ${endSec}秒（不可修改）',
+        zhTw: '裝扮固定區間：開始 ${startSec}秒 ～ 結束 ${endSec}秒（無法修改）',
+      );
+  String playRangeLabel(String maxSec) => pick(
+        ja: '再生区間（ファイル尺: ${maxSec}秒）',
+        en: 'Playback Range (Length: ${maxSec}s)',
+        zhCn: '播放区间（音频时长：${maxSec}秒）',
+        zhTw: '播放區間（音訊長度：${maxSec}秒）',
+      );
+  String startEndSecLabel(String s, String e) => pick(
+        ja: '開始: ${s}秒  〜  終了: ${e}秒',
+        en: 'Start: ${s}s  –  End: ${e}s',
+        zhCn: '开始：${s}秒  ～  结束：${e}秒',
+        zhTw: '開始：${s}秒  ～  結束：${e}秒',
+      );
+  String get dopagakiRandomTitle => pick(
+        ja: 'ドパガキ機能（ランダム再生）',
+        en: 'Dopagaki Mode (Random Start)',
+        zhCn: '多巴胺随机播放',
+        zhTw: '多巴胺隨機播放',
+      );
+  String get dopagakiRandomOn => pick(
+        ja: 'ON: 開始位置〜終了位置の間でランダム再生',
+        en: 'ON: Random start within start–end range',
+        zhCn: '开启：在开始～结束区间内随机起点播放',
+        zhTw: '開啟：在開始～結束區間內隨機起點播放',
+      );
+  String get dopagakiRandomOff => pick(
+        ja: 'OFF: 開始位置から終了位置まで再生',
+        en: 'OFF: Play from start to end',
+        zhCn: '关闭：从开始位置播放到结束位置',
+        zhTw: '關閉：從開始位置播放到結束位置',
+      );
+
+  String get selectColumnsTitle => pick(ja: '列数を選択', en: 'Select Columns', zhCn: '选择列数', zhTw: '選擇欄數');
+  String columnCountOption(int c) => pick(ja: '$c列', en: '$c Cols', zhCn: '$c列', zhTw: '$c欄');
+
+  String get revivalTabFullTitle => pick(
+        ja: '保存枠が満タン（12/12個）です',
+        en: 'Tab Full (12/12 Clips)',
+        zhCn: '保存槽位已满（12/12个）',
+        zhTw: '儲存槽位已滿（12/12個）',
+      );
+  String get revivalTabFullBody => pick(
+        ja: '拡張しますか？\n新しいリバイバルタブを購入すると、このクリップをそのタブに保存できます。',
+        en: 'Expand now?\nBuy a new Revival tab to save this clip there.',
+        zhCn: '要扩容吗？\n购买新的回忆标签页即可将此剪辑保存到该标签页。',
+        zhTw: '要擴充嗎？\n購買新的回憶分頁即可將此剪輯儲存到該分頁。',
+      );
+  String get expandLabel => pick(ja: '拡張する', en: 'Expand', zhCn: '扩容', zhTw: '擴充');
+  String get buyRevivalTabTitle => pick(ja: 'リバイバルタブ購入', en: 'Buy Revival Tab', zhCn: '购买回忆标签页', zhTw: '購買回憶分頁');
+  String get buyRevivalTabBody => pick(
+        ja: '新しいリバイバルタブ（最大12クリップ保存可）を購入します。',
+        en: 'Purchase a new Revival tab (holds up to 12 clips).',
+        zhCn: '购买新的回忆标签页（最多可保存12个剪辑）。',
+        zhTw: '購買新的回憶分頁（最多可儲存12個剪輯）。',
+      );
+  String get newTabNameLabel => pick(ja: '新しいタブ名', en: 'New Tab Name', zhCn: '新标签页名称', zhTw: '新分頁名稱');
+
+  String get noTrimTargetTitle => pick(
+        ja: '切り抜き対象がありません',
+        en: 'Nothing to Trim',
+        zhCn: '没有可剪辑的录音内容',
+        zhTw: '沒有可剪輯的錄音內容',
+      );
+  String get noTrimTargetBody => pick(
+        ja: '録音中にボタンを1回以上押すと、鳴らした時間軸の音を最大15秒まで切り抜いてリバイバルに保存できます。',
+        en: 'Tap buttons at least once while recording to trim up to 15s of played audio and save to Revival.',
+        zhCn: '录音期间至少点击一次按钮，即可将播放时间轴中的声音剪辑最长15秒并保存到回忆模式。',
+        zhTw: '錄音期間至少點擊一次按鈕，即可將播放時間軸中的聲音剪輯最長15秒並儲存到回憶模式。',
+      );
+
+  String get trimClipTitle => pick(
+        ja: '録音を切り抜き（最大15秒）',
+        en: 'Trim Recording (Max 15s)',
+        zhCn: '剪辑录音（最长15秒）',
+        zhTw: '剪輯錄音（最長15秒）',
+      );
+  String recordedDurationInfo(String totalSec, int maxSec) => pick(
+        ja: '録音時間: ${totalSec}秒（上限 ${maxSec}秒）',
+        en: 'Recorded: ${totalSec}s (Max ${maxSec}s)',
+        zhCn: '录音时长：${totalSec}秒（上限 ${maxSec}秒）',
+        zhTw: '錄音時長：${totalSec}秒（上限 ${maxSec}秒）',
+      );
+  String trimRangeInfo(String s, String e, String len) => pick(
+        ja: '開始: ${s}秒  〜  終了: ${e}秒（長さ: ${len}秒）',
+        en: 'Start: ${s}s  –  End: ${e}s (Length: ${len}s)',
+        zhCn: '开始：${s}秒  ～  结束：${e}秒（时长：${len}秒）',
+        zhTw: '開始：${s}秒  ～  結束：${e}秒（時長：${len}秒）',
+      );
+  String get targetRevivalTabLabel => pick(
+        ja: '保存先リバイバルタブ（12個満タンのタブは選択不可）',
+        en: 'Target Revival Tab (Full 12/12 tabs disabled)',
+        zhCn: '保存目标回忆标签页（已满12个不可选）',
+        zhTw: '儲存目標回憶分頁（已滿12個不可選）',
+      );
+  String revivalTabOptionLabel(String name, int count, int maxCap, bool full) {
+    if (full) {
+      return pick(
+        ja: '$name ($count/$maxCap 満タン)',
+        en: '$name ($count/$maxCap Full)',
+        zhCn: '$name ($count/$maxCap 已满)',
+        zhTw: '$name ($count/$maxCap 已滿)',
+      );
+    }
+    return '$name ($count/$maxCap)';
+  }
+  String get previewRangeLabel => pick(ja: i18n.previewRangeLabel, en: 'Preview Range', zhCn: '试听区间', zhTw: '試聽區間');
+  String recordedEventsCountLabel(int n) => pick(
+        ja: '記録数: $n件',
+        en: 'Events: $n',
+        zhCn: '记录数：$n条',
+        zhTw: '紀錄數：$n筆',
+      );
+  String get trimMax15Note => pick(
+        ja: i18n.trimMax15Note,
+        en: '* Max trim length is 15 seconds',
+        zhCn: '※ 剪辑上限为15秒',
+        zhTw: '※ 剪輯上限為15秒',
+      );
+  String get exitTrimTitle => pick(ja: '切り抜き画面を終了', en: 'Exit Trimmer', zhCn: '退出剪辑界面', zhTw: '退出剪輯介面');
+  String get exitTrimMessage => pick(
+        ja: '切り抜き画面を終了しますか？',
+        en: 'Exit the trimming screen?',
+        zhCn: '要退出剪辑界面吗？',
+        zhTw: '要退出剪輯介面嗎？',
+      );
+  String get exitActionLabel => pick(ja: '終了する', en: 'Exit', zhCn: '退出', zhTw: '結束');
+  String get clipNameOptionalTitle => pick(
+        ja: 'クリップ名を入力（任意）',
+        en: 'Clip Name (Optional)',
+        zhCn: '输入剪辑名称（可选）',
+        zhTw: '輸入剪輯名稱（選填）',
+      );
+  String clipNameHint(int nextIdx) => pick(
+        ja: '例: 奇跡の瞬間 $nextIdx',
+        en: 'e.g. Miracle Moment $nextIdx',
+        zhCn: '例：奇迹时刻 $nextIdx',
+        zhTw: '例：奇蹟時刻 $nextIdx',
+      );
+  String get editButtonSettingsTitle => pick(ja: 'ボタン設定', en: 'Button Settings', zhCn: '按键设置', zhTw: '按鍵設定');
+  String get exitFullScreenLabel => pick(ja: i18n.exitFullScreenLabel, en: 'Exit Fullscreen', zhCn: '退出全屏', zhTw: '退出全螢幕');
+  String get enterFullScreenLabel => pick(ja: i18n.enterFullScreenLabel, en: 'Fullscreen', zhCn: '全屏', zhTw: '全螢幕');
+  String get recordLabel => pick(ja: i18n.recordLabel, en: 'Rec', zhCn: '录音', zhTw: '錄音');
+  String get stopLabel => pick(ja: i18n.stopLabel, en: 'Stop', zhCn: i18n.stopLabel, zhTw: '停止');
+  String stopWithSecLabel(int sec) => pick(
+        ja: '停止(${sec}s)',
+        en: 'Stop (${sec}s)',
+        zhCn: '停止(${sec}s)',
+        zhTw: '停止(${sec}s)',
+      );
+  String get selectDeleteLabel => pick(ja: '選択削除', en: 'Select Del', zhCn: '选择删除', zhTw: '選擇刪除');
+  String deleteSelectedCountLabel(int count) => pick(
+        ja: '$count件削除',
+        en: 'Del ($count)',
+        zhCn: '删除($count)',
+        zhTw: '刪除($count)',
+      );
+  String placeRemainingLabel(int rem) => pick(
+        ja: '配置(残$rem)',
+        en: 'Add ($rem left)',
+        zhCn: '添加(剩$rem)',
+        zhTw: '新增(剩$rem)',
+      );
+  String columnsButtonLabel(int cols) => pick(
+        ja: '列($cols)',
+        en: 'Cols ($cols)',
+        zhCn: '列($cols)',
+        zhTw: '欄($cols)',
+      );
+  String autoIntervalLabel(int sec) => pick(
+        ja: '自動間隔: $sec秒',
+        en: 'Interval: ${sec}s',
+        zhCn: '自动间隔：${sec}秒',
+        zhTw: '自動間隔：${sec}秒',
+      );
+  String get revivalEmptyGuideText => pick(
+        ja: i18n.revivalEmptyGuideText,
+        en: 'Your 15-second "Miracle" clips recorded and trimmed in other modes appear here.',
+        zhCn: '在其他模式中录音剪辑保存的\n“15秒奇迹”片段将展示在这里',
+        zhTw: '在其他模式中錄音剪輯儲存的\n「15秒奇蹟」片段將展示在這裡',
       );
 
   String precautionImageOverlayText(int pageIndex) {
@@ -214,8 +972,524 @@ class _AppI18n {
           '請依畫面提示進行操作，詳細步驟請參閱文字說明。',
     );
   }
-}
 
+  List<GuideRuleItem> get localizedGuideRules => [
+        GuideRuleItem(
+          number: 1,
+          title: pick(
+            ja: 'その1：ボタンの登録と設定',
+            en: '1. Registering & Configuring Buttons',
+            zhCn: '第1项：注册与设置按键',
+            zhTw: '第1項：註冊與設定按鍵',
+          ),
+          summary: pick(
+            ja: '音源の配置、着せ替え、区間・音量・DJ・ドパガキ設定',
+            en: 'Add audio, costumes, range, volume, DJ & Dopagaki settings',
+            zhCn: '添加音频、装扮、区间/音量/DJ/多巴胺随机设置',
+            zhTw: '新增音訊、裝扮、區間/音量/DJ/多巴胺隨機設定',
+          ),
+          body: pick(
+            ja: '1. ボタンの登録\n'
+                '・タブの「配置」ボタンを押すと、端末の音声ファイルや、SHOPで購入済みの着せ替えボタンから音源を登録できます。\n'
+                '・着せ替えボタンは音量のみを調整でき、それ以外の音源はボタン名や再生区間、音量などを設定できます。\n\n'
+                '2. 設定画面の開き方\n'
+                '・ボタン下の名札をダブルタップすると設定画面が開きます。\n'
+                '・着せ替えボタンやリバイバルのクリップは音量調整（およびボタン削除）が可能です。\n\n'
+                '3. 再生区間・ドパガキ・DJ設定\n'
+                '・通常ボタンでは再生開始〜終了位置を指定でき、「ドパガキ機能（ランダム再生）」をONにすると指定区間内でランダムな位置から再生されます。\n'
+                '・DJモードのボタンでは「押している間」または「指定時間再生（最大で開始〜終了位置の長さ）」を選べます。\n\n'
+                '4. 並べ替え\n'
+                '・通常系モードではボタンを長押ししてドラッグすることで位置を入れ替えられます。',
+            en: '1. Registering Buttons\n'
+                '• Tap "Add" on a tab to register audio from your device or from purchased costume buttons in the SHOP.\n'
+                '• Costume buttons let you adjust volume; other buttons also let you edit the name, playback range, and more.\n\n'
+                '2. Opening Settings\n'
+                '• Double-tap a button label below the button to open settings.\n'
+                '• Costume buttons and Revival clips support volume adjustment (and deletion).\n\n'
+                '3. Range, Dopagaki & DJ Options\n'
+                '• Standard buttons let you set start/end times; enabling Dopagaki (Random Start) starts from a random point in the range.\n'
+                '• DJ buttons support Hold or Timed playback (up to the start–end span).\n\n'
+                '4. Reordering\n'
+                '• In standard modes, long-press and drag buttons to swap positions.',
+            zhCn: '1. 注册按键\n'
+                '• 点击标签页上的“添加”按钮，可从设备音频或商店已购买的装扮按键中注册音源。\n'
+                '• 装扮按键可调整音量，其他音源还可设置按键名称、播放区间与音量等。\n\n'
+                '2. 打开设置界面\n'
+                '• 双击按键下方的名称标签即可打开设置界面。\n'
+                '• 装扮按键与回忆剪辑支持调整音量（及删除）。\n\n'
+                '3. 播放区间、多巴胺随机与DJ设置\n'
+                '• 普通按键可指定起止位置；开启“多巴胺功能（随机播放）”后会在指定区间内从随机位置开始播放。\n'
+                '• DJ模式按键可选择“按住播放”或“指定时长播放”（最长不超过起止区间长度）。\n\n'
+                '4. 调整顺序\n'
+                '• 在普通模式中长按并拖动按键即可交换位置。',
+            zhTw: '1. 註冊按鍵\n'
+                '• 點擊分頁上的「新增」按鈕，可從裝置音訊或商店已購買的裝扮按鍵中註冊音源。\n'
+                '• 裝扮按鍵可調整音量，其他音源還可設定按鍵名稱、播放區間與音量等。\n\n'
+                '2. 開啟設定介面\n'
+                '• 連點兩下按鍵下方的名稱標籤即可開啟設定介面。\n'
+                '• 裝扮按鍵與回憶剪輯支援調整音量（及刪除）。\n\n'
+                '3. 播放區間、多巴胺隨機與DJ設定\n'
+                '• 一般按鍵可指定起止位置；開啟「多巴胺功能（隨機播放）」後會在指定區間內從隨機位置開始播放。\n'
+                '• DJ模式按鍵可選擇「按住播放」或「指定時長播放」（最長不超過起止區間長度）。\n\n'
+                '4. 調整順序\n'
+                '• 在一般模式中長按並拖曳按鍵即可交換位置。',
+          ),
+          imageAssets: const [
+            'assets/images/rule_0101.jpg',
+            'assets/images/rule_0102.jpg',
+            'assets/images/rule_0103.jpg',
+          ],
+        ),
+        GuideRuleItem(
+          number: 2,
+          title: pick(
+            ja: 'その2：タブの説明',
+            en: '2. Tabs, Capacity & Columns',
+            zhCn: '第2项：标签页说明',
+            zhTw: '第2項：分頁說明',
+          ),
+          summary: pick(
+            ja: 'タブ名の変更、追加、モード別のタブとボタン数、列表示',
+            en: 'Rename, add tabs, mode limits & column counts',
+            zhCn: '重命名、添加标签页、各模式上限与列数显示',
+            zhTw: '重新命名、新增分頁、各模式上限與欄數顯示',
+          ),
+          body: pick(
+            ja: '1. タブ名の変え方\n'
+                '・タブをダブルタップすると「タブ名を変更」ダイアログが開きます。\n'
+                '・新しい名前を入力して「変更」を押すと反映・保存されます（空白のみの場合は変更されません）。\n\n'
+                '2. タブの増やし方\n'
+                '・タブバー右端の「+」をタップすると追加ダイアログが開きます。\n'
+                '・通常系・DJモードでは名前を入力し、「広告で追加」または「購入で追加」で増やせます（名前が空欄だと追加されません）。\n'
+                '・リバイバルモードでは「購入して追加」で新しいタブを追加できます（最大12個、1タブあたり最大12クリップ保存可）。\n\n'
+                '3. モード別のタブとボタン数\n'
+                '・通常モード系は初期タブ「メイン展示」、DJモードは初期タブ「DJフロア1」で、1タブあたりのボタン枠は広告や購入で最大20枠まで拡張できます。\n'
+                '・リバイバルモードは初期タブ「リバイバル1」で、最大12タブ・各タブ最大12クリップまで扱えます。\n\n'
+                '4. タブ別の列表示\n'
+                '・「列」ボタンから「2列」「3列」「4列」を選べ、列数はタブごとに個別保存されます。',
+            en: '1. Renaming Tabs\n'
+                '• Double-tap a tab to open the Rename Tab dialog.\n'
+                '• Enter a new name and tap Update to save (blank names are ignored).\n\n'
+                '2. Adding Tabs\n'
+                '• Tap "+" on the right end of the tab bar.\n'
+                '• In Standard or DJ mode, enter a name and add via Ad or Purchase.\n'
+                '• In Revival mode, buy & add new tabs (up to 12 tabs, up to 12 clips per tab).\n\n'
+                '3. Slots by Mode\n'
+                '• Standard starts with "Main Exhibit" and DJ starts with "DJ Floor 1", expandable up to 20 slots per tab.\n'
+                '• Revival starts with "Revival 1" (up to 12 tabs × 12 clips).\n\n'
+                '4. Column Layout\n'
+                '• Choose 2, 3, or 4 columns per tab.',
+            zhCn: '1. 修改标签页名称\n'
+                '• 双击标签页即可打开“重命名标签页”对话框。\n'
+                '• 输入新名称并点击“修改”即可保存（仅空白内容不会生效）。\n\n'
+                '2. 添加标签页\n'
+                '• 点击标签栏右侧的“+”打开添加对话框。\n'
+                '• 普通模式与DJ模式输入名称后可通过“看广告添加”或“购买添加”（名称为空无法添加）。\n'
+                '• 回忆模式可通过“购买并添加”扩展新标签页（最多12个，每个最多存12个剪辑）。\n\n'
+                '3. 各模式初始与上限\n'
+                '• 普通模式初始为“主展厅”，DJ模式初始为“DJ舞台1”，单页槽位可通过广告或购买扩充至上限20个。\n'
+                '• 回忆模式初始为“回忆1”，最多12个标签页、每页最多12个剪辑。\n\n'
+                '4. 列数设置\n'
+                '• 通过“列”按钮选择2列、3列或4列，各标签页独立保存。',
+            zhTw: '1. 修改分頁名稱\n'
+                '• 連點兩下分頁即可開啟「重新命名分頁」對話方塊。\n'
+                '• 輸入新名稱並點擊「修改」即可儲存（僅空白內容不會生效）。\n\n'
+                '2. 新增分頁\n'
+                '• 點擊分頁列右側的「+」開啟新增對話方塊。\n'
+                '• 一般模式與DJ模式輸入名稱後可透過「看廣告新增」或「購買新增」（名稱為空無法新增）。\n'
+                '• 回憶模式可透過「購買並新增」擴充新分頁（最多12個，每頁最多存12個剪輯）。\n\n'
+                '3. 各模式初始與上限\n'
+                '• 一般模式初始為「主展廳」，DJ模式初始為「DJ舞台1」，單頁槽位可透過廣告或購買擴充至上限20個。\n'
+                '• 回憶模式初始為「回憶1」，最多12個分頁、每頁最多12個剪輯。\n\n'
+                '4. 欄數設定\n'
+                '• 透過「欄」按鈕選擇2欄、3欄或4欄，各分頁獨立儲存。',
+          ),
+          imageAssets: const [
+            'assets/images/rule_0201.jpg',
+            'assets/images/rule_0202.jpg',
+            'assets/images/rule_0203.jpg',
+          ],
+        ),
+        GuideRuleItem(
+          number: 3,
+          title: pick(
+            ja: 'その3：選択削除',
+            en: '3. Selection Delete',
+            zhCn: '第3项：选择删除',
+            zhTw: '第3項：選擇刪除',
+          ),
+          summary: pick(
+            ja: '複数選択してまとめて削除する手順',
+            en: 'Select multiple items and delete them together',
+            zhCn: '多选并批量删除的步骤',
+            zhTw: '多選並批次刪除的步驟',
+          ),
+          body: pick(
+            ja: '1. 選択削除モードに入る\n'
+                '・ボタンをタップすると選択削除モードになります。\n'
+                '・何も選択しないまま押した場合はキャンセルされます。\n\n'
+                '2. 削除したい項目を選ぶ\n'
+                '・削除したいボタンやリバイバルクリップをタップして選択します（複数選択可）。\n\n'
+                '3. 確認して削除する\n'
+                '・選択後に削除実行を押すと確認ダイアログが表示され、「はい」を選ぶと選択した項目が削除されます。',
+            en: '1. Enter Selection Delete\n'
+                '• Tap the Selection Delete button to enter multi-select mode.\n'
+                '• Tapping it with nothing selected cancels the mode.\n\n'
+                '2. Pick Items\n'
+                '• Tap buttons or Revival clips to check one or more items.\n\n'
+                '3. Confirm & Delete\n'
+                '• Tap delete, confirm in the dialog, and remove the selected items.',
+            zhCn: '1. 进入选择删除模式\n'
+                '• 点击“选择删除”进入批量选择模式。\n'
+                '• 未选择任何项目时再次点击会取消该模式。\n\n'
+                '2. 勾选要删除的项目\n'
+                '• 点击想要删除的按键或回忆剪辑进行勾选（支持多选）。\n\n'
+                '3. 确认并删除\n'
+                '• 勾选后点击删除执行，在确认框中选择“是”即可删除所选项目。',
+            zhTw: '1. 進入選擇刪除模式\n'
+                '• 點擊「選擇刪除」進入批次選取模式。\n'
+                '• 未選取任何項目時再次點擊會取消該模式。\n\n'
+                '2. 勾選要刪除的項目\n'
+                '• 點擊想要刪除的按鍵或回憶剪輯進行勾選（支援多選）。\n\n'
+                '3. 確認並刪除\n'
+                '• 勾選後點擊刪除執行，在確認框中選擇「是」即可刪除所選項目。',
+          ),
+          imageAssets: const ['assets/images/rule_0301.jpg'],
+        ),
+        GuideRuleItem(
+          number: 4,
+          title: pick(
+            ja: 'その4：録音とクリップ',
+            en: '4. Recording & Trimming Clips',
+            zhCn: '第4项：录音与剪辑片段',
+            zhTw: '第4項：錄音與剪輯片段',
+          ),
+          summary: pick(
+            ja: '録音〜切り抜き範囲の調整・試聴とリバイバル保存',
+            en: 'Record, adjust trim window, preview & save to Revival',
+            zhCn: '录音、调整剪辑范围、试听并保存到回忆模式',
+            zhTw: '錄音、調整剪輯範圍、試聽並儲存到回憶模式',
+          ),
+          body: pick(
+            ja: '1. 録音の開始・60秒連続タイムログ・停止\n'
+                '・録音ボタンを押すと再生中の音が止まり、録音状態に切り替わります。\n'
+                '・60秒を超えても続けられ、直近60秒のタイムログが保たれます。\n'
+                '・停止を押すと録音が終了します。\n\n'
+                '2. 切り抜き画面での範囲調整と試聴\n'
+                '・停止後に開く切り抜き画面で、最大15秒まで切り抜き区間（開始〜終了）を指定して試聴できます。\n\n'
+                '3. 保存先タブ・クリップ名の指定とリバイバル保存\n'
+                '・保存先リバイバルタブ（1タブ最大12クリップ）とクリップ名を指定して保存すると、リバイバルモードに展示されます。',
+            en: '1. Record & Stop\n'
+                '• Tap Rec to stop current playback and start recording a rolling 60-second timeline.\n'
+                '• Tap Stop to finish recording.\n\n'
+                '2. Trim & Preview\n'
+                '• Choose a start–end window up to 15 seconds and preview it.\n\n'
+                '3. Save to Revival\n'
+                '• Pick a non-full Revival tab (max 12 clips per tab), name the clip (optional), and save.',
+            zhCn: '1. 开始录音与停止\n'
+                '• 点击“录音”会停止当前播放并开始记录最近60秒的时间轴操作。\n'
+                '• 点击“停止”结束录音。\n\n'
+                '2. 剪辑范围调整与试听\n'
+                '• 在剪辑界面中可选择最长15秒的起止区间并试听。\n\n'
+                '3. 选择保存标签页与命名\n'
+                '• 选择未满（上限12个）的回忆标签页并输入剪辑名称（可选）后保存，即可在回忆模式中展示。',
+            zhTw: '1. 開始錄音與停止\n'
+                '• 點擊「錄音」會停止目前播放並開始記錄最近60秒的時間軸操作。\n'
+                '• 點擊「停止」結束錄音。\n\n'
+                '2. 剪輯範圍調整與試聽\n'
+                '• 在剪輯介面中可選擇最長15秒的起止區間並試聽。\n\n'
+                '3. 選擇儲存分頁與命名\n'
+                '• 選擇未滿（上限12個）的回憶分頁並輸入剪輯名稱（選填）後儲存，即可在回憶模式中展示。',
+          ),
+          imageAssets: const [
+            'assets/images/rule_0401.jpg',
+            'assets/images/rule_0402.jpg',
+          ],
+        ),
+        GuideRuleItem(
+          number: 5,
+          title: pick(
+            ja: 'その5：単発モード',
+            en: '5. Single Mode',
+            zhCn: '第5项：单曲切换模式',
+            zhTw: '第5項：單曲切換模式',
+          ),
+          summary: pick(
+            ja: '再生中の音を自動で止めてタップした音だけを単独再生',
+            en: 'Stops playing audio and plays only the tapped sound',
+            zhCn: '自动停止当前声音，仅单独播放点击的音源',
+            zhTw: '自動停止目前聲音，僅單獨播放點擊的音源',
+          ),
+          body: pick(
+            ja: '1. モードの切り替え方\n'
+                '・上部のモードバーから「単発切替」をタップして選択します（長押しで説明）。\n\n'
+                '2. 基本の鳴らし方\n'
+                '・ボタンを押すと、再生中の音を自動で止め、タップした音だけを単独再生します。\n\n'
+                '3. ドパガキ機能との組み合わせ\n'
+                '・ランダム再生ONで指定区間内のランダム位置からテンポよく再生できます。',
+            en: '1. Switch Mode\n'
+                '• Tap Single in the top mode bar (long-press for description).\n\n'
+                '2. Solo Playback\n'
+                '• Tapping a button stops any active sound and plays only that button.\n\n'
+                '3. With Dopagaki\n'
+                '• Turn on random start to jump to random points inside the set range.',
+            zhCn: '1. 切换模式\n'
+                '• 点击顶部模式栏的“单曲切换”（长按查看说明）。\n\n'
+                '2. 单独播放\n'
+                '• 点击按键会自动停止当前播放的声音，仅播放所点按键的音源。\n\n'
+                '3. 搭配多巴胺随机\n'
+                '• 开启随机起点后，可在指定区间内从随机位置快速播放。',
+            zhTw: '1. 切換模式\n'
+                '• 點擊頂部模式列的「單曲切換」（長按查看說明）。\n\n'
+                '2. 單獨播放\n'
+                '• 點擊按鍵會自動停止目前播放的聲音，僅播放所點按鍵的音源。\n\n'
+                '3. 搭配多巴胺隨機\n'
+                '• 開啟隨機起點後，可在指定區間內從隨機位置快速播放。',
+          ),
+          imageAssets: const ['assets/images/rule_0501.jpg'],
+        ),
+        GuideRuleItem(
+          number: 6,
+          title: pick(
+            ja: 'その6：同時モード',
+            en: '6. Multi Mode (Up to 5)',
+            zhCn: '第6项：同时播放模式（最多5个）',
+            zhTw: '第6項：同時播放模式（最多5個）',
+          ),
+          summary: pick(
+            ja: '最大5つまで同時に重ねて再生し、個別に停止または一括停止',
+            en: 'Layer up to 5 sounds at once and stop individually or all together',
+            zhCn: '最多同时叠加播放5个音源，支持单独停止或全部停止',
+            zhTw: '最多同時疊加播放5個音源，支援單獨停止或全部停止',
+          ),
+          body: pick(
+            ja: '1. モードの切り替え方\n'
+                '・上部のモードバーから「同時(5)」をタップして選択します（長押しで説明）。\n\n'
+                '2. 重ね再生の仕組み\n'
+                '・複数のボタンを続けてタップすると、最大5つまで同時に重ねて再生できます。\n\n'
+                '3. 止め方\n'
+                '・再生中のボタンをタップして個別に停止、または「停止」ボタンで一括停止できます。',
+            en: '1. Switch Mode\n'
+                '• Tap Multi (5) in the top mode bar (long-press for description).\n\n'
+                '2. Layering\n'
+                '• Tap multiple buttons to layer up to 5 sounds simultaneously.\n\n'
+                '3. Stopping\n'
+                '• Tap a playing button to stop it individually, or tap Stop to stop all.',
+            zhCn: '1. 切换模式\n'
+                '• 点击顶部模式栏的“同时(5)”（长按查看说明）。\n\n'
+                '2. 叠加播放\n'
+                '• 连续点击多个按键，最多可同时叠加播放5个音源。\n\n'
+                '3. 停止方式\n'
+                '• 再次点击正在播放的按键可单独停止，或点击“停止”全部停止。',
+            zhTw: '1. 切換模式\n'
+                '• 點擊頂部模式列的「同時(5)」（長按查看說明）。\n\n'
+                '2. 疊加播放\n'
+                '• 連續點擊多個按鍵，最多可同時疊加播放5個音源。\n\n'
+                '3. 停止方式\n'
+                '• 再次點擊正在播放的按鍵可單獨停止，或點擊「停止」全部停止。',
+          ),
+          imageAssets: const ['assets/images/rule_0601.jpg'],
+        ),
+        GuideRuleItem(
+          number: 7,
+          title: pick(
+            ja: 'その7：タイマーモード',
+            en: '7. Auto Timer Mode',
+            zhCn: '第7项：自动定时器模式',
+            zhTw: '第7項：自動計時器模式',
+          ),
+          summary: pick(
+            ja: '間隔調整とランダム・巡回・1曲リピートの自動再生',
+            en: 'Adjust interval and auto-play with Random, Sequential, or Single Repeat',
+            zhCn: '调整间隔并按随机/顺序/单曲循环自动播放',
+            zhTw: '調整間隔並依隨機/順序/單曲循環自動播放',
+          ),
+          body: pick(
+            ja: '1. モードの切り替え方と間隔調整\n'
+                '・上部のモードバーから「自動タイマー」をタップします（長押しで説明）。\n'
+                '・スライダーで間隔（3秒〜120秒）を調整でき、ボタンをタップすると自動再生がスタートします。\n\n'
+                '2. 3つの再生パターン\n'
+                '・右側のボタンで「ランダム」「巡回」「1曲リピート」を切り替えられます（長押しで説明）。\n\n'
+                '3. 切り替え時の挙動\n'
+                '・パターン切替時は再生中の音が止まり、次の操作から適用されます。',
+            en: '1. Interval & Start\n'
+                '• Select Auto Timer, set the interval (3s–120s), and tap a button to begin.\n\n'
+                '2. Three Patterns\n'
+                '• Switch between Random, Sequential, and Single Repeat using the right-hand button (long-press for details).\n\n'
+                '3. Pattern Switching\n'
+                '• Changing pattern stops current playback and takes effect on the next action.',
+            zhCn: '1. 间隔调整与启动\n'
+                '• 选择“自动定时器”，通过滑块调整间隔（3秒～120秒），点击按键后开始自动播放。\n\n'
+                '2. 三种播放模式\n'
+                '• 使用右侧按钮切换“随机”、“顺序”、“单曲循环”（长按查看说明）。\n\n'
+                '3. 切换行为\n'
+                '• 切换模式时会停止当前声音，从下一次操作起生效。',
+            zhTw: '1. 間隔調整與啟動\n'
+                '• 選擇「自動計時器」，透過滑桿調整間隔（3秒～120秒），點擊按鍵後開始自動播放。\n\n'
+                '2. 三種播放模式\n'
+                '• 使用右側按鈕切換「隨機」、「順序」、「單曲循環」（長按查看說明）。\n\n'
+                '3. 切換行為\n'
+                '• 切換模式時會停止目前聲音，從下一次操作起生效。',
+          ),
+          imageAssets: const [
+            'assets/images/rule_0701.jpg',
+            'assets/images/rule_0702.jpg',
+          ],
+        ),
+        GuideRuleItem(
+          number: 8,
+          title: pick(
+            ja: 'その8：SHOPと着せ替え',
+            en: '8. SHOP & Costumes',
+            zhCn: '第8项：商店与装扮',
+            zhTw: '第8項：商店與裝扮',
+          ),
+          summary: pick(
+            ja: '着せ替えSHOPの開き方・試聴回数制限と配置・設定',
+            en: 'Open SHOP, daily preview limit (3/day), placing & settings',
+            zhCn: '打开装扮商店、每日试听上限（3次/天）、摆放与设置',
+            zhTw: '開啟裝扮商店、每日試聽上限（3次/天）、擺放與設定',
+          ),
+          body: pick(
+            ja: '1. 着せ替えSHOPの開き方\n'
+                '・タイトル画面やメイン画面上部の「SHOP」から開けます。\n\n'
+                '2. 試聴と回数制限（1日3回まで）\n'
+                '・猫ボタンをタップすると試聴でき、1アイテムにつき1日3回まで試聴可能です。\n\n'
+                '3. 配置と設定\n'
+                '・通常タブやDJタブの「配置」＞「着せ替えから選ぶ」から配置でき、名札ダブルタップで音量を調整できます。',
+            en: '1. Opening SHOP\n'
+                '• Open SHOP from the title screen or top bar.\n\n'
+                '2. Previews (3/Day Limit)\n'
+                '• Tap a cat button to preview up to 3 times per item per day.\n\n'
+                '3. Placing & Volume\n'
+                '• Add owned costumes via Add > From Costumes and double-tap labels to adjust volume.',
+            zhCn: '1. 打开装扮商店\n'
+                '• 可从标题界面或主界面顶部“SHOP”打开。\n\n'
+                '2. 试听与次数限制（每日3次）\n'
+                '• 点击猫咪按钮可试听，每个项目每天最多可试听3次（每日重置）。\n\n'
+                '3. 摆放与设置\n'
+                '• 在普通或DJ标签页点击“添加 ＞ 从装扮选择”即可摆放，双击名称标签可调整音量。',
+            zhTw: '1. 開啟裝扮商店\n'
+                '• 可從標題介面或主介面頂部「SHOP」開啟。\n\n'
+                '2. 試聽與次數限制（每日3次）\n'
+                '• 點擊貓咪按鈕可試聽，每個項目每天最多可試聽3次（每日重置）。\n\n'
+                '3. 擺放與設定\n'
+                '• 在一般或DJ分頁點擊「新增 ＞ 從裝扮選取」即可擺放，連點兩下名稱標籤可調整音量。',
+          ),
+          imageAssets: const ['assets/images/rule_0801.jpg'],
+        ),
+        GuideRuleItem(
+          number: 9,
+          title: pick(
+            ja: 'その9：DJモード',
+            en: '9. DJ Mode',
+            zhCn: '第9项：DJ模式',
+            zhTw: '第9項：DJ模式',
+          ),
+          summary: pick(
+            ja: 'DJモードの切替とホールド再生・指定時間再生・スライド演奏',
+            en: 'Switch to DJ Mode for Hold, Timed playback & slide performance',
+            zhCn: '切换DJ模式，体验按住播放、指定时长播放与滑音演奏',
+            zhTw: '切換DJ模式，體驗按住播放、指定時長播放與滑音演奏',
+          ),
+          body: pick(
+            ja: '1. DJモードの切り替え方\n'
+                '・上部のモードバーから「DJモード」をタップするとDJ専用タブが表示されます。\n\n'
+                '2. 再生タイプとスライド演奏\n'
+                '・押している間（ホールド）：触れている間だけ鳴り、離すと止まります。\n'
+                '・指定時間再生：タッチすると指定時間ぶん独立して重ね再生され、指を滑らせて通過したボタンでも次々と連続再生できます。',
+            en: '1. Switch to DJ Mode\n'
+                '• Tap DJ Mode in the top bar to view DJ tabs.\n\n'
+                '2. Hold, Timed & Slide\n'
+                '• Hold plays while pressed and stops on release.\n'
+                '• Timed plays independently for the set duration and triggers consecutively as you slide across buttons.',
+            zhCn: '1. 切换至DJ模式\n'
+                '• 点击顶部模式栏的“DJ模式”即可切换至DJ专用标签页。\n\n'
+                '2. 播放类型与滑音演奏\n'
+                '• 按住播放（保持）：触摸期间发声，松开即停。\n'
+                '• 指定时长播放：触摸后按设定时长独立叠加播放，滑动经过其他按键时也可连续触发。',
+            zhTw: '1. 切換至DJ模式\n'
+                '• 點擊頂部模式列的「DJ模式」即可切換至DJ專用分頁。\n\n'
+                '2. 播放類型與滑音演奏\n'
+                '• 按住播放（保持）：觸摸期間發聲，放開即停。\n'
+                '• 指定時長播放：觸摸後依設定時長獨立疊加播放，滑動經過其他按鍵時也可連續觸發。',
+          ),
+          imageAssets: const ['assets/images/rule_0901.jpg'],
+        ),
+        GuideRuleItem(
+          number: 10,
+          title: pick(
+            ja: 'その10：リバイバルモード',
+            en: '10. Revival Mode',
+            zhCn: '第10项：回忆模式',
+            zhTw: '第10項：回憶模式',
+          ),
+          summary: pick(
+            ja: 'リバイバルタブの切替・クリップ再生・タブと保存枠の管理',
+            en: 'Switch Revival tabs, play saved clips & manage tabs/slots',
+            zhCn: '切换回忆标签页、播放剪辑片段并管理标签页与槽位',
+            zhTw: '切換回憶分頁、播放剪輯片段並管理分頁與槽位',
+          ),
+          body: pick(
+            ja: '1. リバイバルモードの切り替え方\n'
+                '・上部のモードバーから「リバイバル」をタップすると、切り抜き保存した「15秒の奇跡」クリップが表示されます。\n\n'
+                '2. クリップの再生\n'
+                '・クリップをタップすると再生され、再生中にもう一度タップすると停止します。\n\n'
+                '3. タブと保存枠の管理\n'
+                '・右端の「+」から新しいリバイバルタブを購入でき（最大12タブ、各タブ最大12クリップ）、ダブルタップで名前変更、列数変更も可能です。',
+            en: '1. Open Revival Mode\n'
+                '• Tap Revival in the top bar to view your saved 15-second clips.\n\n'
+                '2. Playing Clips\n'
+                '• Tap a clip to play, or tap again while playing to stop.\n\n'
+                '3. Manage Tabs & Slots\n'
+                '• Buy new Revival tabs with "+" (up to 12 tabs × 12 clips), double-tap tabs to rename, and adjust columns.',
+            zhCn: '1. 切换至回忆模式\n'
+                '• 点击顶部模式栏的“回忆模式”，可查看已剪辑保存的“15秒奇迹”片段。\n\n'
+                '2. 播放剪辑\n'
+                '• 点击剪辑即可播放，播放中再次点击可停止。\n\n'
+                '3. 管理标签页与槽位\n'
+                '• 点击右侧“+”可购买新的回忆标签页（最多12个标签页、每页最多12个剪辑），双击标签页可重命名，也可调整列数。',
+            zhTw: '1. 切換至回憶模式\n'
+                '• 點擊頂部模式列的「回憶模式」，可查看已剪輯儲存的「15秒奇蹟」片段。\n\n'
+                '2. 播放剪輯\n'
+                '• 點擊剪輯即可播放，播放中再次點擊可停止。\n\n'
+                '3. 管理分頁與槽位\n'
+                '• 點擊右側「+」可購買新的回憶分頁（最多12個分頁、每頁最多12個剪輯），連點兩下分頁可重新命名，也可調整欄數。',
+          ),
+          imageAssets: const ['assets/images/rule_1001.jpg'],
+        ),
+        GuideRuleItem(
+          number: 11,
+          title: pick(
+            ja: 'その11：コンサートモード',
+            en: '11. Concert Mode',
+            zhCn: '第11项：演唱会模式',
+            zhTw: '第11項：演唱會模式',
+          ),
+          summary: pick(
+            ja: 'コンサートモードの案内（Coming soon...）',
+            en: 'Concert Mode info (Coming soon...)',
+            zhCn: '演唱会模式说明（敬请期待...）',
+            zhTw: '演唱會模式說明（敬請期待...）',
+          ),
+          body: pick(
+            ja: '1. コンサートモードについて\n'
+                '・上部のモードバーから「コンサート」を選ぶと案内が表示されます。\n'
+                '・現在のバージョンでは準備中（Coming soon...）です。',
+            en: '1. About Concert Mode\n'
+                '• Selecting Concert in the top bar shows the mode notice.\n'
+                '• Currently in development (Coming soon...).',
+            zhCn: '1. 关于演唱会模式\n'
+                '• 在顶部模式栏选择“演唱会”即可查看提示。\n'
+                '• 当前版本仍在准备中（Coming soon...）。',
+            zhTw: '1. 關於演唱會模式\n'
+                '• 在頂部模式列選擇「演唱會」即可查看提示。\n'
+                '• 目前版本仍在準備中（Coming soon...）。',
+          ),
+          imageAssets: const [],
+        ),
+      ];
+}
 
 class GuideRuleItem {
   final int number;
@@ -621,6 +1895,7 @@ class GuideRuleDetailPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final i18n = _AppI18n(localeCode);
     final hasImages = rule.imageAssets.isNotEmpty;
 
     return Scaffold(
@@ -733,6 +2008,8 @@ class GuideRuleListPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final i18n = _AppI18n(localeCode);
+    final rules = i18n.localizedGuideRules;
     return Scaffold(
       backgroundColor: const Color(0xFF0A0A10),
       appBar: AppBar(
@@ -745,10 +2022,10 @@ class GuideRuleListPage extends StatelessWidget {
       body: SafeArea(
         child: ListView.separated(
           padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
-          itemCount: kGuideRules.length,
+          itemCount: rules.length,
           separatorBuilder: (_, __) => const SizedBox(height: 8),
           itemBuilder: (context, index) {
-            final rule = kGuideRules[index];
+            final rule = rules[index];
             return InkWell(
               borderRadius: BorderRadius.circular(12),
               onTap: () {
@@ -1369,7 +2646,7 @@ class _StartupSplashPageState extends State<StartupSplashPage>
     if (!mounted) return;
     Navigator.of(context).pushReplacement(
       MaterialPageRoute<void>(
-        builder: (_) => MuseumHomePage(controller: widget.controller),
+        builder: (_) => MuseumHomePage(controller: widget.controller, localeCode: widget.controller.localeCode),
       ),
     );
   }
@@ -1762,7 +3039,7 @@ Future<void> showCostumeShopDialog({
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    '残$remainPreview/3回',
+                    _AppI18n(resolvedLocale).remainingPreviewLabel(remainPreview),
                     style: TextStyle(
                       fontSize: 10,
                       fontWeight: FontWeight.bold,
@@ -1793,7 +3070,7 @@ Future<void> showCostumeShopDialog({
                                   canPop: false,
                                   child: AlertDialog(
                                     backgroundColor: const Color(0xFF1B1B2B),
-                                    title: const Text('購入確認'),
+                                    title: Text(_AppI18n(resolvedLocale).purchaseConfirmTitle),
                                     content: Text(
                                       '${item.title}\n¥${item.priceYen}',
                                       textAlign: TextAlign.center,
@@ -1817,7 +3094,7 @@ Future<void> showCostumeShopDialog({
                                         ),
                                         onPressed: () =>
                                             Navigator.pop(confirmCtx, true),
-                                        child: const Text('購入する'),
+                                        child: Text(_AppI18n(resolvedLocale).purchaseButtonLabel),
                                       ),
                                     ],
                                   ),
@@ -1831,7 +3108,7 @@ Future<void> showCostumeShopDialog({
                               }
                             },
                       child: Text(
-                        owned ? '所持済' : '￥0',
+                        owned ? _AppI18n(resolvedLocale).ownedBadgeLabel : '￥0',
                         style: const TextStyle(
                           fontSize: 10.5,
                           fontWeight: FontWeight.bold,
@@ -1893,7 +3170,7 @@ Future<void> showCostumeShopDialog({
 
           return AlertDialog(
             backgroundColor: const Color(0xFF151522),
-            title: const Text('着せ替え SHOP（猫ボタンタップで試聴）'),
+            title: Text(_AppI18n(resolvedLocale).shopTitle),
             content: SizedBox(
               width: double.maxFinite,
               child: Column(
@@ -1923,9 +3200,9 @@ Future<void> showCostumeShopDialog({
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          buildThreeColumnSection('VOICE（起動GIF: active_cat）', voiceItems),
+                          buildThreeColumnSection(_AppI18n(resolvedLocale).shopVoiceSection, voiceItems),
                           const SizedBox(height: 8),
-                          buildThreeColumnSection('SONG（起動GIF: active_cat2）', songItems),
+                          buildThreeColumnSection(_AppI18n(resolvedLocale).shopSongSection, songItems),
                         ],
                       ),
                     ),
@@ -1952,8 +3229,9 @@ Future<void> showCostumeShopDialog({
 
 class MuseumHomePage extends StatefulWidget {
   final MuseumController? controller;
+  final String? localeCode;
 
-  const MuseumHomePage({super.key, this.controller});
+  const MuseumHomePage({super.key, this.controller, this.localeCode});
 
   @override
   State<MuseumHomePage> createState() => _MuseumHomePageState();
@@ -2125,8 +3403,8 @@ class _MuseumHomePageState extends State<MuseumHomePage>
           canPop: false,
           child: AlertDialog(
             backgroundColor: const Color(0xFF151522),
-            title: const Text('選択削除の確認'),
-            content: const Text('選択削除を中止しますか？'),
+            title: Text(i18n.selectionDeleteConfirmTitle),
+            content: Text(i18n.abortSelectionDeleteMessage),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(ctx, false),
@@ -2153,8 +3431,8 @@ class _MuseumHomePageState extends State<MuseumHomePage>
           canPop: false,
           child: AlertDialog(
             backgroundColor: const Color(0xFF151522),
-            title: const Text('選択削除の確認'),
-            content: Text('選択した $count 件を削除しますか？'),
+            title: Text(i18n.selectionDeleteConfirmTitle),
+            content: Text(i18n.confirmDeleteCountMessage(count)),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(ctx, false),
@@ -2173,7 +3451,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       );
       if (confirmed == true) {
         await controller.executeSelectionDelete();
-        _showBriefToast('$count件削除しました', seconds: 2);
+        _showBriefToast(i18n.deletedCountToast(count), seconds: 2);
         return true;
       }
       return false;
@@ -2418,7 +3696,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
 
   Future<void> _showRenameTabDialog(LabelModel tab) async {
     if (controller.isSelectionDeleteMode) {
-      _showBriefToast('選択削除中です。', seconds: 2);
+      _showBriefToast(i18n.inSelectionDeleteToast, seconds: 2);
       return;
     }
     final nameCtrl = TextEditingController(text: tab.name);
@@ -2429,7 +3707,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
         canPop: false,
         child: AlertDialog(
           backgroundColor: const Color(0xFF151522),
-          title: const Text('タブ名を変更'),
+          title: Text(i18n.renameTabTitle),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -2438,7 +3716,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                 controller: nameCtrl,
                 autofocus: true,
                 decoration: const InputDecoration(
-                  hintText: '例: #ねこ# や いや#ねこ#し',
+                  hintText: i18n.renameTabHint,
                 ),
               ),
               const SizedBox(height: 8),
@@ -2460,7 +3738,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                 controller.renameTab(tab.id, raw);
                 Navigator.pop(ctx);
               },
-              child: const Text('変更'),
+              child: Text(i18n.changeLabel),
             ),
           ],
         ),
@@ -2490,7 +3768,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
         canPop: false,
         child: AlertDialog(
           backgroundColor: const Color(0xFF151522),
-          title: const Text('手元のボタン枠が足りません'),
+          title: Text(i18n.notEnoughSlotsTitle),
           content: const Text(
             '30秒広告を見るとボタン枠が2個追加されます。\n購入するとこのタブが上限20個まで拡張されます。',
             style: TextStyle(fontSize: 13.5, height: 1.5),
@@ -2509,7 +3787,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                   ),
                 );
               },
-              child: const Text('30秒広告（+2個）'),
+              child: Text(i18n.adPlus2Label),
             ),
             FilledButton(
               onPressed: () async {
@@ -2518,7 +3796,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                   fullPurchase: true,
                 );
               },
-              child: const Text('購入（満20個）'),
+              child: Text(i18n.buyMax20Label),
             ),
           ],
         ),
@@ -2551,7 +3829,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
 
             return AlertDialog(
               backgroundColor: const Color(0xFF151522),
-              title: const Text('広告再生中（モック）'),
+              title: Text(i18n.mockAdTitle),
               content: Text(
                 '残り $secLeft 秒...\n（※広告SDK連携時に差し替え可能な処理です）',
                 style: const TextStyle(fontSize: 14, height: 1.5),
@@ -2567,7 +3845,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
 
   Future<void> _showAddTabDialog() async {
     if (controller.isSelectionDeleteMode) {
-      _showBriefToast('選択削除中です。', seconds: 2);
+      _showBriefToast(i18n.inSelectionDeleteToast, seconds: 2);
       return;
     }
     final nameCtrl = TextEditingController();
@@ -2612,7 +3890,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                     ),
                   );
                 },
-                child: const Text('広告で追加（4個所持）'),
+                child: Text(i18n.addByAd4Label),
               ),
             FilledButton(
               onPressed: () async {
@@ -2747,7 +4025,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          owned ? '購入済' : '未購入',
+                          owned ? i18n.purchasedBadgeLabel : i18n.unpurchasedBadgeLabel,
                           style: TextStyle(
                             fontSize: 10,
                             fontWeight: FontWeight.bold,
@@ -2819,10 +4097,10 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: const [
-                  Text('着せ替えボタンの選択'),
+                  Text(i18n.selectCostumeTitle),
                   SizedBox(height: 6),
                   Text(
-                    '(※)ダブルタップで選択出来ます。',
+                    i18n.doubleTapToSelectHint,
                     style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.bold,
@@ -2891,7 +4169,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                             ),
                             const SizedBox(width: 6),
                             const Text(
-                              '購入済のみ表示',
+                              i18n.ownedOnlyLabel,
                               style: TextStyle(
                                 fontSize: 12.5,
                                 fontWeight: FontWeight.bold,
@@ -2908,7 +4186,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                               padding: EdgeInsets.symmetric(vertical: 24),
                               child: Center(
                                 child: Text(
-                                  '購入済みのボタンがありません',
+                                  i18n.noOwnedButtonsLabel,
                                   style: TextStyle(
                                     fontSize: 13,
                                     color: Colors.white60,
@@ -3014,7 +4292,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                 if (showDjTimedSwitch) ...[
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: const Text('指定時間再生'),
+                    title: Text(i18n.timedPlaybackTitle),
                     subtitle: Text(
                       isTimed
                           ? 'ON: タッチで指定時間再生（既定値）'
@@ -3054,7 +4332,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                             canPop: false,
                             child: AlertDialog(
                               backgroundColor: const Color(0xFF1B1B2B),
-                              title: const Text('ボタンの削除'),
+                              title: Text(i18n.deleteButtonDialogTitle),
                               content: Text('「$dialogTitle」を削除しますか？'),
                               actions: [
                                 TextButton(
@@ -3066,7 +4344,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                                     backgroundColor: Colors.redAccent,
                                   ),
                                   onPressed: () => Navigator.pop(cCtx, true),
-                                  child: const Text('削除する'),
+                                  child: Text(i18n.deleteActionLabel),
                                 ),
                               ],
                             ),
@@ -3077,7 +4355,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                         }
                       },
                       icon: const Icon(Icons.delete_outline),
-                      label: const Text('このボタンを削除'),
+                      label: Text(i18n.deleteThisButtonLabel),
                     ),
                   ),
                 ],
@@ -3090,7 +4368,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
               ),
               FilledButton(
                 onPressed: () => Navigator.pop(ctx, 'save'),
-                child: const Text('保存'),
+                child: Text(i18n.saveLabel),
               ),
             ],
           ),
@@ -3113,7 +4391,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
 
   Future<void> _onPlaceButtonPressed() async {
     if (controller.isSelectionDeleteMode) {
-      _showBriefToast('選択削除中です。', seconds: 2);
+      _showBriefToast(i18n.inSelectionDeleteToast, seconds: 2);
       return;
     }
     final lbl = controller.currentLabel;
@@ -3135,7 +4413,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
           child: AlertDialog(
             backgroundColor: const Color(0xFF151522),
             title: const Text(
-              'ボタン登録方法を選択',
+              i18n.chooseRegisterMethodTitle,
               textAlign: TextAlign.center,
             ),
             content: Column(
@@ -3143,7 +4421,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 const Text(
-                  '端末の音源を選ぶか、購入済みの着せ替えボタンを選んでください。',
+                  i18n.chooseRegisterMethodBody,
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 13.5, height: 1.5),
                 ),
@@ -3159,7 +4437,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                     ),
                     onPressed: () => Navigator.pop(ctx, 'file'),
                     child: const Text(
-                      '端末から選ぶ',
+                      i18n.fromDeviceLabel,
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.bold,
@@ -3179,7 +4457,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                     ),
                     onPressed: () => Navigator.pop(ctx, 'costume'),
                     child: const Text(
-                      '着せ替えから選ぶ',
+                      i18n.fromCostumeLabel,
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.bold,
@@ -3310,7 +4588,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
 
   Future<void> _openButtonSettings(SoundButtonModel btn) async {
     if (controller.isSelectionDeleteMode) {
-      _showBriefToast('選択削除中です。', seconds: 2);
+      _showBriefToast(i18n.inSelectionDeleteToast, seconds: 2);
       return;
     }
     final isDj = controller.currentMode == PlayMode.dj;
@@ -3493,13 +4771,13 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                   children: [
                     TextField(
                       controller: titleCtrl,
-                      decoration: const InputDecoration(labelText: 'ボタン名'),
+                      decoration: InputDecoration(labelText: i18n.buttonNameFieldLabel),
                     ),
                     const SizedBox(height: 12),
                     if (isDjTab) ...[
                       SwitchListTile(
                         contentPadding: EdgeInsets.zero,
-                        title: const Text('指定時間再生'),
+                        title: Text(i18n.timedPlaybackTitle),
                         subtitle: Text(
                           isTimedPlay
                               ? 'ON: タッチ後に指定時間ぶん独立再生'
@@ -3587,7 +4865,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                     if (!isDjTab) ...[
                       SwitchListTile(
                         contentPadding: EdgeInsets.zero,
-                        title: const Text('ドパガキ機能（ランダム再生）'),
+                        title: Text(i18n.dopagakiRandomTitle),
                         subtitle: Text(
                           dopagakiRandom
                               ? 'ON: 開始位置〜終了位置の間でランダム再生'
@@ -3643,7 +4921,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                                 canPop: false,
                                 child: AlertDialog(
                                   backgroundColor: const Color(0xFF1B1B2B),
-                                  title: const Text('ボタンの削除'),
+                                  title: Text(i18n.deleteButtonDialogTitle),
                                   content: Text(
                                     '「${titleCtrl.text}」を削除しますか？',
                                   ),
@@ -3659,7 +4937,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                                       ),
                                       onPressed: () =>
                                           Navigator.pop(cCtx, true),
-                                      child: const Text('削除する'),
+                                      child: Text(i18n.deleteActionLabel),
                                     ),
                                   ],
                                 ),
@@ -3670,7 +4948,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                             }
                           },
                           icon: const Icon(Icons.delete_outline),
-                          label: const Text('このボタンを削除'),
+                          label: Text(i18n.deleteThisButtonLabel),
                         ),
                       ),
                     ],
@@ -3684,7 +4962,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                 ),
                 FilledButton(
                   onPressed: () => Navigator.pop(ctx, 'save'),
-                  child: const Text('保存'),
+                  child: Text(i18n.saveLabel),
                 ),
               ],
             );
@@ -3719,14 +4997,14 @@ class _MuseumHomePageState extends State<MuseumHomePage>
 
   Future<void> _showColumnPickerDialog() async {
     if (controller.isSelectionDeleteMode) {
-      _showBriefToast('選択削除中です。', seconds: 2);
+      _showBriefToast(i18n.inSelectionDeleteToast, seconds: 2);
       return;
     }
     final selected = await showDialog<int>(
       context: context,
       builder: (ctx) => SimpleDialog(
         backgroundColor: const Color(0xFF151522),
-        title: const Text('列数を選択'),
+        title: Text(i18n.selectColumnsTitle),
         children: [2, 3, 4]
             .map(
               (c) => SimpleDialogOption(
@@ -3767,8 +5045,8 @@ class _MuseumHomePageState extends State<MuseumHomePage>
         canPop: false,
         child: AlertDialog(
           backgroundColor: const Color(0xFF151522),
-          title: const Text('選択削除の確認'),
-          content: Text('選択した $count 件を削除しますか？'),
+          title: Text(i18n.selectionDeleteConfirmTitle),
+          content: Text(i18n.confirmDeleteCountMessage(count)),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx, false),
@@ -3788,7 +5066,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
 
     if (confirmed == true) {
       await controller.executeSelectionDelete();
-      _showBriefToast('$count件削除しました', seconds: 2);
+      _showBriefToast(i18n.deletedCountToast(count), seconds: 2);
     } else {
       controller.cancelSelectionDeleteMode();
     }
@@ -3804,7 +5082,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
         canPop: false,
         child: AlertDialog(
           backgroundColor: const Color(0xFF1B1B2B),
-          title: const Text('保存枠が満タン（12/12個）です'),
+          title: Text(i18n.revivalTabFullTitle),
           content: const Text(
             '拡張しますか？\n新しいリバイバルタブを購入すると、このクリップをそのタブに保存できます。',
             style: TextStyle(fontSize: 13.5, height: 1.55),
@@ -3819,7 +5097,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                 backgroundColor: const Color(0xFFFF2A85),
               ),
               onPressed: () => Navigator.pop(askCtx, true),
-              child: const Text('拡張する'),
+              child: Text(i18n.expandLabel),
             ),
           ],
         ),
@@ -3836,7 +5114,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
         canPop: false,
         child: AlertDialog(
           backgroundColor: const Color(0xFF1B1B2B),
-          title: const Text('リバイバルタブ購入'),
+          title: Text(i18n.buyRevivalTabTitle),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -3848,7 +5126,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
               const SizedBox(height: 12),
               TextField(
                 controller: tabNameCtrl,
-                decoration: const InputDecoration(labelText: '新しいタブ名'),
+                decoration: InputDecoration(labelText: i18n.newTabNameLabel),
               ),
             ],
           ),
@@ -3893,7 +5171,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
         context: context,
         builder: (ctx) => AlertDialog(
           backgroundColor: const Color(0xFF151522),
-          title: const Text('切り抜き対象がありません'),
+          title: Text(i18n.noTrimTargetTitle),
           content: const Text(
             '録音中にボタンを1回以上押すと、鳴らした時間軸の音を最大15秒まで切り抜いてリバイバルに保存できます。',
             style: TextStyle(fontSize: 13, height: 1.5),
@@ -3957,7 +5235,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
 
             return AlertDialog(
               backgroundColor: const Color(0xFF151522),
-              title: const Text('録音を切り抜き（最大15秒）'),
+              title: Text(i18n.trimClipTitle),
               content: SingleChildScrollView(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -4045,7 +5323,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                           },
                           icon: const Icon(Icons.play_arrow, size: 16),
                           label: const Text(
-                            '区間を試聴',
+                            i18n.previewRangeLabel,
                             style: TextStyle(fontSize: 12),
                           ),
                         ),
@@ -4066,7 +5344,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                       const Padding(
                         padding: EdgeInsets.only(top: 6),
                         child: Text(
-                          '※ 切り抜き上限は15秒です',
+                          i18n.trimMax15Note,
                           style: TextStyle(fontSize: 11, color: Colors.orangeAccent),
                         ),
                       ),
@@ -4083,8 +5361,8 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                         canPop: false,
                         child: AlertDialog(
                           backgroundColor: const Color(0xFF1B1B2B),
-                          title: const Text('切り抜き画面を終了'),
-                          content: const Text('切り抜き画面を終了しますか？'),
+                          title: Text(i18n.exitTrimTitle),
+                          content: Text(i18n.exitTrimMessage),
                           actions: [
                             TextButton(
                               onPressed: () => Navigator.pop(closeCtx, false),
@@ -4092,7 +5370,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                             ),
                             FilledButton(
                               onPressed: () => Navigator.pop(closeCtx, true),
-                              child: const Text('終了する'),
+                              child: Text(i18n.exitActionLabel),
                             ),
                           ],
                         ),
@@ -4145,7 +5423,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                         lastSavedStartMs == sMs &&
                         lastSavedEndMs == eMs &&
                         lastSavedTabId == resolvedTabId) {
-                      _showBriefToast('保存済みです', seconds: 2);
+                      _showBriefToast(i18n.alreadySavedToast, seconds: 2);
                       return;
                     }
 
@@ -4157,7 +5435,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                         canPop: false,
                         child: AlertDialog(
                           backgroundColor: const Color(0xFF1B1B2B),
-                          title: const Text('クリップ名を入力（任意）'),
+                          title: Text(i18n.clipNameOptionalTitle),
                           content: TextField(
                             controller: nameCtrl,
                             autofocus: true,
@@ -4174,7 +5452,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                             FilledButton(
                               onPressed: () =>
                                   Navigator.pop(nameCtx, nameCtrl.text),
-                              child: const Text('保存する'),
+                              child: Text(i18n.saveActionLabel),
                             ),
                           ],
                         ),
@@ -4201,10 +5479,10 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                           });
                         }
                       }
-                      _showBriefToast('保存しました', seconds: 2);
+                      _showBriefToast(i18n.savedToast, seconds: 2);
                     }
                   },
-                  child: const Text('保存'),
+                  child: Text(i18n.saveLabel),
                 ),
               ],
             );
@@ -4219,7 +5497,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
 
   Future<void> _openRevivalClipSettings(RevivalClipModel clip) async {
     if (controller.isSelectionDeleteMode) {
-      _showBriefToast('選択削除中です。', seconds: 2);
+      _showBriefToast(i18n.inSelectionDeleteToast, seconds: 2);
       return;
     }
     await controller.stopAllPlayback();
@@ -4247,7 +5525,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
         child: StatefulBuilder(
           builder: (sCtx, setLocal) => AlertDialog(
             backgroundColor: const Color(0xFF151522),
-            title: const Text('ボタン設定'),
+            title: Text(i18n.editButtonSettingsTitle),
             content: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -4290,7 +5568,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                           canPop: false,
                           child: AlertDialog(
                             backgroundColor: const Color(0xFF1B1B2B),
-                            title: const Text('ボタンの削除'),
+                            title: Text(i18n.deleteButtonDialogTitle),
                             content: Text('「$targetName」を削除しますか？'),
                             actions: [
                               TextButton(
@@ -4302,7 +5580,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                                   backgroundColor: Colors.redAccent,
                                 ),
                                 onPressed: () => Navigator.pop(cCtx, true),
-                                child: const Text('削除する'),
+                                child: Text(i18n.deleteActionLabel),
                               ),
                             ],
                           ),
@@ -4313,7 +5591,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                       }
                     },
                     icon: const Icon(Icons.delete_outline),
-                    label: const Text('このボタンを削除'),
+                    label: Text(i18n.deleteThisButtonLabel),
                   ),
                 ),
               ],
@@ -4338,7 +5616,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                   );
                   if (ctx.mounted) Navigator.pop(ctx, 'save');
                 },
-                child: const Text('保存'),
+                child: Text(i18n.saveLabel),
               ),
             ],
           ),
@@ -4353,7 +5631,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     if (result == 'delete') {
       await controller.deleteRevivalClip(clip.id);
       if (mounted) {
-        _showBriefToast('削除しました', seconds: 2);
+        _showBriefToast(i18n.deletedToast, seconds: 2);
       }
     }
   }
@@ -4474,7 +5752,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                   ),
                   SizedBox(width: 4),
                   Text(
-                    '全画面解除',
+                    i18n.exitFullScreenLabel,
                     style: TextStyle(fontSize: 11, color: Color(0xFF00F0FF)),
                   ),
                 ],
@@ -4544,7 +5822,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                       ),
                       SizedBox(width: 2),
                       Text(
-                        '全画面',
+                        i18n.enterFullScreenLabel,
                         style: TextStyle(fontSize: 11, color: Color(0xFF00F0FF)),
                       ),
                     ],
@@ -4728,14 +6006,14 @@ class _MuseumHomePageState extends State<MuseumHomePage>
               ),
               onPressed: () async {
                 if (controller.isSelectionDeleteMode) {
-                  _showBriefToast('選択削除中です。', seconds: 2);
+                  _showBriefToast(i18n.inSelectionDeleteToast, seconds: 2);
                   return;
                 }
                 final started = await controller.toggleBufferRecording();
                 if (started) {
-                  _showBriefToast('録音を開始します', seconds: 1);
+                  _showBriefToast(i18n.startRecordingToast, seconds: 1);
                 } else {
-                  _showBriefToast('録音を終了します', seconds: 1);
+                  _showBriefToast(i18n.stopRecordingToast, seconds: 1);
                   if (mounted) {
                     await _showRevivalClippingModal();
                   }
@@ -4753,7 +6031,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
               label: Text(
                 controller.isRecordingBuffer
                     ? '停止(${controller.recordedBufferSec}s)'
-                    : '録音',
+                    : i18n.recordLabel,
                 style: const TextStyle(
                   fontSize: 10.5,
                   fontWeight: FontWeight.bold,
@@ -4772,7 +6050,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
             onPressed: () => controller.stopAllPlayback(),
             icon: const Icon(Icons.stop, size: 13),
             label: const Text(
-              '停止',
+              i18n.stopLabel,
               style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold),
             ),
           ),
@@ -4858,7 +6136,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
           GestureDetector(
             onTap: () {
               if (controller.isSelectionDeleteMode) {
-                _showBriefToast('選択削除中です。', seconds: 2);
+                _showBriefToast(i18n.inSelectionDeleteToast, seconds: 2);
                 return;
               }
               unawaited(controller.cycleAutoTimerPattern());
@@ -4986,7 +6264,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     if (clips.isEmpty) {
       return const Center(
         child: Text(
-          '他のモードで録音・切り抜き保存した\n「15秒の奇跡」がここに展示されます',
+          i18n.revivalEmptyGuideText,
           textAlign: TextAlign.center,
           style: TextStyle(color: Colors.white70, height: 1.5),
         ),

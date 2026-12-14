@@ -7,6 +7,72 @@ import 'package:just_audio/just_audio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vibration/vibration.dart';
 
+enum AppLanguage {
+  ja,
+  en,
+  zhCn,
+  zhTw,
+}
+
+extension AppLanguageExt on AppLanguage {
+  String get code {
+    switch (this) {
+      case AppLanguage.ja:
+        return 'ja';
+      case AppLanguage.en:
+        return 'en';
+      case AppLanguage.zhCn:
+        return 'zh_CN';
+      case AppLanguage.zhTw:
+        return 'zh_TW';
+    }
+  }
+
+  String get displayName {
+    switch (this) {
+      case AppLanguage.ja:
+        return '日本語';
+      case AppLanguage.en:
+        return 'English';
+      case AppLanguage.zhCn:
+        return '简体中文';
+      case AppLanguage.zhTw:
+        return '繁體中文';
+    }
+  }
+
+  String get shortBadge {
+    switch (this) {
+      case AppLanguage.ja:
+        return 'JP';
+      case AppLanguage.en:
+        return 'EN';
+      case AppLanguage.zhCn:
+        return '简';
+      case AppLanguage.zhTw:
+        return '繁';
+    }
+  }
+
+  static AppLanguage fromCode(String? raw) {
+    switch (raw) {
+      case 'en':
+        return AppLanguage.en;
+      case 'zh_CN':
+      case 'zh-CN':
+      case 'zhCn':
+        return AppLanguage.zhCn;
+      case 'zh_TW':
+      case 'zh-TW':
+      case 'zhTw':
+        return AppLanguage.zhTw;
+      case 'ja':
+      default:
+        return AppLanguage.ja;
+    }
+  }
+}
+
 enum PlayMode {
   single,
   multi,
@@ -68,6 +134,34 @@ class CostumeItemModel {
     this.defaultStartMs = 0,
     this.defaultEndMs,
   });
+
+  String localizedTitle(AppLanguage lang) {
+    final match = RegExp(r'(\d+)$').firstMatch(title);
+    final numStr = match?.group(1) ?? '';
+    if (category == CostumeCategory.voice) {
+      switch (lang) {
+        case AppLanguage.en:
+          return 'Cat Voice $numStr';
+        case AppLanguage.zhCn:
+          return '猫咪语音 $numStr';
+        case AppLanguage.zhTw:
+          return '貓咪語音 $numStr';
+        case AppLanguage.ja:
+          return title;
+      }
+    } else {
+      switch (lang) {
+        case AppLanguage.en:
+          return 'Cat Song $numStr';
+        case AppLanguage.zhCn:
+          return '猫咪歌曲 $numStr';
+        case AppLanguage.zhTw:
+          return '貓咪歌曲 $numStr';
+        case AppLanguage.ja:
+          return title;
+      }
+    }
+  }
 }
 
 class PickedAudioCandidate {
@@ -467,8 +561,9 @@ class MuseumController extends ChangeNotifier {
   static const int maxClipDurationSec = 15;
   static const int maxRevivalClipsPerTab = 12;
   static const int maxDailyPreviewsPerItem = 3;
-  static const String _storageKey = 'dopagaki_museum_state_v14';
+  static const String _storageKey = 'dopagaki_museum_state_v15';
   static const List<String> _legacyStorageKeys = [
+    'dopagaki_museum_state_v14',
     'dopagaki_museum_state_v13',
   ];
 
@@ -481,6 +576,19 @@ class MuseumController extends ChangeNotifier {
 
   static bool hasCatBackgroundTag(String rawName) {
     return _catTagPattern.hasMatch(rawName);
+  }
+
+  static List<CostumeAnimalTabInfo> shopAnimalTabsFor(AppLanguage lang) {
+    switch (lang) {
+      case AppLanguage.en:
+        return const [CostumeAnimalTabInfo(animalId: 'cat', label: 'Cat')];
+      case AppLanguage.zhCn:
+        return const [CostumeAnimalTabInfo(animalId: 'cat', label: '猫咪')];
+      case AppLanguage.zhTw:
+        return const [CostumeAnimalTabInfo(animalId: 'cat', label: '貓咪')];
+      case AppLanguage.ja:
+        return const [CostumeAnimalTabInfo(animalId: 'cat', label: 'ねこ')];
+    }
   }
 
   static const List<CostumeAnimalTabInfo> staticShopAnimalTabs = [
@@ -528,6 +636,8 @@ class MuseumController extends ChangeNotifier {
 
   MuseumController({MonetizationGateway? monetization})
       : monetization = monetization ?? MockMonetizationGateway();
+
+  AppLanguage language = AppLanguage.ja;
 
   final List<_ActivePlayback> _activePlaybacks = [];
   final Map<String, AudioPlayer> _djKeyPlayers = {};
@@ -590,6 +700,19 @@ class MuseumController extends ChangeNotifier {
   int get selectedDeleteCount => _selectedDeleteIds.length;
   bool isItemSelectedForDelete(String id) => _selectedDeleteIds.contains(id);
 
+  Future<void> setLanguage(AppLanguage nextLang) async {
+    if (language == nextLang) return;
+    language = nextLang;
+    await _saveToStorage();
+    notifyListeners();
+  }
+
+  Future<void> cycleLanguage() async {
+    final values = AppLanguage.values;
+    final nextIdx = (values.indexOf(language) + 1) % values.length;
+    await setLanguage(values[nextIdx]);
+  }
+
   static String _todayDateKey() {
     final now = DateTime.now();
     final y = now.year.toString().padLeft(4, '0');
@@ -620,7 +743,7 @@ class MuseumController extends ChangeNotifier {
   bool get hasAnyOwnedCostume => ownedCostumeIds.isNotEmpty;
 
   List<CostumeAnimalTabInfo> get shopAnimalTabs =>
-      MuseumController.staticShopAnimalTabs;
+      MuseumController.shopAnimalTabsFor(language);
 
   List<CostumeItemModel> shopItemsForAnimal(
     String animalId, {
@@ -666,7 +789,7 @@ class MuseumController extends ChangeNotifier {
 
   PickedAudioCandidate candidateFromCostume(CostumeItemModel costume) {
     return PickedAudioCandidate(
-      title: costume.title,
+      title: costume.localizedTitle(language),
       filePath: costume.assetPath,
       durationMs: costume.defaultEndMs,
       isAsset: true,
@@ -937,6 +1060,8 @@ class MuseumController extends ChangeNotifier {
       if (raw == null) return;
       final data = jsonDecode(raw) as Map<String, dynamic>;
 
+      language = AppLanguageExt.fromCode(data['language'] as String?);
+
       final loadedLib = ((data['audioLibrary'] as List?) ?? [])
           .map(
             (e) =>
@@ -1034,6 +1159,7 @@ class MuseumController extends ChangeNotifier {
     try {
       final prefs = await SharedPreferences.getInstance();
       final payload = jsonEncode({
+        'language': language.code,
         'audioLibrary': audioLibrary.map((c) => c.toJson()).toList(),
         'standardLabels': standardLabels.map((l) => l.toJson()).toList(),
         'activeStandardLabelId': activeStandardLabelId,
@@ -1410,8 +1536,6 @@ class MuseumController extends ChangeNotifier {
     } else if (prevMode == PlayMode.dj) {
       unawaited(_disposePreloadedDjPlayers());
     }
-
-    // 自動タイマーモードはボタンをタップしてからスタートする
 
     notifyListeners();
     return false;
@@ -2455,8 +2579,6 @@ class MuseumController extends ChangeNotifier {
     } catch (_) {}
   }
 
-  /// Returns normalized [0.0..1.0] amplitude bars for an audio source.
-  /// Active sound sections have elevated bars; silent/pause sections stay low so they are visually distinct.
   Future<List<double>> loadWaveformBars({
     required String filePath,
     required bool isAsset,
@@ -2479,8 +2601,6 @@ class MuseumController extends ChangeNotifier {
     });
   }
 
-  /// Builds [0.0..1.0] waveform bars across [0..totalTimelineMs] from _recordedEvents.
-  /// Sections where sound was played have elevated bars; silent gaps stay flat near baseline.
   List<double> buildRecordedTimelineWaveformBars({
     required int totalTimelineMs,
     int barCount = 72,

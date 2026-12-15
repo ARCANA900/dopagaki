@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:math';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vibration/vibration.dart';
@@ -704,8 +705,17 @@ class MuseumController extends ChangeNotifier {
   String _previewDateKey = _todayDateKey();
   final Map<String, int> _dailyPreviewCounts = {};
 
+  static const String _firstLaunchPrecautionsKey =
+      'dopagaki_first_launch_precautions_v1';
+  bool hasShownFirstLaunchPrecautions = false;
+
   PlayMode currentMode = PlayMode.single;
   AutoTimerPattern autoTimerPattern = AutoTimerPattern.random;
+  bool autoTimerPlayToEnd = false;
+  AutoTimerPattern revivalPattern = AutoTimerPattern.random;
+  String? _lastRevivalClipId;
+  String? _repeatRevivalClipId;
+  int _revivalSequentialNextIndex = 0;
   String? _lastPlayedButtonId;
   String? _repeatTargetButtonId;
   int _sequentialNextIndex = 0;
@@ -1127,6 +1137,8 @@ class MuseumController extends ChangeNotifier {
   Future<void> _loadFromStorage() async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      hasShownFirstLaunchPrecautions =
+          prefs.getBool(_firstLaunchPrecautionsKey) ?? false;
       String? raw = prefs.getString(_storageKey);
       if (raw == null) {
         for (final legacyKey in _legacyStorageKeys) {
@@ -1208,6 +1220,16 @@ class MuseumController extends ChangeNotifier {
         (e) => e.name == savedPatternName,
         orElse: () => AutoTimerPattern.random,
       );
+      autoTimerPlayToEnd = data['autoTimerPlayToEnd'] as bool? ?? false;
+      final savedRevivalPatternName = data['revivalPattern'] as String?;
+      revivalPattern = AutoTimerPattern.values.firstWhere(
+        (e) => e.name == savedRevivalPatternName,
+        orElse: () => AutoTimerPattern.random,
+      );
+      _repeatRevivalClipId = data['repeatRevivalClipId'] as String?;
+      _lastRevivalClipId = data['lastRevivalClipId'] as String?;
+      _revivalSequentialNextIndex =
+          max<int>(0, (data['revivalSequentialNextIndex'] as int?) ?? 0);
       _repeatTargetButtonId = data['repeatTargetButtonId'] as String?;
       _lastPlayedButtonId = data['lastPlayedButtonId'] as String?;
       _sequentialNextIndex = max<int>(0, (data['sequentialNextIndex'] as int?) ?? 0);
@@ -1272,6 +1294,11 @@ class MuseumController extends ChangeNotifier {
         'ownedCostumeIds': ownedCostumeIds.toList(),
         'showOwnedCostumesOnly': showOwnedCostumesOnly,
         'autoTimerPattern': autoTimerPattern.name,
+        'autoTimerPlayToEnd': autoTimerPlayToEnd,
+        'revivalPattern': revivalPattern.name,
+        'repeatRevivalClipId': _repeatRevivalClipId,
+        'lastRevivalClipId': _lastRevivalClipId,
+        'revivalSequentialNextIndex': _revivalSequentialNextIndex,
         'repeatTargetButtonId': _repeatTargetButtonId,
         'lastPlayedButtonId': _lastPlayedButtonId,
         'sequentialNextIndex': _sequentialNextIndex,
@@ -1649,6 +1676,122 @@ class MuseumController extends ChangeNotifier {
     return false;
   }
 
+  Future<void> markFirstLaunchPrecautionsShown() async {
+    hasShownFirstLaunchPrecautions = true;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_firstLaunchPrecautionsKey, true);
+    } catch (_) {}
+    notifyListeners();
+  }
+
+  Future<void> sendAppToBackground() async {
+    if (currentMode == PlayMode.concert) return;
+    try {
+      await SystemNavigator.pop();
+    } catch (_) {}
+  }
+
+  Future<void> toggleAutoTimerPlayToEnd() async {
+    autoTimerPlayToEnd = !autoTimerPlayToEnd;
+    await _stopAllPlaybacks();
+    if (currentMode == PlayMode.autoTimer) {
+      _stopAutoTimer();
+    }
+    await _saveToStorage();
+    notifyListeners();
+  }
+
+  Future<void> cycleRevivalPattern() async {
+    final values = AutoTimerPattern.values;
+    final nextIdx = (values.indexOf(revivalPattern) + 1) % values.length;
+    revivalPattern = values[nextIdx];
+    final pool = currentRevivalClips;
+    if (revivalPattern == AutoTimerPattern.sequential) {
+      if (pool.isNotEmpty) {
+        final lastIdx = _lastRevivalClipId != null
+            ? pool.indexWhere((c) => c.id == _lastRevivalClipId)
+            : -1;
+        _revivalSequentialNextIndex =
+            lastIdx >= 0 ? (lastIdx + 1) % pool.length : 0;
+      } else {
+        _revivalSequentialNextIndex = 0;
+      }
+    } else if (revivalPattern == AutoTimerPattern.singleRepeat) {
+      if (_lastRevivalClipId != null &&
+          pool.any((c) => c.id == _lastRevivalClipId)) {
+        _repeatRevivalClipId = _lastRevivalClipId;
+      }
+    }
+    await stopAllPlayback();
+    await _saveToStorage();
+    notifyListeners();
+  }
+
+  RevivalClipModel? _pickNextRevivalClip(List<RevivalClipModel> pool) {
+    if (pool.isEmpty) return null;
+    switch (revivalPattern) {
+      case AutoTimerPattern.singleRepeat:
+        if (_repeatRevivalClipId != null) {
+          final target = pool.cast<RevivalClipModel?>().firstWhere(
+                (c) => c?.id == _repeatRevivalClipId,
+                orElse: () => null,
+              );
+          if (target != null) return target;
+        }
+        if (_lastRevivalClipId != null) {
+          final last = pool.cast<RevivalClipModel?>().firstWhere(
+                (c) => c?.id == _lastRevivalClipId,
+                orElse: () => null,
+              );
+          if (last != null) return last;
+        }
+        return pool.first;
+
+      case AutoTimerPattern.sequential:
+        final idx = _revivalSequentialNextIndex % pool.length;
+        final chosen = pool[idx];
+        _revivalSequentialNextIndex = (idx + 1) % pool.length;
+        return chosen;
+
+      case AutoTimerPattern.random:
+        if (pool.length == 1) return pool.first;
+        final candidates = pool
+            .where((c) => c.id != _lastRevivalClipId)
+            .toList(growable: false);
+        if (candidates.isEmpty) return pool.first;
+        return candidates[_rng.nextInt(candidates.length)];
+    }
+  }
+
+  Future<void> _playRevivalClipInternal(RevivalClipModel clip) async {
+    _lastRevivalClipId = clip.id;
+    clip.isNew = false;
+    await _saveToStorage();
+    playingRevivalClipId = clip.id;
+    _emitGlitch(clip.id);
+    notifyListeners();
+
+    await _playTimelineSegments(
+      segments: clip.segments,
+      masterVolume: clip.volume,
+      explicitTotalMs: clip.durationMs,
+      onCompleted: () {
+        if (playingRevivalClipId != clip.id) return;
+        if (currentMode == PlayMode.revival && !isSelectionDeleteMode) {
+          final pool = currentRevivalClips;
+          final nextClip = _pickNextRevivalClip(pool);
+          if (nextClip != null) {
+            unawaited(_playRevivalClipInternal(nextClip));
+            return;
+          }
+        }
+        playingRevivalClipId = null;
+        notifyListeners();
+      },
+    );
+  }
+
   Future<void> cycleAutoTimerPattern() async {
     final values = AutoTimerPattern.values;
     final nextIdx = (values.indexOf(autoTimerPattern) + 1) % values.length;
@@ -1768,10 +1911,30 @@ class MuseumController extends ChangeNotifier {
           _sequentialNextIndex = (tappedIdx + 1) % pool.length;
         }
         await _stopAllPlaybacks();
-        await _playConfiguredButton(button);
+        await _playConfiguredButton(
+          button,
+          onFinishedToEnd: autoTimerPlayToEnd
+              ? () {
+                  if (currentMode != PlayMode.autoTimer ||
+                      isSelectionDeleteMode ||
+                      !autoTimerPlayToEnd) {
+                    return;
+                  }
+                  final curPool = currentLabel.buttons;
+                  if (curPool.isEmpty) return;
+                  final nextBtn = _pickNextAutoTimerButton(curPool);
+                  if (nextBtn == null) return;
+                  unawaited(_advanceAutoTimerPlayToEnd(nextBtn));
+                }
+              : null,
+        );
         _emitGlitch(button.id);
         await _saveToStorage();
-        _restartAutoTimer();
+        if (!autoTimerPlayToEnd) {
+          _restartAutoTimer();
+        } else {
+          _stopAutoTimer();
+        }
         break;
 
       case PlayMode.dj:
@@ -2462,25 +2625,13 @@ class MuseumController extends ChangeNotifier {
       return;
     }
     await _pulseFeedback();
-
-    clip.isNew = false;
-    await _saveToStorage();
-
-    playingRevivalClipId = clip.id;
-    _emitGlitch(clip.id);
-    notifyListeners();
-
-    await _playTimelineSegments(
-      segments: clip.segments,
-      masterVolume: clip.volume,
-      explicitTotalMs: clip.durationMs,
-      onCompleted: () {
-        if (playingRevivalClipId == clip.id) {
-          playingRevivalClipId = null;
-          notifyListeners();
-        }
-      },
-    );
+    _repeatRevivalClipId = clip.id;
+    final pool = currentRevivalClips;
+    final idx = pool.indexWhere((item) => item.id == clip.id);
+    if (idx >= 0 && pool.isNotEmpty) {
+      _revivalSequentialNextIndex = (idx + 1) % pool.length;
+    }
+    await _playRevivalClipInternal(clip);
   }
 
   Future<void> stopAllPlayback() async {
@@ -2530,8 +2681,30 @@ class MuseumController extends ChangeNotifier {
     }
   }
 
+  Future<void> _advanceAutoTimerPlayToEnd(SoundButtonModel btn) async {
+    await _stopAllPlaybacks();
+    await _playConfiguredButton(
+      btn,
+      onFinishedToEnd: () {
+        if (currentMode != PlayMode.autoTimer ||
+            isSelectionDeleteMode ||
+            !autoTimerPlayToEnd) {
+          return;
+        }
+        final curPool = currentLabel.buttons;
+        if (curPool.isEmpty) return;
+        final nextBtn = _pickNextAutoTimerButton(curPool);
+        if (nextBtn == null) return;
+        unawaited(_advanceAutoTimerPlayToEnd(nextBtn));
+      },
+    );
+    _emitGlitch(btn.id);
+    notifyListeners();
+  }
+
   void _restartAutoTimer() {
     _stopAutoTimer();
+    if (autoTimerPlayToEnd) return;
     _autoTimer =
         Timer.periodic(Duration(seconds: autoIntervalSec), (_) async {
       if (isSelectionDeleteMode) return;
@@ -2571,7 +2744,10 @@ class MuseumController extends ChangeNotifier {
     return safeStart + _rng.nextInt(span);
   }
 
-  Future<void> _playConfiguredButton(SoundButtonModel button) async {
+  Future<void> _playConfiguredButton(
+    SoundButtonModel button, {
+    VoidCallback? onFinishedToEnd,
+  }) async {
     _lastPlayedButtonId = button.id;
     final vol = button.volume.clamp(0.0, 1.0).toDouble();
 
@@ -2629,9 +2805,10 @@ class MuseumController extends ChangeNotifier {
       _activePlaybacks.add(playback);
 
       if (stopAfterMs != null && stopAfterMs > 0) {
-        playback.stopTimer = Timer(Duration(milliseconds: stopAfterMs), () {
-          _stopPlaybacks([playback]);
+        playback.stopTimer = Timer(Duration(milliseconds: stopAfterMs), () async {
+          await _stopPlaybacks([playback]);
           notifyListeners();
+          onFinishedToEnd?.call();
         });
       }
 

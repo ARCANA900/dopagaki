@@ -554,7 +554,7 @@ class GuideRuleListPage extends StatelessWidget {
       appBar: AppBar(
         backgroundColor: const Color(0xFF12121D),
         title: const Text(
-          '遊び方一覧（その1〜その11）',
+          'GUIDEBOOK',
           style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.bold),
         ),
       ),
@@ -587,9 +587,7 @@ class GuideRuleListPage extends StatelessWidget {
                   color: const Color(0xFF151522),
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
-                    color: rule.number <= 3
-                        ? const Color(0xFF00F0FF).withOpacity(0.55)
-                        : Colors.white12,
+                    color: const Color(0xFF00F0FF).withOpacity(0.55),
                   ),
                 ),
                 child: Row(
@@ -730,62 +728,67 @@ class _StartupPrecautionsPageViewerDialogState
 
     return Dialog(
       backgroundColor: const Color(0xFF141422),
-      insetPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 20),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
         side: const BorderSide(color: Color(0xFFFFD54F), width: 1.6),
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
-            child: Row(
-              children: [
-                const Icon(
-                  Icons.warning_amber_rounded,
-                  color: Color(0xFFFFD54F),
-                  size: 20,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    'ご利用前の大切な注意事項（${_pageIndex + 1}/$totalPages）',
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white,
-                    ),
+      child: SizedBox(
+        width: double.infinity,
+        height: double.infinity,
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.warning_amber_rounded,
+                    color: Color(0xFFFFD54F),
+                    size: 20,
                   ),
-                ),
-              ],
-            ),
-          ),
-          const Divider(height: 1, color: Colors.white12),
-          Flexible(
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Image.asset(
-                _imagePaths[_pageIndex],
-                fit: BoxFit.contain,
-                errorBuilder: (_, __, ___) => Image.asset(
-                  _fallbackPaths[_pageIndex],
-                  fit: BoxFit.contain,
-                  errorBuilder: (_, __, ___) => const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 48),
+                  const SizedBox(width: 8),
+                  Expanded(
                     child: Text(
-                      '注意事項画像を読み込めませんでした',
-                      style: TextStyle(
+                      'ご利用前の大切な注意事項（${_pageIndex + 1}/$totalPages）',
+                      style: const TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.bold,
-                        color: Colors.white70,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const Divider(height: 1, color: Colors.white12),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.all(6),
+                child: SizedBox.expand(
+                  child: Image.asset(
+                    _imagePaths[_pageIndex],
+                    fit: BoxFit.fill,
+                    gaplessPlayback: true,
+                    errorBuilder: (_, __, ___) => Image.asset(
+                      _fallbackPaths[_pageIndex],
+                      fit: BoxFit.fill,
+                      gaplessPlayback: true,
+                      errorBuilder: (_, __, ___) => const Center(
+                        child: Text(
+                          '注意事項画像を読み込めませんでした',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.white70,
+                          ),
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
             ),
-          ),
           const Divider(height: 1, color: Colors.white12),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -826,8 +829,8 @@ class _StartupPrecautionsPageViewerDialogState
                 ),
               ],
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -1041,7 +1044,7 @@ class _StartupSplashPageState extends State<StartupSplashPage>
   static const double _startupBgmVolume = 0.25;
 
   final AudioPlayer _bgmPlayer = AudioPlayer();
-  static bool _startupPrecautionsShownThisSession = false;
+  bool _scheduledFirstLaunchCheck = false;
 
   bool _navigated = false;
   bool _shopOpen = false;
@@ -1053,8 +1056,23 @@ class _StartupSplashPageState extends State<StartupSplashPage>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     unawaited(_startSplashBgm());
-    if (!_startupPrecautionsShownThisSession) {
-      _startupPrecautionsShownThisSession = true;
+    _scheduleFirstLaunchPrecautionsIfNeeded();
+  }
+
+  @override
+  void didUpdateWidget(covariant StartupSplashPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!oldWidget.initialized && widget.initialized) {
+      _scheduleFirstLaunchPrecautionsIfNeeded();
+    }
+  }
+
+  void _scheduleFirstLaunchPrecautionsIfNeeded() {
+    if (_scheduledFirstLaunchCheck || !widget.initialized || _navigated) {
+      return;
+    }
+    if (!widget.controller.hasShownFirstLaunchPrecautions) {
+      _scheduledFirstLaunchCheck = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && !_navigated) {
           unawaited(_showStartupPrecautionsModal());
@@ -1074,6 +1092,7 @@ class _StartupSplashPageState extends State<StartupSplashPage>
         child: _StartupPrecautionsPageViewerDialog(),
       ),
     );
+    await widget.controller.markFirstLaunchPrecautionsShown();
     _precautionsOpen = false;
     if (!_navigated && !_shopOpen && mounted) {
       await _startSplashBgm();
@@ -1128,10 +1147,12 @@ class _StartupSplashPageState extends State<StartupSplashPage>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed) {
+    if (state == AppLifecycleState.resumed) {
+      if (!_navigated && !_shopOpen && mounted) {
+        unawaited(_startSplashBgm());
+      }
+    } else if (widget.controller.currentMode == PlayMode.concert) {
       unawaited(_stopSplashBgm());
-    } else if (!_navigated && !_shopOpen && mounted) {
-      unawaited(_startSplashBgm());
     }
   }
 
@@ -1187,69 +1208,126 @@ class _StartupSplashPageState extends State<StartupSplashPage>
           builder: (context, constraints) {
             final w = constraints.maxWidth > 0 ? constraints.maxWidth : 360.0;
             final h = constraints.maxHeight > 0 ? constraints.maxHeight : 640.0;
+            final gifHeight = min<double>(h, w * (16.0 / 9.0));
             return SizedBox(
               width: w,
               height: h,
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  Positioned.fill(
-                    child: Image.asset(
-                      'assets/images/bg_kidou_up.gif',
-                      fit: BoxFit.contain,
-                      gaplessPlayback: true,
-                      errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-                    ),
-                  ),
-                  Align(
-                    alignment: const Alignment(0, 0.34),
-                    child: FractionallySizedBox(
-                      widthFactor: 0.72,
-                      heightFactor: 0.13,
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.translucent,
-                        onTap: _onLetsPlayTap,
+                  Center(
+                    child: SizedBox(
+                      width: w,
+                      height: gifHeight,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          Image.asset(
+                            'assets/images/bg_kidou_up.gif',
+                            width: w,
+                            height: gifHeight,
+                            fit: BoxFit.fill,
+                            gaplessPlayback: true,
+                            errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                          ),
+                          Align(
+                            alignment: const Alignment(0, 0.34),
+                            child: SizedBox(
+                              width: w * 0.72,
+                              height: gifHeight * 0.13,
+                              child: GestureDetector(
+                                behavior: HitTestBehavior.translucent,
+                                onTap: _onLetsPlayTap,
+                              ),
+                            ),
+                          ),
+                          Align(
+                            alignment: const Alignment(0, 0.56),
+                            child: SizedBox(
+                              width: w * 0.72,
+                              height: gifHeight * 0.13,
+                              child: GestureDetector(
+                                behavior: HitTestBehavior.translucent,
+                                onTap: () async {
+                                  if (_shopOpen || _navigated || _precautionsOpen) return;
+                                  _shopOpen = true;
+                                  await _stopSplashBgm();
+                                  if (!widget.initialized) {
+                                    await widget.controller.init();
+                                  }
+                                  if (!mounted) return;
+                                  await showCostumeShopDialog(
+                                    context: context,
+                                    controller: widget.controller,
+                                    silenceOtherAudio: () async {
+                                      await _stopSplashBgm();
+                                    },
+                                  );
+                                  _shopOpen = false;
+                                  if (!_navigated && mounted) {
+                                    await _startSplashBgm();
+                                  }
+                                },
+                              ),
+                            ),
+                          ),
+                          Align(
+                            alignment: const Alignment(0, 0.78),
+                            child: SizedBox(
+                              width: w * 0.72,
+                              height: gifHeight * 0.13,
+                              child: GestureDetector(
+                                behavior: HitTestBehavior.translucent,
+                                onTap: _onHowToPlayTap,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
-                  Align(
-                    alignment: const Alignment(0, 0.56),
-                    child: FractionallySizedBox(
-                      widthFactor: 0.72,
-                      heightFactor: 0.13,
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.translucent,
-                        onTap: () async {
-                          if (_shopOpen || _navigated || _precautionsOpen) return;
-                          _shopOpen = true;
-                          await _stopSplashBgm();
-                          if (!widget.initialized) {
-                            await widget.controller.init();
-                          }
-                          if (!mounted) return;
-                          await showCostumeShopDialog(
-                            context: context,
-                            controller: widget.controller,
-                            silenceOtherAudio: () async {
-                              await _stopSplashBgm();
-                            },
-                          );
-                          _shopOpen = false;
-                          if (!_navigated && mounted) {
-                            await _startSplashBgm();
-                          }
-                        },
-                      ),
-                    ),
-                  ),
-                  Align(
-                    alignment: const Alignment(0, 0.78),
-                    child: FractionallySizedBox(
-                      widthFactor: 0.72,
-                      heightFactor: 0.13,
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.translucent,
+                  Positioned(
+                    left: 12,
+                    bottom: 12,
+                    child: Material(
+                      color: const Color(0xFF141422).withOpacity(0.94),
+                      borderRadius: BorderRadius.circular(20),
+                      elevation: 6,
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(20),
                         onTap: _onHowToPlayTap,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 7,
+                          ),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(
+                              color: const Color(0xFF00F0FF),
+                              width: 1.5,
+                            ),
+                          ),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.menu_book_rounded,
+                                size: 16,
+                                color: Color(0xFF00F0FF),
+                              ),
+                              SizedBox(width: 4),
+                              Text(
+                                'GUIDEBOOK',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.bold,
+                                  color: Color(0xFF00F0FF),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -1633,7 +1711,8 @@ class _MuseumHomePageState extends State<MuseumHomePage>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed) {
+    if (state != AppLifecycleState.resumed &&
+        controller.currentMode == PlayMode.concert) {
       controller.stopAllPlayback();
       controller.stopPreviewPlayback();
     }
@@ -4045,7 +4124,12 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                           children: [
                             if (controller.currentMode == PlayMode.autoTimer)
                               _buildAutoTimerBar(),
+                            if (controller.currentMode == PlayMode.revival)
+                              _buildRevivalPatternBar(),
                             Expanded(child: _buildMainContent()),
+                            if (controller.currentMode != PlayMode.concert &&
+                                controller.currentMode != PlayMode.revival)
+                              _buildBottomRightPlaceBar(),
                           ],
                         ),
                       ),
@@ -4425,6 +4509,23 @@ class _MuseumHomePageState extends State<MuseumHomePage>
             ),
           ),
           const SizedBox(width: 5),
+          if (controller.currentMode != PlayMode.concert) ...[
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: const Color(0xFF00F0FF),
+                side: const BorderSide(color: Color(0xFF00F0FF)),
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                minimumSize: const Size(0, 30),
+              ),
+              onPressed: () => unawaited(controller.sendAppToBackground()),
+              icon: const Icon(Icons.nights_stay_outlined, size: 12),
+              label: const Text(
+                'バックグラウンド',
+                style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.bold),
+              ),
+            ),
+            const SizedBox(width: 5),
+          ],
           FilledButton(
             style: FilledButton.styleFrom(
               backgroundColor: isSelDel
@@ -4444,26 +4545,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
             ),
           ),
           const Spacer(),
-          if (!isRevival) ...[
-            FilledButton.icon(
-              style: FilledButton.styleFrom(
-                backgroundColor: const Color(0xFFFF2A85),
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
-                minimumSize: const Size(0, 30),
-              ),
-              onPressed: _onPlaceButtonPressed,
-              icon: const Icon(Icons.add_box_outlined, size: 13),
-              label: Text(
-                '配置(残$remaining)',
-                style: const TextStyle(
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-            const SizedBox(width: 5),
-          ],
           OutlinedButton(
             style: OutlinedButton.styleFrom(
               padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
@@ -4484,22 +4565,81 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     final pattern = controller.autoTimerPattern;
     final patternLabel = _autoTimerPatternLabel(pattern);
     final patternIcon = _autoTimerPatternIcon(pattern);
+    final playToEnd = controller.autoTimerPlayToEnd;
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       color: const Color(0xFF181828).withOpacity(0.88),
       child: Row(
         children: [
-          Text(
-            '自動間隔: ${controller.autoIntervalSec}秒',
-            style: const TextStyle(fontSize: 12),
-          ),
-          Expanded(
-            child: Slider(
-              min: 3,
-              max: 120,
-              value: controller.autoIntervalSec.toDouble(),
-              onChanged: (v) => controller.setAutoIntervalSec(v.round()),
+          if (!playToEnd) ...[
+            Text(
+              '自動間隔: ${controller.autoIntervalSec}秒',
+              style: const TextStyle(fontSize: 12),
+            ),
+            Expanded(
+              child: Slider(
+                min: 3,
+                max: 120,
+                value: controller.autoIntervalSec.toDouble(),
+                onChanged: (v) => controller.setAutoIntervalSec(v.round()),
+              ),
+            ),
+          ] else
+            const Expanded(
+              child: Text(
+                '終了位置まで再生中',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF00F0FF),
+                ),
+              ),
+            ),
+          const SizedBox(width: 4),
+          GestureDetector(
+            onTap: () {
+              if (controller.isSelectionDeleteMode) {
+                _showBriefToast('選択削除中です。', seconds: 2);
+                return;
+              }
+              unawaited(controller.toggleAutoTimerPlayToEnd());
+            },
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+              decoration: BoxDecoration(
+                color: playToEnd
+                    ? const Color(0xFF00F0FF).withOpacity(0.22)
+                    : const Color(0xFF25253D),
+                borderRadius: BorderRadius.circular(7),
+                border: Border.all(
+                  color: playToEnd
+                      ? const Color(0xFF00F0FF)
+                      : Colors.white30,
+                  width: 1.1,
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    playToEnd ? Icons.check_box : Icons.check_box_outline_blank,
+                    size: 13,
+                    color: playToEnd ? const Color(0xFF00F0FF) : Colors.white60,
+                  ),
+                  const SizedBox(width: 3),
+                  const Text(
+                    '終了位置まで
+再生',
+                    style: TextStyle(
+                      fontSize: 9.0,
+                      height: 1.15,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
           const SizedBox(width: 4),
@@ -4539,6 +4679,95 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                     ),
                   ),
                 ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRevivalPatternBar() {
+    final pattern = controller.revivalPattern;
+    final patternLabel = _autoTimerPatternLabel(pattern);
+    final patternIcon = _autoTimerPatternIcon(pattern);
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      color: const Color(0xFF181828).withOpacity(0.88),
+      child: Row(
+        children: [
+          const Text(
+            'リバイバル再生',
+            style: TextStyle(fontSize: 11.5, color: Colors.white70),
+          ),
+          const Spacer(),
+          GestureDetector(
+            onTap: () {
+              if (controller.isSelectionDeleteMode) {
+                _showBriefToast('選択削除中です。', seconds: 2);
+                return;
+              }
+              unawaited(controller.cycleRevivalPattern());
+            },
+            onLongPress: () {
+              HapticFeedback.mediumImpact();
+              unawaited(_showAutoTimerPatternDescriptionDialog(pattern));
+            },
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(
+                color: const Color(0xFF25253D),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(
+                  color: const Color(0xFF00F0FF).withOpacity(0.65),
+                  width: 1.1,
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(patternIcon, size: 15, color: const Color(0xFF00F0FF)),
+                  const SizedBox(width: 4),
+                  Text(
+                    patternLabel,
+                    style: const TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBottomRightPlaceBar() {
+    final remaining = controller.currentLabel.remainingButtons;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(10, 4, 10, 8),
+      color: const Color(0xFF0E0E17).withOpacity(0.82),
+      child: Row(
+        children: [
+          const Spacer(),
+          FilledButton.icon(
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFFFF2A85),
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              minimumSize: const Size(0, 32),
+            ),
+            onPressed: _onPlaceButtonPressed,
+            icon: const Icon(Icons.add_box_outlined, size: 14),
+            label: Text(
+              '配置(残$remaining)',
+              style: const TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.bold,
               ),
             ),
           ),

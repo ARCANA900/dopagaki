@@ -4629,8 +4629,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                   ),
                   const SizedBox(width: 3),
                   const Text(
-                    '終了位置まで
-再生',
+                    '終了位置まで\n再生',
                     style: TextStyle(
                       fontSize: 9.0,
                       height: 1.15,

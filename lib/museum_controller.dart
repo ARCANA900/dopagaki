@@ -31,16 +31,6 @@ enum CostumeCategory {
   voice,
   song,
 }
-enum AppLanguage {
-  ja,
-  en,
-  zh,
-}
-
-enum ZhVariant {
-  zhCn,
-  zhTw,
-}
 
 class CostumeAnimalTabInfo {
   final String animalId;
@@ -468,6 +458,151 @@ class MockMonetizationGateway implements MonetizationGateway {
   Future<bool> purchaseFullNewTab() async => true;
 }
 
+
+class ConcertTicketEntry {
+  final String id;
+  final DateTime obtainedAt;
+  final DateTime expiresAt;
+  bool consumed;
+
+  ConcertTicketEntry({
+    required this.id,
+    required this.obtainedAt,
+    required this.expiresAt,
+    this.consumed = false,
+  });
+
+  bool isExpired(DateTime now) => now.isAfter(expiresAt);
+  bool isAvailable(DateTime now) => !consumed && !isExpired(now);
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'obtainedAt': obtainedAt.toIso8601String(),
+        'expiresAt': expiresAt.toIso8601String(),
+        'consumed': consumed,
+      };
+
+  factory ConcertTicketEntry.fromJson(Map<String, dynamic> json) {
+    final obtained = DateTime.tryParse(json['obtainedAt'] as String? ?? '') ?? DateTime.now();
+    final expires = DateTime.tryParse(json['expiresAt'] as String? ?? '') ??
+        obtained.add(const Duration(days: 3));
+    return ConcertTicketEntry(
+      id: json['id'] as String? ?? 'tkt_${obtained.microsecondsSinceEpoch}',
+      obtainedAt: obtained,
+      expiresAt: expires,
+      consumed: json['consumed'] as bool? ?? false,
+    );
+  }
+}
+
+class ConcertPackModel {
+  final String concertId;
+  final String zipFileName;
+  final String tabName;
+  final int fileSizeBytes;
+  final String? backgroundAssetPath;
+  final String? normalButtonAssetPath;
+  final String? activeButtonAssetPath;
+  final List<String> stageGifPaths;
+  final List<SoundButtonModel> buttons;
+  final int downloadedBytes;
+  final bool isCompleted;
+  final String? lastError;
+  final DateTime? updatedAt;
+
+  const ConcertPackModel({
+    required this.concertId,
+    required this.zipFileName,
+    required this.tabName,
+    required this.fileSizeBytes,
+    this.backgroundAssetPath,
+    this.normalButtonAssetPath,
+    this.activeButtonAssetPath,
+    this.stageGifPaths = const [],
+    this.buttons = const [],
+    this.downloadedBytes = 0,
+    this.isCompleted = false,
+    this.lastError,
+    this.updatedAt,
+  });
+
+  double get progressRatio {
+    if (isCompleted) return 1.0;
+    if (fileSizeBytes <= 0) return 0.0;
+    return (downloadedBytes / fileSizeBytes).clamp(0.0, 1.0);
+  }
+
+  ConcertPackModel copyWith({
+    String? concertId,
+    String? zipFileName,
+    String? tabName,
+    int? fileSizeBytes,
+    String? backgroundAssetPath,
+    String? normalButtonAssetPath,
+    String? activeButtonAssetPath,
+    List<String>? stageGifPaths,
+    List<SoundButtonModel>? buttons,
+    int? downloadedBytes,
+    bool? isCompleted,
+    String? lastError,
+    DateTime? updatedAt,
+  }) {
+    return ConcertPackModel(
+      concertId: concertId ?? this.concertId,
+      zipFileName: zipFileName ?? this.zipFileName,
+      tabName: tabName ?? this.tabName,
+      fileSizeBytes: fileSizeBytes ?? this.fileSizeBytes,
+      backgroundAssetPath: backgroundAssetPath ?? this.backgroundAssetPath,
+      normalButtonAssetPath: normalButtonAssetPath ?? this.normalButtonAssetPath,
+      activeButtonAssetPath: activeButtonAssetPath ?? this.activeButtonAssetPath,
+      stageGifPaths: stageGifPaths ?? this.stageGifPaths,
+      buttons: buttons ?? this.buttons,
+      downloadedBytes: downloadedBytes ?? this.downloadedBytes,
+      isCompleted: isCompleted ?? this.isCompleted,
+      lastError: lastError,
+      updatedAt: updatedAt ?? this.updatedAt,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'concertId': concertId,
+        'zipFileName': zipFileName,
+        'tabName': tabName,
+        'fileSizeBytes': fileSizeBytes,
+        'backgroundAssetPath': backgroundAssetPath,
+        'normalButtonAssetPath': normalButtonAssetPath,
+        'activeButtonAssetPath': activeButtonAssetPath,
+        'stageGifPaths': stageGifPaths,
+        'buttons': buttons.map((b) => b.toJson()).toList(),
+        'downloadedBytes': downloadedBytes,
+        'isCompleted': isCompleted,
+        'lastError': lastError,
+        'updatedAt': updatedAt?.toIso8601String(),
+      };
+
+  factory ConcertPackModel.fromJson(Map<String, dynamic> json) => ConcertPackModel(
+        concertId: json['concertId'] as String? ?? '',
+        zipFileName: json['zipFileName'] as String? ?? '',
+        tabName: json['tabName'] as String? ?? '',
+        fileSizeBytes: json['fileSizeBytes'] as int? ?? 0,
+        backgroundAssetPath: json['backgroundAssetPath'] as String?,
+        normalButtonAssetPath: json['normalButtonAssetPath'] as String?,
+        activeButtonAssetPath: json['activeButtonAssetPath'] as String?,
+        stageGifPaths: ((json['stageGifPaths'] as List?) ?? [])
+            .map((e) => e.toString())
+            .toList(),
+        buttons: ((json['buttons'] as List?) ?? [])
+            .map((e) => SoundButtonModel.fromJson(Map<String, dynamic>.from(e)))
+            .toList(),
+        downloadedBytes: json['downloadedBytes'] as int? ?? 0,
+        isCompleted: json['isCompleted'] as bool? ?? false,
+        lastError: json['lastError'] as String?,
+        updatedAt: json['updatedAt'] != null
+            ? DateTime.tryParse(json['updatedAt'] as String)
+            : null,
+      );
+}
+
 class MuseumController extends ChangeNotifier {
   static const int maxButtonsPerTab = 20;
   static const int defaultOwnedPerTab = 4;
@@ -566,162 +701,6 @@ class MuseumController extends ChangeNotifier {
 
   final Set<String> ownedCostumeIds = {};
   bool showOwnedCostumesOnly = false;
-  AppLanguage appLanguage = AppLanguage.ja;
-  ZhVariant zhVariant = ZhVariant.zhCn;
-
-  String get localeCode {
-    switch (appLanguage) {
-      case AppLanguage.ja:
-        return 'ja';
-      case AppLanguage.en:
-        return 'en';
-      case AppLanguage.zh:
-        return zhVariant == ZhVariant.zhTw ? 'zh_TW' : 'zh_CN';
-    }
-  }
-
-  Future<void> cycleStartupLanguage() async {
-    if (appLanguage == AppLanguage.ja) {
-      appLanguage = AppLanguage.en;
-    } else if (appLanguage == AppLanguage.en) {
-      appLanguage = AppLanguage.zh;
-      // Default to zh_CN when switching to zh if not explicitly picked
-      zhVariant = ZhVariant.zhCn;
-    } else {
-      appLanguage = AppLanguage.ja;
-    }
-    await _saveToStorage();
-    notifyListeners();
-  }
-
-  Future<void> setZhVariant(ZhVariant variant) async {
-    appLanguage = AppLanguage.zh;
-    zhVariant = variant;
-    await _saveToStorage();
-    notifyListeners();
-  }
-
-  String get defaultStandardTabName {
-    switch (localeCode) {
-      case 'en':
-        return 'Main Exhibit';
-      case 'zh_CN':
-        return '主展厅';
-      case 'zh_TW':
-        return '主展廳';
-      default:
-        return 'メイン展示';
-    }
-  }
-
-  String get defaultDjTabName {
-    switch (localeCode) {
-      case 'en':
-        return 'DJ Floor 1';
-      case 'zh_CN':
-        return 'DJ舞台1';
-      case 'zh_TW':
-        return 'DJ舞台1';
-      default:
-        return 'DJフロア1';
-    }
-  }
-
-  String defaultRevivalTabName(int index) {
-    switch (localeCode) {
-      case 'en':
-        return 'Revival $index';
-      case 'zh_CN':
-        return '回忆$index';
-      case 'zh_TW':
-        return '回憶$index';
-      default:
-        return 'リバイバル$index';
-    }
-  }
-
-  String defaultClipName(int index) {
-    switch (localeCode) {
-      case 'en':
-        return 'Miracle Clip $index';
-      case 'zh_CN':
-        return '奇迹剪辑 $index';
-      case 'zh_TW':
-        return '奇蹟剪輯 $index';
-      default:
-        return '奇跡の切り抜き $index';
-    }
-  }
-
-  String get untitledAudioName {
-    switch (localeCode) {
-      case 'en':
-        return 'Untitled Audio';
-      case 'zh_CN':
-        return '未命名音频';
-      case 'zh_TW':
-        return '未命名音訊';
-      default:
-        return '無題の音源';
-    }
-  }
-
-  String get filePathErrorMessage {
-    switch (localeCode) {
-      case 'en':
-        return 'Could not retrieve file path';
-      case 'zh_CN':
-        return '无法获取文件路径';
-      case 'zh_TW':
-        return '無法取得檔案路徑';
-      default:
-        return 'ファイルパスを取得できませんでした';
-    }
-  }
-
-  String localizedCostumeTitle(CostumeItemModel item) {
-    final parts = item.id.split('_');
-    final numStr = parts.isNotEmpty ? parts.last : '';
-    if (item.category == CostumeCategory.voice) {
-      switch (localeCode) {
-        case 'en':
-          return 'Cat Voice $numStr';
-        case 'zh_CN':
-          return '猫咪语音 $numStr';
-        case 'zh_TW':
-          return '貓咪語音 $numStr';
-        default:
-          return item.title;
-      }
-    } else {
-      switch (localeCode) {
-        case 'en':
-          return 'Cat Song $numStr';
-        case 'zh_CN':
-          return '猫咪歌曲 $numStr';
-        case 'zh_TW':
-          return '貓咪歌曲 $numStr';
-        default:
-          return item.title;
-      }
-    }
-  }
-
-  String localizedAnimalLabel(String animalId, String fallback) {
-    if (animalId == 'cat') {
-      switch (localeCode) {
-        case 'en':
-          return 'Cat';
-        case 'zh_CN':
-          return '猫咪';
-        case 'zh_TW':
-          return '貓咪';
-        default:
-          return 'ねこ';
-      }
-    }
-    return fallback;
-  }
   String _previewDateKey = _todayDateKey();
   final Map<String, int> _dailyPreviewCounts = {};
 
@@ -745,6 +724,23 @@ class MuseumController extends ChangeNotifier {
   final List<RecordedAudioEvent> _recordedEvents = [];
 
   final List<RevivalClipModel> revivalClips = [];
+
+  static const int concertTicketValidityDays = 3;
+  static const int maxConcertButtons = 20;
+  static const int maxConcertStageGifs = 10;
+  static const String concertExpirationNotice =
+      'コンサートは期間限定の為、開催の終了次第、今回のデータは消去されます。コンサート毎に追加パッチをダウンロードする必要があります。(※)購入した着せ替えは残ります。';
+
+  final List<ConcertTicketEntry> concertTickets = [];
+  final Map<String, ConcertPackModel> concertPacks = {};
+  final Set<String> availableStorageZipNames = {};
+  String? activeConcertId;
+  bool concertStageVisible = true;
+  int _concertStageToggleStep = 0;
+  final Set<String> _concertOnButtonIds = {};
+  bool isDownloadingConcert = false;
+  String? downloadingConcertId;
+
   String? playingRevivalClipId;
   Timer? _revivalTimer;
 
@@ -917,6 +913,9 @@ class MuseumController extends ChangeNotifier {
   }
 
   String get activeBackgroundAssetPath {
+    if (currentMode == PlayMode.concert) {
+      return activeConcertPack?.backgroundAssetPath ?? 'assets/images/concert_main.png';
+    }
     if (hasCatBackgroundTag(currentLabel.name)) {
       return 'assets/images/bg_cat.png';
     }
@@ -930,7 +929,7 @@ class MuseumController extends ChangeNotifier {
     standardLabels = [
       LabelModel(
         id: stdId,
-        name: defaultStandardTabName,
+        name: 'メイン展示',
         isDjTab: false,
         ownedCapacity: defaultOwnedPerTab,
         buttons: [],
@@ -941,7 +940,7 @@ class MuseumController extends ChangeNotifier {
     djLabels = [
       LabelModel(
         id: djId,
-        name: defaultDjTabName,
+        name: 'DJフロア1',
         isDjTab: true,
         ownedCapacity: defaultOwnedPerTab,
         buttons: [],
@@ -952,7 +951,7 @@ class MuseumController extends ChangeNotifier {
     revivalLabels = [
       LabelModel(
         id: revId,
-        name: defaultRevivalTabName(1),
+        name: 'リバイバル1',
         isDjTab: false,
         ownedCapacity: maxRevivalClipsPerTab,
         buttons: [],
@@ -962,6 +961,27 @@ class MuseumController extends ChangeNotifier {
   }
 
   LabelModel get currentLabel {
+    if (currentMode == PlayMode.concert) {
+      final pack = activeConcertPack;
+      if (pack != null) {
+        return LabelModel(
+          id: pack.concertId,
+          name: pack.tabName,
+          isDjTab: false,
+          gridColumns: 2,
+          ownedCapacity: maxConcertButtons,
+          buttons: pack.buttons,
+        );
+      }
+      return LabelModel(
+        id: 'concert_empty',
+        name: 'コンサート',
+        isDjTab: false,
+        gridColumns: 2,
+        ownedCapacity: maxConcertButtons,
+        buttons: const [],
+      );
+    }
     if (currentMode == PlayMode.dj) {
       return djLabels.firstWhere(
         (l) => l.id == activeDjLabelId,
@@ -981,6 +1001,20 @@ class MuseumController extends ChangeNotifier {
   }
 
   List<LabelModel> get visibleTabs {
+    if (currentMode == PlayMode.concert) {
+      return concertPacks.values
+          .map(
+            (p) => LabelModel(
+              id: p.concertId,
+              name: p.tabName,
+              isDjTab: false,
+              gridColumns: 2,
+              ownedCapacity: maxConcertButtons,
+              buttons: p.buttons,
+            ),
+          )
+          .toList();
+    }
     if (currentMode == PlayMode.dj) return djLabels;
     if (currentMode == PlayMode.revival) return revivalLabels;
     return standardLabels;
@@ -1016,7 +1050,7 @@ class MuseumController extends ChangeNotifier {
     final nextIndex = revivalLabels.length + 1;
     final rawName = (name != null && name.trim().isNotEmpty)
         ? name.trim()
-        : defaultRevivalTabName(nextIndex);
+        : 'リバイバル$nextIndex';
     final newId = 'lbl_rev_${DateTime.now().microsecondsSinceEpoch}';
     final newTab = LabelModel(
       id: newId,
@@ -1169,21 +1203,6 @@ class MuseumController extends ChangeNotifier {
         ..addAll(loadedOwned);
       showOwnedCostumesOnly = data['showOwnedCostumesOnly'] as bool? ?? false;
 
-      final savedLangName = data['appLanguage'] as String?;
-      if (savedLangName != null) {
-        appLanguage = AppLanguage.values.firstWhere(
-          (e) => e.name == savedLangName,
-          orElse: () => AppLanguage.ja,
-        );
-      }
-      final savedZhVarName = data['zhVariant'] as String?;
-      if (savedZhVarName != null) {
-        zhVariant = ZhVariant.values.firstWhere(
-          (e) => e.name == savedZhVarName,
-          orElse: () => ZhVariant.zhCn,
-        );
-      }
-
       final savedPatternName = data['autoTimerPattern'] as String?;
       autoTimerPattern = AutoTimerPattern.values.firstWhere(
         (e) => e.name == savedPatternName,
@@ -1205,6 +1224,33 @@ class MuseumController extends ChangeNotifier {
             ),
           );
       }
+
+      final loadedTickets = ((data['concertTickets'] as List?) ?? [])
+          .map((e) => ConcertTicketEntry.fromJson(Map<String, dynamic>.from(e)))
+          .toList();
+      concertTickets
+        ..clear()
+        ..addAll(loadedTickets);
+      pruneExpiredConcertTickets();
+
+      final loadedStorageZips = ((data['availableStorageZipNames'] as List?) ?? [])
+          .map((e) => e.toString())
+          .where((s) => s.isNotEmpty)
+          .toList();
+      availableStorageZipNames
+        ..clear()
+        ..addAll(loadedStorageZips);
+
+      final rawPacks = (data['concertPacks'] as Map?) ?? const <String, dynamic>{};
+      concertPacks.clear();
+      rawPacks.forEach((k, v) {
+        if (v is Map) {
+          final model = ConcertPackModel.fromJson(Map<String, dynamic>.from(v));
+          concertPacks[model.concertId.isNotEmpty ? model.concertId : k.toString()] = model;
+        }
+      });
+      activeConcertId = data['activeConcertId'] as String?;
+      concertStageVisible = data['concertStageVisible'] as bool? ?? true;
     } catch (_) {
       _applyDefaultTabs();
     }
@@ -1225,14 +1271,17 @@ class MuseumController extends ChangeNotifier {
         'revivalClips': revivalClips.map((c) => c.toJson()).toList(),
         'ownedCostumeIds': ownedCostumeIds.toList(),
         'showOwnedCostumesOnly': showOwnedCostumesOnly,
-        'appLanguage': appLanguage.name,
-        'zhVariant': zhVariant.name,
         'autoTimerPattern': autoTimerPattern.name,
         'repeatTargetButtonId': _repeatTargetButtonId,
         'lastPlayedButtonId': _lastPlayedButtonId,
         'sequentialNextIndex': _sequentialNextIndex,
         'previewDateKey': _previewDateKey,
         'dailyPreviewCounts': _dailyPreviewCounts,
+        'concertTickets': concertTickets.map((t) => t.toJson()).toList(),
+        'concertPacks': concertPacks.map((k, v) => MapEntry(k, v.toJson())),
+        'availableStorageZipNames': availableStorageZipNames.toList(),
+        'activeConcertId': activeConcertId,
+        'concertStageVisible': concertStageVisible,
       });
       await prefs.setString(_storageKey, payload);
     } catch (_) {}
@@ -1402,7 +1451,7 @@ class MuseumController extends ChangeNotifier {
 
     final file = result.files.first;
     final path = file.path;
-    if (path == null) return (null, filePathErrorMessage);
+    if (path == null) return (null, 'ファイルパスを取得できませんでした');
 
     int? durationMs;
     final probe = AudioPlayer();
@@ -1416,7 +1465,7 @@ class MuseumController extends ChangeNotifier {
 
     final cleanName = file.name.replaceAll(RegExp(r'\.[^.]+$'), '');
     final candidate = PickedAudioCandidate(
-      title: cleanName.isEmpty ? untitledAudioName : cleanName,
+      title: cleanName.isEmpty ? '無題の音源' : cleanName,
       filePath: path,
       durationMs: durationMs,
       isAsset: false,
@@ -1692,7 +1741,8 @@ class MuseumController extends ChangeNotifier {
 
     switch (currentMode) {
       case PlayMode.concert:
-        break;
+        await onConcertButtonTapped(button);
+        return;
       case PlayMode.single:
         await _stopAllPlaybacks();
         await _playConfiguredButton(button);
@@ -2339,7 +2389,7 @@ class MuseumController extends ChangeNotifier {
       ];
     }
 
-    final defaultName = defaultClipName(revivalClips.length + 1);
+    final defaultName = '奇跡の切り抜き ${revivalClips.length + 1}';
     final resolvedTitle =
         (customTitle != null && customTitle.trim().isNotEmpty)
             ? customTitle.trim()
@@ -2702,6 +2752,328 @@ class MuseumController extends ChangeNotifier {
       }
     }
     return bars;
+  }
+
+
+  /// Extracts text between first '#' and last '#' (without extension).
+  /// Examples:
+  /// - "Controller0101#楽しい歌#" -> "楽しい歌"
+  /// - "##ウタマロ#" -> "#ウタマロ"
+  /// - no valid pair -> ""
+  static String extractHashEnclosedTitle(String rawFileName) {
+    final withoutExt = rawFileName.replaceAll(RegExp(r'\.[^.]+$'), '');
+    final firstHash = withoutExt.indexOf('#');
+    if (firstHash < 0) return '';
+    final lastHash = withoutExt.lastIndexOf('#');
+    if (lastHash <= firstHash) return '';
+    return withoutExt.substring(firstHash + 1, lastHash);
+  }
+
+  /// Extracts tab name directly from ZIP filename (without .zip extension).
+  static String deriveConcertTabNameFromZip(String zipFileName) {
+    return zipFileName.replaceAll(RegExp(r'\.zip$', caseSensitive: false), '').trim();
+  }
+
+  void pruneExpiredConcertTickets() {
+    final now = DateTime.now();
+    concertTickets.removeWhere((t) => t.isExpired(now) || t.consumed);
+  }
+
+  int get validConcertTicketCount {
+    pruneExpiredConcertTickets();
+    final now = DateTime.now();
+    return concertTickets.where((t) => t.isAvailable(now)).length;
+  }
+
+  DateTime? get nearestConcertTicketExpiry {
+    pruneExpiredConcertTickets();
+    final now = DateTime.now();
+    final active = concertTickets.where((t) => t.isAvailable(now)).toList();
+    if (active.isEmpty) return null;
+    active.sort((a, b) => a.expiresAt.compareTo(b.expiresAt));
+    return active.first.expiresAt;
+  }
+
+  Future<bool> grantConcertTicketFromAd() async {
+    pruneExpiredConcertTickets();
+    final now = DateTime.now();
+    final ticket = ConcertTicketEntry(
+      id: 'tkt_${now.microsecondsSinceEpoch}',
+      obtainedAt: now,
+      expiresAt: now.add(const Duration(days: concertTicketValidityDays)),
+      consumed: false,
+    );
+    concertTickets.add(ticket);
+    await _saveToStorage();
+    notifyListeners();
+    return true;
+  }
+
+  Future<bool> consumeOneConcertTicket() async {
+    pruneExpiredConcertTickets();
+    final now = DateTime.now();
+    final idx = concertTickets.indexWhere((t) => t.isAvailable(now));
+    if (idx < 0) return false;
+    concertTickets[idx].consumed = true;
+    concertTickets.removeAt(idx);
+    await _saveToStorage();
+    notifyListeners();
+    return true;
+  }
+
+  /// Registers or updates a candidate concert ZIP known in the download storage location.
+  Future<ConcertPackModel> registerConcertZipCandidate({
+    required String zipFileName,
+    required int fileSizeBytes,
+    List<String> mp3FileNames = const [],
+    List<String> stageGifFileNames = const [],
+    String? backgroundPath,
+    String? normalButtonPath,
+    String? activeButtonPath,
+  }) async {
+    final tabName = deriveConcertTabNameFromZip(zipFileName);
+    final concertId = 'concert_$tabName';
+    availableStorageZipNames.add(zipFileName);
+
+    // Parse concert_(01~20)#〇〇#.mp3 sorted by number, compacted, top 20
+    final RegExp trackPattern = RegExp(
+      r'^concert_(\d{1,2})(?:#[^#]*#)?\.mp3$',
+      caseSensitive: false,
+    );
+    final parsedTracks = <({int num, String fileName, String title})>[];
+    for (final rawFile in mp3FileNames) {
+      final match = trackPattern.firstMatch(rawFile);
+      if (match != null) {
+        final num = int.tryParse(match.group(1) ?? '') ?? 999;
+        if (num >= 1 && num <= maxConcertButtons) {
+          final title = extractHashEnclosedTitle(rawFile);
+          parsedTracks.add((num: num, fileName: rawFile, title: title));
+        }
+      }
+    }
+    parsedTracks.sort((a, b) => a.num.compareTo(b.num));
+    final compactedTracks = parsedTracks.take(maxConcertButtons).toList();
+
+    final buttons = <SoundButtonModel>[];
+    for (int i = 0; i < compactedTracks.length; i++) {
+      final item = compactedTracks[i];
+      buttons.add(
+        SoundButtonModel(
+          id: '${concertId}_btn_${(i + 1).toString().padLeft(2, '0')}',
+          labelId: concertId,
+          title: item.title,
+          filePath: 'concert_packs/$tabName/${item.fileName}',
+          isAsset: false,
+          dopagakiRandom: false,
+          rangeStartMs: 0,
+          rangeEndMs: null,
+          volume: 1.0,
+          normalAssetPath: normalButtonPath ?? 'concert_packs/$tabName/concert_normal.png',
+          activeAssetPath: activeButtonPath ?? 'concert_packs/$tabName/concert_active.gif',
+        ),
+      );
+    }
+
+    // Parse concert_stage(01~10).gif up to 10 in order
+    final RegExp stagePattern = RegExp(
+      r'^concert_stage(\d{1,2})\.gif$',
+      caseSensitive: false,
+    );
+    final parsedStages = <({int num, String path})>[];
+    for (final rawStage in stageGifFileNames) {
+      final m = stagePattern.firstMatch(rawStage);
+      if (m != null) {
+        final num = int.tryParse(m.group(1) ?? '') ?? 999;
+        if (num >= 1 && num <= maxConcertStageGifs) {
+          parsedStages.add((
+            num: num,
+            path: 'concert_packs/$tabName/$rawStage',
+          ));
+        }
+      }
+    }
+    parsedStages.sort((a, b) => a.num.compareTo(b.num));
+    final stagePaths = parsedStages
+        .take(maxConcertStageGifs)
+        .map((e) => e.path)
+        .toList();
+
+    final existing = concertPacks[concertId];
+    final model = ConcertPackModel(
+      concertId: concertId,
+      zipFileName: zipFileName,
+      tabName: tabName,
+      fileSizeBytes: fileSizeBytes,
+      backgroundAssetPath: backgroundPath ?? 'concert_packs/$tabName/concert_main.png',
+      normalButtonAssetPath: normalButtonPath ?? 'concert_packs/$tabName/concert_normal.png',
+      activeButtonAssetPath: activeButtonPath ?? 'concert_packs/$tabName/concert_active.gif',
+      stageGifPaths: stagePaths,
+      buttons: buttons,
+      downloadedBytes: existing?.downloadedBytes ?? 0,
+      isCompleted: existing?.isCompleted ?? false,
+      lastError: null,
+      updatedAt: DateTime.now(),
+    );
+    concertPacks[concertId] = model;
+    activeConcertId ??= concertId;
+    await _saveToStorage();
+    notifyListeners();
+    return model;
+  }
+
+  /// Checks storage for each concert tab's ZIP; if missing, treats concert as ended and deletes it.
+  Future<List<String>> cleanupEndedConcertTabs() async {
+    final removedNames = <String>[];
+    final toRemove = <String>[];
+    concertPacks.forEach((id, pack) {
+      if (!availableStorageZipNames.contains(pack.zipFileName)) {
+        toRemove.add(id);
+        removedNames.add(pack.tabName.isNotEmpty ? pack.tabName : pack.zipFileName);
+      }
+    });
+    for (final id in toRemove) {
+      concertPacks.remove(id);
+      if (activeConcertId == id) {
+        activeConcertId = concertPacks.keys.isNotEmpty ? concertPacks.keys.first : null;
+      }
+    }
+    if (toRemove.isNotEmpty) {
+      await _saveToStorage();
+      notifyListeners();
+    }
+    return removedNames;
+  }
+
+  /// Method A download/unpack: keeps completed progress on failure and resumes from where it left off.
+  Future<bool> downloadAndUnpackConcertPack(
+    String concertId, {
+    bool simulateNetworkError = false,
+  }) async {
+    final pack = concertPacks[concertId];
+    if (pack == null) return false;
+
+    if (!availableStorageZipNames.contains(pack.zipFileName)) {
+      await cleanupEndedConcertTabs();
+      return false;
+    }
+
+    isDownloadingConcert = true;
+    downloadingConcertId = concertId;
+    notifyListeners();
+
+    final totalBytes = max<int>(1024, pack.fileSizeBytes);
+    int currentBytes = pack.downloadedBytes.clamp(0, totalBytes).toInt();
+
+    try {
+      while (currentBytes < totalBytes) {
+        await Future<void>.delayed(const Duration(milliseconds: 120));
+        if (simulateNetworkError) {
+          throw Exception('通信速度低下または接続切断によりダウンロードが中断されました');
+        }
+        final step = max<int>(1, (totalBytes / 5).ceil());
+        currentBytes = min<int>(totalBytes, currentBytes + step);
+        concertPacks[concertId] = pack.copyWith(
+          downloadedBytes: currentBytes,
+          isCompleted: false,
+          lastError: null,
+          updatedAt: DateTime.now(),
+        );
+        notifyListeners();
+      }
+
+      // Verify & complete
+      concertPacks[concertId] = pack.copyWith(
+        downloadedBytes: totalBytes,
+        isCompleted: true,
+        lastError: null,
+        updatedAt: DateTime.now(),
+      );
+      activeConcertId = concertId;
+      await _saveToStorage();
+      return true;
+    } catch (e) {
+      // Method A: keep completed progress/files and record error for retry/resume
+      concertPacks[concertId] = pack.copyWith(
+        downloadedBytes: currentBytes,
+        isCompleted: false,
+        lastError: e.toString(),
+        updatedAt: DateTime.now(),
+      );
+      await _saveToStorage();
+      return false;
+    } finally {
+      isDownloadingConcert = false;
+      downloadingConcertId = null;
+      notifyListeners();
+    }
+  }
+
+  ConcertPackModel? get activeConcertPack {
+    if (concertPacks.isEmpty) return null;
+    if (activeConcertId != null && concertPacks.containsKey(activeConcertId)) {
+      return concertPacks[activeConcertId];
+    }
+    return concertPacks.values.first;
+  }
+
+  /// Resolves stage GIF path. When multiple stage GIFs exist, repeats 02-03 cycle on toggles.
+  String? get activeConcertStageGifPath {
+    if (!concertStageVisible) return null;
+    final pack = activeConcertPack;
+    if (pack == null || pack.stageGifPaths.isEmpty) return null;
+    if (pack.stageGifPaths.length == 1) {
+      return pack.stageGifPaths.first;
+    }
+    // If stage02 and stage03 exist, cycle between them on steps: 02, 03, 02, 03...
+    final stage02 = pack.stageGifPaths.cast<String?>().firstWhere(
+          (p) => p != null && p.toLowerCase().contains('concert_stage02'),
+          orElse: () => null,
+        );
+    final stage03 = pack.stageGifPaths.cast<String?>().firstWhere(
+          (p) => p != null && p.toLowerCase().contains('concert_stage03'),
+          orElse: () => null,
+        );
+    if (stage02 != null && stage03 != null) {
+      return (_concertStageToggleStep % 2 == 0) ? stage02 : stage03;
+    }
+    return pack.stageGifPaths[_concertStageToggleStep % pack.stageGifPaths.length];
+  }
+
+  void setConcertStageVisible(bool visible) {
+    if (concertStageVisible == visible) return;
+    concertStageVisible = visible;
+    if (visible) {
+      _concertStageToggleStep++;
+    }
+    notifyListeners();
+  }
+
+  bool isConcertButtonOn(String buttonId) => _concertOnButtonIds.contains(buttonId);
+
+  Future<void> onConcertButtonTapped(SoundButtonModel button) async {
+    if (isSelectionDeleteMode) return;
+    await stopPreviewPlayback();
+    await _pulseFeedback();
+
+    final wasOn = _concertOnButtonIds.contains(button.id);
+    await _stopAllPlaybacks();
+    _concertOnButtonIds.clear();
+
+    if (!wasOn) {
+      _concertOnButtonIds.add(button.id);
+      await _playConfiguredButton(button);
+      _emitGlitch(button.id);
+    }
+    notifyListeners();
+  }
+
+  Future<void> selectConcertTab(String concertId) async {
+    if (!concertPacks.containsKey(concertId)) return;
+    await stopAllPlayback();
+    _concertOnButtonIds.clear();
+    activeConcertId = concertId;
+    await _saveToStorage();
+    notifyListeners();
   }
 
   @override

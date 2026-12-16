@@ -1533,15 +1533,11 @@ class _StartupSplashPageState extends State<StartupSplashPage>
 
   final AudioPlayer _bgmPlayer = AudioPlayer();
   bool _scheduledFirstLaunchCheck = false;
-  int _bgmToken = 0;
 
   bool _navigated = false;
   bool _shopOpen = false;
   bool _guideOpen = false;
   bool _precautionsOpen = false;
-
-  bool get _canPlaySplashBgm =>
-      !_shopOpen && !_navigated && !_precautionsOpen && mounted;
 
   void _onControllerChanged() {
     if (mounted) setState(() {});
@@ -1581,11 +1577,6 @@ class _StartupSplashPageState extends State<StartupSplashPage>
   Future<void> _showStartupPrecautionsModal() async {
     if (_precautionsOpen || _navigated || !mounted) return;
     _precautionsOpen = true;
-    await _stopSplashBgm();
-    if (!mounted) {
-      _precautionsOpen = false;
-      return;
-    }
     await showDialog<void>(
       context: context,
       barrierDismissible: false,
@@ -1598,7 +1589,7 @@ class _StartupSplashPageState extends State<StartupSplashPage>
     );
     await widget.controller.markFirstLaunchPrecautionsShown();
     _precautionsOpen = false;
-    if (_canPlaySplashBgm) {
+    if (!_navigated && !_shopOpen && mounted) {
       await _startSplashBgm();
     }
   }
@@ -1623,42 +1614,28 @@ class _StartupSplashPageState extends State<StartupSplashPage>
       ),
     );
     _precautionsOpen = false;
-    if (_canPlaySplashBgm) {
+    if (!_navigated && !_shopOpen && mounted) {
       await _startSplashBgm();
     }
   }
 
   Future<void> _startSplashBgm() async {
-    if (!_canPlaySplashBgm) {
-      await _stopSplashBgm();
-      return;
-    }
-    final int token = ++_bgmToken;
+    if (_shopOpen || _navigated) return;
     try {
       if (_bgmPlayer.audioSource == null) {
         await _bgmPlayer.setAsset('assets/audio/app_main_song.mp3');
       }
-      if (token != _bgmToken || !_canPlaySplashBgm) {
-        await _bgmPlayer.stop();
-        return;
-      }
       await _bgmPlayer.setLoopMode(LoopMode.one);
       await _bgmPlayer.setVolume(_startupBgmVolume);
-      if (token != _bgmToken || !_canPlaySplashBgm) {
-        await _bgmPlayer.stop();
-        return;
-      }
-      if (!_bgmPlayer.playing) {
-        await _bgmPlayer.play();
-      }
-      if (token != _bgmToken || !_canPlaySplashBgm) {
-        await _bgmPlayer.stop();
+      if (!_shopOpen && !_navigated && mounted) {
+        if (!_bgmPlayer.playing) {
+          await _bgmPlayer.play();
+        }
       }
     } catch (_) {}
   }
 
   Future<void> _stopSplashBgm() async {
-    _bgmToken++;
     try {
       await _bgmPlayer.stop();
     } catch (_) {}
@@ -1667,7 +1644,7 @@ class _StartupSplashPageState extends State<StartupSplashPage>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      if (_canPlaySplashBgm) {
+      if (!_navigated && !_shopOpen && mounted) {
         unawaited(_startSplashBgm());
       }
     } else {
@@ -1708,18 +1685,15 @@ class _StartupSplashPageState extends State<StartupSplashPage>
       ),
     );
     _guideOpen = false;
-    if (_canPlaySplashBgm) {
+    if (!_navigated && !_shopOpen && mounted) {
       await _startSplashBgm();
     }
   }
 
   @override
   void dispose() {
-    _navigated = true;
-    _bgmToken++;
     WidgetsBinding.instance.removeObserver(this);
     widget.controller.removeListener(_onControllerChanged);
-    unawaited(_bgmPlayer.stop());
     unawaited(_bgmPlayer.dispose());
     super.dispose();
   }
@@ -1790,7 +1764,7 @@ class _StartupSplashPageState extends State<StartupSplashPage>
                                     },
                                   );
                                   _shopOpen = false;
-                                  if (_canPlaySplashBgm) {
+                                  if (!_navigated && mounted) {
                                     await _startSplashBgm();
                                   }
                                 },
@@ -1971,5 +1945,4933 @@ class _StartupSplashPageState extends State<StartupSplashPage>
         ),
       ),
     );
+  }
+}
+
+Future<void> showCostumeShopDialog({
+  required BuildContext context,
+  required MuseumController controller,
+  Future<void> Function()? silenceOtherAudio,
+}) async {
+  await controller.stopAllPlayback();
+  await controller.stopPreviewPlayback();
+  if (silenceOtherAudio != null) {
+    await silenceOtherAudio();
+  }
+  if (!context.mounted) return;
+
+  String selectedAnimal = 'cat';
+  await showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (ctx) => PopScope(
+      canPop: false,
+      child: StatefulBuilder(
+        builder: (sCtx, setLocal) {
+          final animalTabs = controller.shopAnimalTabs;
+          final voiceItems = controller.shopItemsForAnimal(
+            selectedAnimal,
+            category: CostumeCategory.voice,
+          );
+          final songItems = controller.shopItemsForAnimal(
+            selectedAnimal,
+            category: CostumeCategory.song,
+          );
+
+          Widget buildShopCard(CostumeItemModel item) {
+            final owned = controller.isCostumeOwned(item.id);
+            final remainPreview = controller.remainingPreviewCount(item.id);
+            final isPlayingThis = controller.previewingItemId == item.id;
+            final activeAsset = item.category == CostumeCategory.song
+                ? 'assets/images/button_red_active_cat2.gif'
+                : 'assets/images/button_red_active_cat.gif';
+            final canPreview = remainPreview > 0;
+
+            return Container(
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                color: const Color(0xFF1D1D2E),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: isPlayingThis
+                      ? const Color(0xFFFF2A85)
+                      : (owned ? const Color(0xFF00F0FF) : Colors.white24),
+                  width: isPlayingThis ? 1.8 : 1.0,
+                ),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: canPreview
+                        ? () async {
+                            if (silenceOtherAudio != null) {
+                              await silenceOtherAudio();
+                            }
+                            await controller.onShopCatButtonPressed(item);
+                            setLocal(() {});
+                          }
+                        : null,
+                    child: Opacity(
+                      opacity: canPreview ? 1.0 : 0.55,
+                      child: SizedBox(
+                        height: 58,
+                        child: Image.asset(
+                          isPlayingThis
+                              ? activeAsset
+                              : 'assets/images/button_red_normal_cat.png',
+                          fit: BoxFit.contain,
+                          gaplessPlayback: true,
+                          errorBuilder: (_, __, ___) => const Icon(
+                            Icons.pets,
+                            color: Color(0xFFFF2A85),
+                            size: 30,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    item.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '残$remainPreview/3回',
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.bold,
+                      color: remainPreview > 0
+                          ? const Color(0xFF00F0FF)
+                          : Colors.white38,
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: owned
+                            ? Colors.white24
+                            : const Color(0xFFFF2A85),
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 3),
+                        minimumSize: const Size(0, 26),
+                      ),
+                      onPressed: owned
+                          ? null
+                          : () async {
+                              final confirmed = await showDialog<bool>(
+                                context: sCtx,
+                                barrierDismissible: false,
+                                builder: (confirmCtx) => PopScope(
+                                  canPop: false,
+                                  child: AlertDialog(
+                                    backgroundColor: const Color(0xFF1B1B2B),
+                                    title: const Text('購入確認'),
+                                    content: Text(
+                                      '${item.title}\n¥${item.priceYen}',
+                                      textAlign: TextAlign.center,
+                                      style: const TextStyle(
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.bold,
+                                        height: 1.6,
+                                      ),
+                                    ),
+                                    actionsAlignment: MainAxisAlignment.center,
+                                    actions: [
+                                      TextButton(
+                                        onPressed: () =>
+                                            Navigator.pop(confirmCtx, false),
+                                        child: const Text('キャンセル'),
+                                      ),
+                                      FilledButton(
+                                        style: FilledButton.styleFrom(
+                                          backgroundColor:
+                                              const Color(0xFFFF2A85),
+                                        ),
+                                        onPressed: () =>
+                                            Navigator.pop(confirmCtx, true),
+                                        child: const Text('購入する'),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                              if (confirmed == true) {
+                                await controller.purchaseCostumeItem(item.id);
+                                if (sCtx.mounted) {
+                                  setLocal(() {});
+                                }
+                              }
+                            },
+                      child: Text(
+                        owned ? '所持済' : '￥0',
+                        style: const TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          }
+
+          Widget buildThreeColumnSection(
+            String sectionTitle,
+            List<CostumeItemModel> list,
+          ) {
+            final rows = <Widget>[];
+            for (int i = 0; i < list.length; i += 3) {
+              final chunk = [
+                list[i],
+                if (i + 1 < list.length) list[i + 1],
+                if (i + 2 < list.length) list[i + 2],
+              ];
+              rows.add(
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      for (int c = 0; c < 3; c++) ...[
+                        if (c > 0) const SizedBox(width: 6),
+                        Expanded(
+                          child: c < chunk.length
+                              ? buildShopCard(chunk[c])
+                              : const SizedBox.shrink(),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              );
+            }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  sectionTitle,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFF00F0FF),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                ...rows,
+              ],
+            );
+          }
+
+          return AlertDialog(
+            backgroundColor: const Color(0xFF151522),
+            title: const Text('着せ替え SHOP（猫ボタンタップで試聴）'),
+            content: SizedBox(
+              width: double.maxFinite,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: animalTabs.map((tabInfo) {
+                        final isSel = tabInfo.animalId == selectedAnimal;
+                        return Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: ChoiceChip(
+                            label: Text(tabInfo.label),
+                            selected: isSel,
+                            onSelected: (_) {
+                              setLocal(() => selectedAnimal = tabInfo.animalId);
+                            },
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Flexible(
+                    child: SingleChildScrollView(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          buildThreeColumnSection('VOICE（起動GIF: active_cat）', voiceItems),
+                          const SizedBox(height: 8),
+                          buildThreeColumnSection('SONG（起動GIF: active_cat2）', songItems),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              FilledButton(
+                onPressed: () async {
+                  await controller.stopPreviewPlayback();
+                  if (ctx.mounted) Navigator.pop(ctx);
+                },
+                child: const Text('閉じる'),
+              ),
+            ],
+          );
+        },
+      ),
+    ),
+  );
+  await controller.stopPreviewPlayback();
+}
+
+class MuseumHomePage extends StatefulWidget {
+  final MuseumController? controller;
+
+  const MuseumHomePage({super.key, this.controller});
+
+  @override
+  State<MuseumHomePage> createState() => _MuseumHomePageState();
+}
+
+class _MuseumHomePageState extends State<MuseumHomePage>
+    with TickerProviderStateMixin, WidgetsBindingObserver {
+  late final MuseumController controller;
+  late final bool _ownsController;
+  late final AnimationController _shakeController;
+  late final AnimationController _glitchController;
+  int _lastSeenGlitchNonce = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _ownsController = widget.controller == null;
+    controller = widget.controller ?? MuseumController();
+    WidgetsBinding.instance.addObserver(this);
+    _shakeController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 200),
+    );
+    _glitchController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 220),
+    );
+    controller.addListener(_onControllerUpdated);
+    if (_ownsController) {
+      controller.init();
+    } else if (mounted) {
+      setState(() {});
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      controller.onAppResumedFromBackground();
+      if (mounted) setState(() {});
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.detached) {
+      // コンサートモード中は停止。それ以外は「バックグラウンドボタン」押下時のみ継続
+      if (controller.currentMode == PlayMode.concert) {
+        controller.stopAllPlayback();
+        controller.stopPreviewPlayback();
+      } else if (!controller.isExplicitBackgroundRequested) {
+        controller.stopAllPlayback();
+        controller.stopPreviewPlayback();
+      }
+    }
+  }
+
+  void _onControllerUpdated() {
+    if (controller.glitchNonce != _lastSeenGlitchNonce) {
+      _lastSeenGlitchNonce = controller.glitchNonce;
+      _shakeController.forward(from: 0);
+      _glitchController.forward(from: 0);
+    }
+    if (mounted) setState(() {});
+  }
+
+  void _applySystemUi(bool fullScreen) {
+    SystemChrome.setEnabledSystemUIMode(
+      fullScreen ? SystemUiMode.immersiveSticky : SystemUiMode.edgeToEdge,
+    );
+  }
+
+  void _showBriefToast(String message, {int seconds = 2}) {
+    if (!mounted) return;
+    showCenterFrontNotice(context, message, seconds: seconds);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    controller.removeListener(_onControllerUpdated);
+    if (_ownsController) {
+      controller.dispose();
+    }
+    _shakeController.dispose();
+    _glitchController.dispose();
+    super.dispose();
+  }
+
+  String _modeLabel(PlayMode mode) {
+    switch (mode) {
+      case PlayMode.single:
+        return '単発切替';
+      case PlayMode.multi:
+        return '同時(5)';
+      case PlayMode.autoTimer:
+        return '自動タイマー';
+      case PlayMode.dj:
+        return 'DJモード';
+      case PlayMode.revival:
+        return 'リバイバル';
+      case PlayMode.concert:
+        return 'コンサート';
+    }
+  }
+
+  String _modeDescription(PlayMode mode) {
+    final lang = controller.appLanguage;
+    if (lang != AppLanguage.ja) {
+      switch (mode) {
+        case PlayMode.single:
+          return lang == AppLanguage.en
+              ? 'Single Mode: Stops any currently playing audio and plays only the newly tapped button.'
+              : '单发切换模式：自动停止正在播放的声音，仅单独播放最新点击的按钮。';
+        case PlayMode.multi:
+          return lang == AppLanguage.en
+              ? 'Multi Mode (5): Layers up to 5 sounds simultaneously.'
+              : '同时模式(5)：最多可同时叠加播放5个声音。';
+        case PlayMode.autoTimer:
+          return lang == AppLanguage.en
+              ? 'Auto Timer Mode: Automatically plays buttons by interval (3s–120s) or Play-to-End with Random, Sequential, or Single Repeat.'
+              : '自动定时器模式：按设定间隔（3秒～120秒）或播放至结束位置自动切换播放。';
+        case PlayMode.dj:
+          return lang == AppLanguage.en
+              ? 'DJ Mode: Supports Hold playback while touched and Timed overlay playback when tapped or slid across.'
+              : 'DJ模式：支持按住发声与触摸后定时叠加播放，适合滑动演奏。';
+        case PlayMode.revival:
+          return lang == AppLanguage.en
+              ? 'Revival Mode: Plays and exhibits up to 15-second clips trimmed from your recordings.'
+              : '重温模式：展示与播放从录音中截取的最多15秒精彩片段。';
+        case PlayMode.concert:
+          return lang == AppLanguage.en
+              ? 'Concert Mode: Limited-time stage & audio packs unlocked with 3-day tickets and ZIP downloads.'
+              : '演唱会模式：使用3日有效期门票与ZIP下载体验限时演唱会舞台与歌曲。';
+      }
+    }
+    switch (mode) {
+      case PlayMode.single:
+        return 'ボタンをタップすると、現在再生中の音を自動で停止し、新しくタップした音だけを単独で再生します。';
+      case PlayMode.multi:
+        return '最大5つまでの音声を同時に重ねて再生できます。複数のSEやボイスを組み合わせて鳴らしたい時に最適です。';
+      case PlayMode.autoTimer:
+        return '設定した間隔（3秒〜120秒）ごとに自動再生を行います。右のボタンで「ランダム」「巡回」「1曲リピート」を切り替えられます（長押しで説明）。';
+      case PlayMode.dj:
+        return '押している間だけ鳴るホールド再生と、タッチ後に指定時間ぶん独立して重ね再生できるDJボタンで演奏できるモードです。';
+      case PlayMode.revival:
+        return 'アプリ内で録音（再生履歴・区間記録）して切り抜いた音声を展示・再生する特別モードです。';
+      case PlayMode.concert:
+        return '期間限定のコンサートモードです。チケット（3日期限・広告で1枚入手／入場で1枚消費）とZIPダウンロードで各コンサートのステージや楽曲を楽しめます。';
+    }
+  }
+
+  Future<void> _showControlDescriptionDialog({
+    required String title,
+    required String description,
+  }) async {
+    HapticFeedback.mediumImpact();
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF151522),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: const BorderSide(color: Color(0xFF00F0FF), width: 1.2),
+        ),
+        title: Row(
+          children: [
+            const Icon(Icons.help_outline, color: Color(0xFF00F0FF), size: 20),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                title,
+                style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.bold),
+              ),
+            ),
+          ],
+        ),
+        content: Text(
+          description,
+          style: const TextStyle(fontSize: 13.5, height: 1.6, color: Colors.white70),
+        ),
+        actions: [
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFF00F0FF),
+              foregroundColor: Colors.black,
+            ),
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('OK', style: TextStyle(fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _autoTimerPatternLabel(AutoTimerPattern pattern) {
+    switch (pattern) {
+      case AutoTimerPattern.random:
+        return 'ランダム';
+      case AutoTimerPattern.sequential:
+        return '巡回';
+      case AutoTimerPattern.singleRepeat:
+        return '1曲リピート';
+    }
+  }
+
+  IconData _autoTimerPatternIcon(AutoTimerPattern pattern) {
+    switch (pattern) {
+      case AutoTimerPattern.random:
+        return Icons.shuffle;
+      case AutoTimerPattern.sequential:
+        return Icons.repeat;
+      case AutoTimerPattern.singleRepeat:
+        return Icons.repeat_one;
+    }
+  }
+
+  String _autoTimerPatternDescription(AutoTimerPattern pattern) {
+    switch (pattern) {
+      case AutoTimerPattern.random:
+        return 'ランダム：現在のタブ内のボタンからランダムで自動再生します。2度続けて同じボタンにならないように選びます。';
+      case AutoTimerPattern.sequential:
+        return '巡回：現在のタブ内のボタンを順番に再生し、最後までいったら先頭へ戻ります。';
+      case AutoTimerPattern.singleRepeat:
+        return '1曲リピート：直前に押した（または選んだ）1つのボタンを繰り返し自動再生します。';
+    }
+  }
+
+  String _modeAssetPath(PlayMode mode) {
+    switch (mode) {
+      case PlayMode.single:
+        return 'assets/images/mode_single.png';
+      case PlayMode.multi:
+        return 'assets/images/mode_multi.png';
+      case PlayMode.autoTimer:
+        return 'assets/images/mode_auto_timer.png';
+      case PlayMode.dj:
+        return 'assets/images/mode_dj.png';
+      case PlayMode.revival:
+        return 'assets/images/mode_revival.png';
+      case PlayMode.concert:
+        return 'assets/images/mode_concert.png';
+    }
+  }
+
+  Future<bool> _handleSelectionDeleteOnScreenSwitch() async {
+    if (!controller.isSelectionDeleteMode) return true;
+    final count = controller.selectedDeleteCount;
+    if (count == 0) {
+      final abort = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) => PopScope(
+          canPop: false,
+          child: AlertDialog(
+            backgroundColor: const Color(0xFF151522),
+            title: const Text('選択削除の確認'),
+            content: const Text('選択削除を中止しますか？'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('いいえ'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('はい'),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (abort == true) {
+        controller.cancelSelectionDeleteMode();
+        return true;
+      }
+      return false;
+    } else {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) => PopScope(
+          canPop: false,
+          child: AlertDialog(
+            backgroundColor: const Color(0xFF151522),
+            title: const Text('選択削除の確認'),
+            content: Text('選択した $count 件を削除しますか？'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('いいえ'),
+              ),
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: Colors.redAccent,
+                ),
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('はい'),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (confirmed == true) {
+        await controller.executeSelectionDelete();
+        _showBriefToast('$count件削除しました', seconds: 2);
+        return true;
+      }
+      return false;
+    }
+  }
+
+  Future<void> _returnToTitleScreen() async {
+    if (!await _handleSelectionDeleteOnScreenSwitch()) {
+      return;
+    }
+    await controller.stopAllPlayback();
+    await controller.stopPreviewPlayback();
+    if (!mounted) return;
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute<void>(
+        builder: (_) => StartupSplashPage(
+          controller: controller,
+          initialized: true,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showModeDescriptionDialog(PlayMode mode) async {
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF151522),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: const BorderSide(color: Color(0xFFFF2A85), width: 1.2),
+        ),
+        title: Row(
+          children: [
+            const Icon(Icons.info_outline, color: Color(0xFFFF2A85), size: 20),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                '${_modeLabel(mode)} モード',
+                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              ),
+            ),
+          ],
+        ),
+        content: Text(
+          _modeDescription(mode),
+          style: const TextStyle(fontSize: 13.5, height: 1.6, color: Colors.white70),
+        ),
+        actions: [
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFFFF2A85),
+            ),
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showAutoTimerPatternDescriptionDialog(
+    AutoTimerPattern pattern,
+  ) async {
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF151522),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: const BorderSide(color: Color(0xFF00F0FF), width: 1.2),
+        ),
+        title: Row(
+          children: [
+            Icon(
+              _autoTimerPatternIcon(pattern),
+              color: const Color(0xFF00F0FF),
+              size: 20,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                '自動タイマー：${_autoTimerPatternLabel(pattern)}',
+                style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.bold),
+              ),
+            ),
+          ],
+        ),
+        content: Text(
+          '${_autoTimerPatternDescription(pattern)}\n\n※ 切り替えを押すと再生中の音は止まり、そのあと押したボタンから適用されます。',
+          style: const TextStyle(fontSize: 13, height: 1.6, color: Colors.white70),
+        ),
+        actions: [
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFF00F0FF),
+              foregroundColor: Colors.black,
+            ),
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('OK', style: TextStyle(fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showAppGuideDialog() async {
+    if (!await _handleSelectionDeleteOnScreenSwitch()) {
+      return;
+    }
+    final lang = controller.appLanguage;
+    final rules = localizedGuideRules(lang);
+    GuideRuleItem? selectedRule;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (sCtx, setLocal) => AlertDialog(
+          backgroundColor: const Color(0xFF151522),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+            side: const BorderSide(color: Color(0xFF00F0FF), width: 1.2),
+          ),
+          title: Row(
+            children: [
+              const Icon(Icons.album, color: Color(0xFF00F0FF), size: 22),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  selectedRule == null
+                      ? MuseumController.tr(lang, 'guide_list_title')
+                      : selectedRule!.title,
+                  style: const TextStyle(
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+              TextButton.icon(
+                onPressed: () async {
+                  Navigator.pop(ctx);
+                  await _returnToTitleScreen();
+                },
+                icon: const Icon(Icons.home, size: 16, color: Color(0xFFFF2A85)),
+                label: Text(
+                  MuseumController.tr(lang, 'back_to_title'),
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFFFF2A85),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          content: SizedBox(
+            width: double.maxFinite,
+            child: selectedRule == null
+                ? ListView.separated(
+                    shrinkWrap: true,
+                    itemCount: rules.length,
+                    separatorBuilder: (_, __) => const Divider(
+                      height: 8,
+                      color: Colors.white12,
+                    ),
+                    itemBuilder: (_, idx) {
+                      final rule = rules[idx];
+                      return ListTile(
+                        dense: true,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 4,
+                          vertical: 2,
+                        ),
+                        title: Text(
+                          rule.title,
+                          style: const TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xFF00F0FF),
+                          ),
+                        ),
+                        subtitle: Text(
+                          rule.summary,
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            color: Colors.white70,
+                          ),
+                        ),
+                        trailing: const Icon(
+                          Icons.chevron_right,
+                          color: Colors.white54,
+                          size: 18,
+                        ),
+                        onTap: () => setLocal(() => selectedRule = rule),
+                      );
+                    },
+                  )
+                : SingleChildScrollView(
+                    child: Text(
+                      selectedRule!.body,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        height: 1.6,
+                        color: Colors.white70,
+                      ),
+                    ),
+                  ),
+          ),
+          actionsAlignment: MainAxisAlignment.spaceBetween,
+          actions: [
+            if (selectedRule != null)
+              TextButton.icon(
+                onPressed: () => setLocal(() => selectedRule = null),
+                icon: const Icon(Icons.arrow_back, size: 16),
+                label: Text(MuseumController.tr(lang, 'back_to_list')),
+              )
+            else
+              TextButton.icon(
+                onPressed: () {
+                  Navigator.pop(ctx);
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => GuideRuleListPage(language: lang),
+                    ),
+                  );
+                },
+                icon: const Icon(Icons.menu_book, size: 16),
+                label: Text(MuseumController.tr(lang, 'guide_detail')),
+              ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFF00F0FF),
+                foregroundColor: Colors.black,
+              ),
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(
+                MuseumController.tr(lang, 'close'),
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showRenameTabDialog(LabelModel tab) async {
+    if (controller.isSelectionDeleteMode) {
+      _showBriefToast('選択削除中です。', seconds: 2);
+      return;
+    }
+    final nameCtrl = TextEditingController(text: tab.name);
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => PopScope(
+        canPop: false,
+        child: AlertDialog(
+          backgroundColor: const Color(0xFF151522),
+          title: const Text('タブ名を変更'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextField(
+                controller: nameCtrl,
+                autofocus: true,
+                decoration: const InputDecoration(
+                  hintText: '例: #ねこ# や いや#ねこ#し',
+                ),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                '※ #...# で囲んだ文字は表示から消えます。\n※ #ねこ# を含めると背景が猫背景に変わります。',
+                style: TextStyle(fontSize: 11.5, color: Colors.white60, height: 1.4),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('キャンセル'),
+            ),
+            FilledButton(
+              onPressed: () {
+                final raw = nameCtrl.text;
+                if (raw.trim().isEmpty) return;
+                controller.renameTab(tab.id, raw);
+                Navigator.pop(ctx);
+              },
+              child: const Text('変更'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showCostumeShopDialog() async {
+    if (!await _handleSelectionDeleteOnScreenSwitch()) {
+      return;
+    }
+    await showCostumeShopDialog(
+      context: context,
+      controller: controller,
+      silenceOtherAudio: () async {
+        await controller.stopAllPlayback();
+        await controller.stopPreviewPlayback();
+      },
+    );
+  }
+
+  Future<void> _showAdOrPurchaseButtonsDialog() async {
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => PopScope(
+        canPop: false,
+        child: AlertDialog(
+          backgroundColor: const Color(0xFF151522),
+          title: const Text('手元のボタン枠が足りません'),
+          content: const Text(
+            '30秒広告を見るとボタン枠が2個追加されます。\n購入するとこのタブが上限20個まで拡張されます。',
+            style: TextStyle(fontSize: 13.5, height: 1.5),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('閉じる'),
+            ),
+            OutlinedButton(
+              onPressed: () async {
+                Navigator.pop(ctx);
+                await _runSimulated30SecAdDialog(
+                  onCompleted: () => controller.grantExtraButtonsForCurrentTab(
+                    fullPurchase: false,
+                  ),
+                );
+              },
+              child: const Text('30秒広告（+2個）'),
+            ),
+            FilledButton(
+              onPressed: () async {
+                Navigator.pop(ctx);
+                await controller.grantExtraButtonsForCurrentTab(
+                  fullPurchase: true,
+                );
+              },
+              child: const Text('購入（満20個）'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _runSimulated30SecAdDialog({
+    required Future<void> Function() onCompleted,
+  }) async {
+    int secLeft = 30;
+    Timer? timer;
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => PopScope(
+        canPop: false,
+        child: StatefulBuilder(
+          builder: (sCtx, setLocal) {
+            timer ??= Timer.periodic(const Duration(seconds: 1), (t) {
+              if (secLeft <= 1) {
+                t.cancel();
+                if (Navigator.of(ctx).canPop()) {
+                  Navigator.of(ctx).pop();
+                }
+              } else {
+                setLocal(() => secLeft--);
+              }
+            });
+
+            return AlertDialog(
+              backgroundColor: const Color(0xFF151522),
+              title: const Text('広告再生中（モック）'),
+              content: Text(
+                '残り $secLeft 秒...\n（※広告SDK連携時に差し替え可能な処理です）',
+                style: const TextStyle(fontSize: 14, height: 1.5),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+    timer?.cancel();
+    await onCompleted();
+  }
+
+  Future<void> _showAddTabDialog() async {
+    if (controller.isSelectionDeleteMode) {
+      _showBriefToast('選択削除中です。', seconds: 2);
+      return;
+    }
+    final nameCtrl = TextEditingController();
+    final isDj = controller.currentMode == PlayMode.dj;
+    final isRevival = controller.currentMode == PlayMode.revival;
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => PopScope(
+        canPop: false,
+        child: AlertDialog(
+          backgroundColor: const Color(0xFF151522),
+          title: Text(
+            isRevival
+                ? 'リバイバルタブを購入（最大12個）'
+                : (isDj ? 'DJ専用タブを追加' : '新しいタブを追加'),
+          ),
+          content: TextField(
+            controller: nameCtrl,
+            autofocus: true,
+            decoration: InputDecoration(
+              hintText: isRevival
+                  ? '例: リバイバル${controller.revivalLabels.length + 1}'
+                  : (isDj ? '例: 鍵盤セットA' : '例: #ねこ# や ボス戦'),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('キャンセル'),
+            ),
+            if (!isRevival)
+              OutlinedButton(
+                onPressed: () async {
+                  final text = nameCtrl.text.trim();
+                  if (text.isEmpty) return;
+                  Navigator.pop(ctx);
+                  await _runSimulated30SecAdDialog(
+                    onCompleted: () => controller.addLabelWithOption(
+                      name: text,
+                      fullCapacityPurchase: false,
+                    ),
+                  );
+                },
+                child: const Text('広告で追加（4個所持）'),
+              ),
+            FilledButton(
+              onPressed: () async {
+                final text = nameCtrl.text.trim();
+                if (isRevival) {
+                  Navigator.pop(ctx);
+                  await controller.purchaseNewRevivalTab(name: text);
+                  return;
+                }
+                if (text.isEmpty) return;
+                Navigator.pop(ctx);
+                await controller.addLabelWithOption(
+                  name: text,
+                  fullCapacityPurchase: true,
+                );
+              },
+              child: Text(isRevival ? '購入して追加' : '購入で追加（満20個）'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<CostumeItemModel?> _pickOwnedCostumeDialog() async {
+    final animalTabs = controller.shopAnimalTabs;
+    if (animalTabs.isEmpty) return null;
+
+    await controller.stopAllPlayback();
+    await controller.stopPreviewPlayback();
+    if (!mounted) return null;
+
+    String selectedAnimal = animalTabs.first.animalId;
+    bool ownedOnly = controller.showOwnedCostumesOnly;
+
+    final picked = await showDialog<CostumeItemModel>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => PopScope(
+        canPop: false,
+        child: StatefulBuilder(
+          builder: (sCtx, setLocal) {
+            final allVoiceItems = controller.shopItemsForAnimal(
+              selectedAnimal,
+              category: CostumeCategory.voice,
+            );
+            final allSongItems = controller.shopItemsForAnimal(
+              selectedAnimal,
+              category: CostumeCategory.song,
+            );
+
+            final voiceItems = ownedOnly
+                ? allVoiceItems
+                    .where((item) => controller.isCostumeOwned(item.id))
+                    .toList()
+                : allVoiceItems;
+            final songItems = ownedOnly
+                ? allSongItems
+                    .where((item) => controller.isCostumeOwned(item.id))
+                    .toList()
+                : allSongItems;
+
+            Widget buildSelectCard(CostumeItemModel item) {
+              final owned = controller.isCostumeOwned(item.id);
+              final isPlayingThis = controller.previewingItemId == item.id;
+              final activeAsset = item.category == CostumeCategory.song
+                  ? 'assets/images/button_red_active_cat2.gif'
+                  : 'assets/images/button_red_active_cat.gif';
+
+              return GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () async {
+                  await controller.previewAudio(
+                    filePath: item.assetPath,
+                    isAsset: true,
+                    seekMs: item.defaultStartMs,
+                    volume: 1.0,
+                    durationMs: 3000,
+                    itemId: item.id,
+                  );
+                  if (sCtx.mounted) setLocal(() {});
+                },
+                onDoubleTap: owned
+                    ? () async {
+                        await controller.stopPreviewPlayback();
+                        if (ctx.mounted) Navigator.pop(ctx, item);
+                      }
+                    : null,
+                child: Opacity(
+                  opacity: owned ? 1.0 : 0.42,
+                  child: Container(
+                    padding: const EdgeInsets.all(6),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF1D1D2E),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: isPlayingThis
+                            ? const Color(0xFFFF2A85)
+                            : (owned
+                                ? const Color(0xFF00F0FF)
+                                : Colors.white24),
+                        width: isPlayingThis ? 1.8 : 1.0,
+                      ),
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        SizedBox(
+                          height: 58,
+                          child: Image.asset(
+                            isPlayingThis
+                                ? activeAsset
+                                : 'assets/images/button_red_normal_cat.png',
+                            fit: BoxFit.contain,
+                            gaplessPlayback: true,
+                            errorBuilder: (_, __, ___) => const Icon(
+                              Icons.pets,
+                              color: Color(0xFFFF2A85),
+                              size: 30,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          item.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          owned ? '購入済' : '未購入',
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                            color: owned
+                                ? const Color(0xFF00F0FF)
+                                : Colors.white38,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            }
+
+            Widget buildThreeColumnSection(
+              String sectionTitle,
+              List<CostumeItemModel> list,
+            ) {
+              if (list.isEmpty) {
+                return const SizedBox.shrink();
+              }
+              final rows = <Widget>[];
+              for (int i = 0; i < list.length; i += 3) {
+                final chunk = [
+                  list[i],
+                  if (i + 1 < list.length) list[i + 1],
+                  if (i + 2 < list.length) list[i + 2],
+                ];
+                rows.add(
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        for (int c = 0; c < 3; c++) ...[
+                          if (c > 0) const SizedBox(width: 6),
+                          Expanded(
+                            child: c < chunk.length
+                                ? buildSelectCard(chunk[c])
+                                : const SizedBox.shrink(),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                );
+              }
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    sectionTitle,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                      color: Color(0xFF00F0FF),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  ...rows,
+                ],
+              );
+            }
+
+            return AlertDialog(
+              backgroundColor: const Color(0xFF151522),
+              title: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: const [
+                  Text('着せ替えボタンの選択'),
+                  SizedBox(height: 6),
+                  Text(
+                    '(※)ダブルタップで選択出来ます。',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.bold,
+                      color: Color(0xFF00F0FF),
+                      height: 1.4,
+                    ),
+                  ),
+                ],
+              ),
+              content: SizedBox(
+                width: double.maxFinite,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: animalTabs.map((tabInfo) {
+                          final isSel = tabInfo.animalId == selectedAnimal;
+                          return Padding(
+                            padding: const EdgeInsets.only(right: 6),
+                            child: ChoiceChip(
+                              label: Text(tabInfo.label),
+                              selected: isSel,
+                              onSelected: (_) async {
+                                await controller.stopHoldCostumePreview();
+                                setLocal(
+                                  () => selectedAnimal = tabInfo.animalId,
+                                );
+                              },
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    InkWell(
+                      onTap: () async {
+                        final next = !ownedOnly;
+                        setLocal(() => ownedOnly = next);
+                        await controller.setShowOwnedCostumesOnly(next);
+                      },
+                      borderRadius: BorderRadius.circular(6),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            SizedBox(
+                              width: 22,
+                              height: 22,
+                              child: Checkbox(
+                                value: ownedOnly,
+                                activeColor: const Color(0xFF00F0FF),
+                                checkColor: Colors.black,
+                                materialTapTargetSize:
+                                    MaterialTapTargetSize.shrinkWrap,
+                                onChanged: (val) async {
+                                  final next = val ?? false;
+                                  setLocal(() => ownedOnly = next);
+                                  await controller
+                                      .setShowOwnedCostumesOnly(next);
+                                },
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            const Text(
+                              '購入済のみ表示',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Flexible(
+                      child: (voiceItems.isEmpty && songItems.isEmpty)
+                          ? const Padding(
+                              padding: EdgeInsets.symmetric(vertical: 24),
+                              child: Center(
+                                child: Text(
+                                  '購入済みのボタンがありません',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: Colors.white60,
+                                  ),
+                                ),
+                              ),
+                            )
+                          : SingleChildScrollView(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  buildThreeColumnSection('VOICE', voiceItems),
+                                  if (voiceItems.isNotEmpty &&
+                                      songItems.isNotEmpty)
+                                    const SizedBox(height: 8),
+                                  buildThreeColumnSection('SONG', songItems),
+                                ],
+                              ),
+                            ),
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () async {
+                    await controller.stopHoldCostumePreview();
+                    if (ctx.mounted) Navigator.pop(ctx);
+                  },
+                  child: const Text('キャンセル'),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+
+    await controller.stopHoldCostumePreview();
+    return picked;
+  }
+
+  int _resolveFileDurationMs({
+    required int? candidateDurationMs,
+    int? rangeEndMs,
+  }) {
+    if (candidateDurationMs != null && candidateDurationMs > 0) {
+      return max<int>(500, candidateDurationMs);
+    }
+    if (rangeEndMs != null && rangeEndMs > 0) {
+      return max<int>(500, rangeEndMs);
+    }
+    return 60000;
+  }
+
+  Future<void> _showCostumeVolumeOnlyDialog({
+    required String dialogTitle,
+    required String filePath,
+    required bool isAsset,
+    required int seekMs,
+    required double initialVolume,
+    bool showDjTimedSwitch = false,
+    DjButtonPlayType initialDjPlayType = DjButtonPlayType.hold,
+    required Future<void> Function(
+      double volume,
+      DjButtonPlayType djPlayType,
+    ) onSave,
+    Future<void> Function()? onDelete,
+  }) async {
+    await controller.stopAllPlayback();
+    double vol = initialVolume.clamp(0.0, 1.0);
+    bool isTimed = initialDjPlayType == DjButtonPlayType.timed;
+    Timer? debounce;
+
+    void schedulePreview(double nextVol) {
+      debounce?.cancel();
+      debounce = Timer(const Duration(milliseconds: 120), () {
+        controller.previewAudio(
+          filePath: filePath,
+          isAsset: isAsset,
+          seekMs: seekMs,
+          volume: nextVol,
+          durationMs: 2500,
+        );
+      });
+    }
+
+    schedulePreview(vol);
+
+    final result = await showDialog<String>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => PopScope(
+        canPop: false,
+        child: StatefulBuilder(
+          builder: (sCtx, setLocal) => AlertDialog(
+            backgroundColor: const Color(0xFF151522),
+            title: Text(dialogTitle),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (showDjTimedSwitch) ...[
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('指定時間再生'),
+                    subtitle: Text(
+                      isTimed
+                          ? 'ON: タッチで指定時間再生（既定値）'
+                          : 'OFF: 押している間（長押し）再生',
+                    ),
+                    value: isTimed,
+                    onChanged: (v) {
+                      setLocal(() => isTimed = v);
+                    },
+                  ),
+                  const SizedBox(height: 6),
+                ],
+                Text('音量: ${(vol * 100).round()}%'),
+                Slider(
+                  min: 0.0,
+                  max: 1.0,
+                  value: vol,
+                  onChanged: (v) {
+                    setLocal(() => vol = v);
+                    schedulePreview(vol);
+                  },
+                ),
+                if (onDelete != null) ...[
+                  const Divider(height: 20),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.redAccent,
+                        side: const BorderSide(color: Colors.redAccent),
+                      ),
+                      onPressed: () async {
+                        final confirm = await showDialog<bool>(
+                          context: ctx,
+                          barrierDismissible: false,
+                          builder: (cCtx) => PopScope(
+                            canPop: false,
+                            child: AlertDialog(
+                              backgroundColor: const Color(0xFF1B1B2B),
+                              title: const Text('ボタンの削除'),
+                              content: Text('「$dialogTitle」を削除しますか？'),
+                              actions: [
+                                TextButton(
+                                  onPressed: () => Navigator.pop(cCtx, false),
+                                  child: const Text('キャンセル'),
+                                ),
+                                FilledButton(
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: Colors.redAccent,
+                                  ),
+                                  onPressed: () => Navigator.pop(cCtx, true),
+                                  child: const Text('削除する'),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                        if (confirm == true && ctx.mounted) {
+                          Navigator.pop(ctx, 'delete');
+                        }
+                      },
+                      icon: const Icon(Icons.delete_outline),
+                      label: const Text('このボタンを削除'),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, 'cancel'),
+                child: const Text('キャンセル'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx, 'save'),
+                child: const Text('保存'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    debounce?.cancel();
+    await controller.stopPreviewPlayback();
+
+    if (result == 'delete' && onDelete != null) {
+      await onDelete();
+    } else if (result == 'save') {
+      final nextPlayType = showDjTimedSwitch
+          ? (isTimed ? DjButtonPlayType.timed : DjButtonPlayType.hold)
+          : initialDjPlayType;
+      await onSave(vol, nextPlayType);
+    }
+  }
+
+  Future<void> _onPlaceButtonPressed() async {
+    if (controller.isSelectionDeleteMode) {
+      _showBriefToast('選択削除中です。', seconds: 2);
+      return;
+    }
+    final lbl = controller.currentLabel;
+    if (lbl.remainingButtons <= 0) {
+      await _showAdOrPurchaseButtonsDialog();
+      return;
+    }
+
+    PickedAudioCandidate? candidate;
+    CostumeItemModel? costume;
+    String? err;
+
+    if (controller.hasAnyOwnedCostume) {
+      final modeChoice = await showDialog<String>(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) => PopScope(
+          canPop: false,
+          child: AlertDialog(
+            backgroundColor: const Color(0xFF151522),
+            title: const Text(
+              'ボタン登録方法を選択',
+              textAlign: TextAlign.center,
+            ),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                const Text(
+                  '端末の音源を選ぶか、購入済みの着せ替えボタンを選んでください。',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 13.5, height: 1.5),
+                ),
+                const SizedBox(height: 18),
+                SizedBox(
+                  width: 210,
+                  height: 48,
+                  child: FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: const Color(0xFFFF2A85),
+                      foregroundColor: Colors.white,
+                      alignment: Alignment.center,
+                    ),
+                    onPressed: () => Navigator.pop(ctx, 'file'),
+                    child: const Text(
+                      '端末から選ぶ',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: 210,
+                  height: 48,
+                  child: FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: const Color(0xFF00F0FF),
+                      foregroundColor: Colors.black,
+                      alignment: Alignment.center,
+                    ),
+                    onPressed: () => Navigator.pop(ctx, 'costume'),
+                    child: const Text(
+                      '着せ替えから選ぶ',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: 210,
+                  height: 48,
+                  child: OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Colors.white,
+                      side: const BorderSide(color: Colors.white38),
+                      alignment: Alignment.center,
+                    ),
+                    onPressed: () => Navigator.pop(ctx, 'cancel'),
+                    child: const Text(
+                      'キャンセル',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      if (modeChoice == null || modeChoice == 'cancel' || !mounted) return;
+
+      if (modeChoice == 'costume') {
+        costume = await _pickOwnedCostumeDialog();
+        if (costume == null || !mounted) return;
+        candidate = controller.candidateFromCostume(costume);
+      } else {
+        (candidate, err) = await controller.pickAudioFile();
+      }
+    } else {
+      (candidate, err) = await controller.pickAudioFile();
+    }
+
+    if (err != null && mounted) {
+      showCenterFrontNotice(context, err, seconds: 2);
+      return;
+    }
+    if (candidate == null || !mounted) return;
+
+    final isDj = controller.currentMode == PlayMode.dj;
+    final int fileDurationMs = _resolveFileDurationMs(
+      candidateDurationMs: candidate.durationMs,
+      rangeEndMs: costume?.defaultEndMs,
+    );
+
+    if (costume != null) {
+      final int startMs = costume.defaultStartMs.clamp(0, fileDurationMs).toInt();
+      final int endMs = (costume.defaultEndMs ?? fileDurationMs)
+          .clamp(startMs, fileDurationMs)
+          .toInt();
+      await _showCostumeVolumeOnlyDialog(
+        dialogTitle: '${costume.title} の音量設定',
+        filePath: candidate.filePath,
+        isAsset: candidate.isAsset,
+        seekMs: startMs,
+        initialVolume: 1.0,
+        showDjTimedSwitch: isDj,
+        initialDjPlayType: DjButtonPlayType.hold,
+        onSave: (vol, djPlayType) async {
+          await controller.placeButtonInCurrentLabel(
+            candidate: candidate!,
+            title: costume!.title,
+            dopagakiRandom: false,
+            rangeStartMs: startMs,
+            rangeEndMs: endMs,
+            volume: vol,
+            djPlayType: isDj ? djPlayType : DjButtonPlayType.hold,
+            djTouchDurationMs: 1500,
+            costumeId: costume.id,
+            normalAssetPath: costume.normalAssetPath,
+            activeAssetPath: costume.activeAssetPath,
+          );
+        },
+      );
+      return;
+    }
+
+    final double timelineMaxSec = fileDurationMs / 1000.0;
+
+    await _showButtonConfigDialog(
+      dialogTitle: 'ボタンを配置',
+      filePath: candidate.filePath,
+      isAsset: candidate.isAsset,
+      isDjTab: isDj,
+      lockRange: false,
+      initialTitle: candidate.title,
+      initialDopagakiRandom: false,
+      initialStartSec: 0.0,
+      initialEndSec: timelineMaxSec,
+      maxSec: timelineMaxSec,
+      initialVolume: 1.0,
+      initialDjPlayType: DjButtonPlayType.hold,
+      initialDjTouchDurationMs: 1500,
+      onSave: (
+        title,
+        dopagakiRandom,
+        savedStartMs,
+        savedEndMs,
+        volume,
+        djPlayType,
+        djTouchDurationMs,
+      ) async {
+        await controller.placeButtonInCurrentLabel(
+          candidate: candidate!,
+          title: title,
+          dopagakiRandom: dopagakiRandom,
+          rangeStartMs: savedStartMs.clamp(0, fileDurationMs).toInt(),
+          rangeEndMs: savedEndMs?.clamp(0, fileDurationMs).toInt(),
+          volume: volume,
+          djPlayType: djPlayType,
+          djTouchDurationMs: djTouchDurationMs,
+        );
+      },
+    );
+  }
+
+  Future<void> _openButtonSettings(SoundButtonModel btn) async {
+    if (controller.isSelectionDeleteMode) {
+      _showBriefToast('選択削除中です。', seconds: 2);
+      return;
+    }
+    final isDj = controller.currentMode == PlayMode.dj;
+    if (btn.isCostumeLocked) {
+      await _showCostumeVolumeOnlyDialog(
+        dialogTitle: btn.title,
+        filePath: btn.filePath,
+        isAsset: btn.isAsset,
+        seekMs: max<int>(0, btn.rangeStartMs),
+        initialVolume: btn.volume,
+        showDjTimedSwitch: isDj,
+        initialDjPlayType: btn.djPlayType,
+        onSave: (vol, djPlayType) async {
+          controller.updateButtonSettings(
+            btn.id,
+            title: btn.title,
+            dopagakiRandom: false,
+            rangeStartMs: btn.rangeStartMs,
+            rangeEndMs: btn.rangeEndMs,
+            volume: vol,
+            djPlayType: isDj ? djPlayType : btn.djPlayType,
+            djTouchDurationMs: btn.djTouchDurationMs,
+          );
+        },
+        onDelete: () async {
+          await controller.deleteButton(btn.id);
+        },
+      );
+      return;
+    }
+
+    final int fileDurationMs = _resolveFileDurationMs(
+      candidateDurationMs: btn.durationMs,
+      rangeEndMs: btn.rangeEndMs,
+    );
+    final double timelineMaxSec = fileDurationMs / 1000.0;
+
+    final int safeStartMs = btn.rangeStartMs.clamp(0, fileDurationMs).toInt();
+    final int safeEndMs = (btn.rangeEndMs ?? fileDurationMs)
+        .clamp(safeStartMs, fileDurationMs)
+        .toInt();
+
+    await _showButtonConfigDialog(
+      dialogTitle: '${btn.title} の設定',
+      filePath: btn.filePath,
+      isAsset: btn.isAsset,
+      isDjTab: isDj,
+      lockRange: false,
+      initialTitle: btn.title,
+      initialDopagakiRandom: btn.dopagakiRandom,
+      initialStartSec: safeStartMs / 1000.0,
+      initialEndSec: safeEndMs / 1000.0,
+      maxSec: timelineMaxSec,
+      initialVolume: btn.volume,
+      initialDjPlayType: btn.djPlayType,
+      initialDjTouchDurationMs: btn.djTouchDurationMs,
+      onSave: (
+        title,
+        dopagakiRandom,
+        savedStartMs,
+        savedEndMs,
+        volume,
+        djPlayType,
+        djTouchDurationMs,
+      ) async {
+        controller.updateButtonSettings(
+          btn.id,
+          title: title,
+          dopagakiRandom: dopagakiRandom,
+          rangeStartMs: savedStartMs.clamp(0, fileDurationMs).toInt(),
+          rangeEndMs: savedEndMs?.clamp(0, fileDurationMs).toInt(),
+          volume: volume,
+          djPlayType: djPlayType,
+          djTouchDurationMs: djTouchDurationMs,
+        );
+      },
+      onDelete: () async {
+        await controller.deleteButton(btn.id);
+      },
+    );
+  }
+
+  Future<void> _showButtonConfigDialog({
+    required String dialogTitle,
+    required String filePath,
+    required bool isAsset,
+    required bool isDjTab,
+    required bool lockRange,
+    required String initialTitle,
+    required bool initialDopagakiRandom,
+    required double initialStartSec,
+    required double initialEndSec,
+    required double maxSec,
+    required double initialVolume,
+    required DjButtonPlayType initialDjPlayType,
+    required int initialDjTouchDurationMs,
+    required Future<void> Function(
+      String title,
+      bool dopagakiRandom,
+      int rangeStartMs,
+      int? rangeEndMs,
+      double volume,
+      DjButtonPlayType djPlayType,
+      int djTouchDurationMs,
+    ) onSave,
+    Future<void> Function()? onDelete,
+  }) async {
+    await controller.stopAllPlayback();
+
+    final titleCtrl = TextEditingController(text: initialTitle);
+    bool dopagakiRandom = isDjTab ? false : initialDopagakiRandom;
+    final safeMaxSec = max<double>(0.5, maxSec);
+    final effectiveGap = min<double>(0.5, safeMaxSec * 0.5);
+    double startSec = initialStartSec
+        .clamp(0.0, max<double>(0.0, safeMaxSec - effectiveGap))
+        .toDouble();
+    double endSec = initialEndSec
+        .clamp(min<double>(safeMaxSec, startSec + effectiveGap), safeMaxSec)
+        .toDouble();
+    double volume = initialVolume.clamp(0.0, 1.0);
+    bool isTimedPlay = initialDjPlayType == DjButtonPlayType.timed;
+
+    double currentTimedMaxSec() {
+      final spanSec = max<double>(0.1, endSec - startSec);
+      return spanSec;
+    }
+
+    double djTouchSec = (initialDjTouchDurationMs / 1000.0)
+        .clamp(0.1, currentTimedMaxSec())
+        .toDouble();
+    double lastPreviewPosSec = startSec;
+    int? lastPreviewDurationMs;
+    Timer? debounce;
+
+    void schedulePreview(
+      double seekSec,
+      double vol, {
+      int? durationMs,
+    }) {
+      lastPreviewPosSec = seekSec;
+      lastPreviewDurationMs = durationMs;
+      debounce?.cancel();
+      debounce = Timer(const Duration(milliseconds: 120), () {
+        controller.previewAudio(
+          filePath: filePath,
+          isAsset: isAsset,
+          seekMs: (seekSec * 1000).round(),
+          volume: vol,
+          durationMs: durationMs,
+        );
+      });
+    }
+
+    schedulePreview(startSec, volume);
+
+    final result = await showDialog<String>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => PopScope(
+        canPop: false,
+        child: StatefulBuilder(
+          builder: (sCtx, setLocal) {
+            final timedMaxSec = currentTimedMaxSec();
+            final timedMinSec = min<double>(0.2, timedMaxSec);
+            final clampedTouchSec =
+                djTouchSec.clamp(timedMinSec, timedMaxSec).toDouble();
+            if (clampedTouchSec != djTouchSec) {
+              djTouchSec = clampedTouchSec;
+            }
+            final timedDivisions =
+                max<int>(1, ((timedMaxSec - timedMinSec) * 10).round());
+
+            return AlertDialog(
+              backgroundColor: const Color(0xFF151522),
+              title: Text(dialogTitle),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    TextField(
+                      controller: titleCtrl,
+                      decoration: const InputDecoration(labelText: 'ボタン名'),
+                    ),
+                    const SizedBox(height: 12),
+                    if (isDjTab) ...[
+                      GestureDetector(
+                        onLongPress: () => _showControlDescriptionDialog(
+                          title: '指定時間再生 / ホールド再生',
+                          description:
+                              'ONにすると、ボタンをタッチ（またはスライド通過）したときに設定した秒数ぶん独立して重ね再生します。\nOFFにすると、指で押している間だけ音が鳴り、離すと止まります。',
+                        ),
+                        child: SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text('指定時間再生（長押しで説明）'),
+                          subtitle: Text(
+                            isTimedPlay
+                                ? 'ON: タッチ後に指定時間ぶん独立再生'
+                                : 'OFF: 押している間（ホールド）再生',
+                          ),
+                          value: isTimedPlay,
+                          onChanged: (v) {
+                            setLocal(() => isTimedPlay = v);
+                          },
+                        ),
+                      ),
+                      if (isTimedPlay) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          'タッチ後再生時間: ${djTouchSec.toStringAsFixed(1)}秒（最大 ${timedMaxSec.toStringAsFixed(1)}秒）',
+                        ),
+                        Slider(
+                          min: timedMinSec,
+                          max: max<double>(timedMinSec + 0.1, timedMaxSec),
+                          divisions: timedDivisions,
+                          value: clampedTouchSec,
+                          onChanged: (v) {
+                            setLocal(() => djTouchSec = v);
+                            schedulePreview(
+                              startSec,
+                              volume,
+                              durationMs: (v * 1000).round(),
+                            );
+                          },
+                        ),
+                      ],
+                      const SizedBox(height: 10),
+                    ],
+                    if (lockRange)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: Text(
+                          '着せ替え固定区間: 開始 ${startSec.toStringAsFixed(1)}秒 〜 終了 ${endSec.toStringAsFixed(1)}秒（変更不可）',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: Color(0xFF00F0FF),
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      )
+                    else
+                      _AlignedRangeBar(
+                        labelText: '再生区間（ファイル尺: ${safeMaxSec.toStringAsFixed(1)}秒）',
+                        startValue: startSec,
+                        endValue: endSec,
+                        minBound: 0.0,
+                        maxBound: safeMaxSec,
+                        minGap: effectiveGap,
+                        waveformLoader: () => controller.loadWaveformBars(
+                          filePath: filePath,
+                          isAsset: isAsset,
+                          barCount: 64,
+                        ),
+                        summaryBuilder: (s, e) =>
+                            '開始: ${s.toStringAsFixed(1)}秒  〜  終了: ${e.toStringAsFixed(1)}秒',
+                        onChanged: (s, e, thumb) {
+                          setLocal(() {
+                            startSec = s;
+                            endSec = e;
+                            final nextMax = max<double>(0.1, e - s);
+                            if (djTouchSec > nextMax) {
+                              djTouchSec = nextMax;
+                            }
+                          });
+                          if (thumb == 'start') {
+                            final remainMs =
+                                max<int>(200, ((e - s) * 1000).round());
+                            schedulePreview(s, volume, durationMs: remainMs);
+                          } else {
+                            final seekSec = max<double>(s, e - 2.0);
+                            final spanMs =
+                                max<int>(200, ((e - seekSec) * 1000).round());
+                            schedulePreview(
+                              seekSec,
+                              volume,
+                              durationMs: spanMs,
+                            );
+                          }
+                        },
+                      ),
+                    if (!isDjTab) ...[
+                      GestureDetector(
+                        onLongPress: () => _showControlDescriptionDialog(
+                          title: 'ドパガキ機能（ランダム再生）',
+                          description:
+                              'ONにすると、ボタンを押すたびに指定した「開始位置〜終了位置」の間のランダムな位置から再生が始まります。\n毎回違うフレーズや頭出しで予想外の鳴らし方を楽しめます。',
+                        ),
+                        child: SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text('ドパガキ機能（ランダム再生）'),
+                          subtitle: Text(
+                            dopagakiRandom
+                                ? 'ON: 開始位置〜終了位置の間でランダム再生（長押しで説明）'
+                                : 'OFF: 開始位置から終了位置まで再生（長押しで説明）',
+                          ),
+                          value: dopagakiRandom,
+                          onChanged: (v) {
+                            setLocal(() {
+                              dopagakiRandom = v;
+                              if (dopagakiRandom && endSec < startSec + effectiveGap) {
+                                endSec = min<double>(safeMaxSec, startSec + effectiveGap);
+                              }
+                            });
+                            final remainMs =
+                                max<int>(200, ((endSec - startSec) * 1000).round());
+                            schedulePreview(
+                              startSec,
+                              volume,
+                              durationMs: remainMs,
+                            );
+                          },
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 6),
+                    Text('音量: ${(volume * 100).round()}%'),
+                    Slider(
+                      min: 0.0,
+                      max: 1.0,
+                      value: volume,
+                      onChanged: (v) {
+                        setLocal(() => volume = v);
+                        schedulePreview(
+                          lastPreviewPosSec,
+                          volume,
+                          durationMs: lastPreviewDurationMs,
+                        );
+                      },
+                    ),
+                    if (onDelete != null) ...[
+                      const Divider(height: 24),
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: Colors.redAccent,
+                            side: const BorderSide(color: Colors.redAccent),
+                          ),
+                          onPressed: () async {
+                            final confirm = await showDialog<bool>(
+                              context: ctx,
+                              barrierDismissible: false,
+                              builder: (cCtx) => PopScope(
+                                canPop: false,
+                                child: AlertDialog(
+                                  backgroundColor: const Color(0xFF1B1B2B),
+                                  title: const Text('ボタンの削除'),
+                                  content: Text(
+                                    '「${titleCtrl.text}」を削除しますか？',
+                                  ),
+                                  actions: [
+                                    TextButton(
+                                      onPressed: () =>
+                                          Navigator.pop(cCtx, false),
+                                      child: const Text('キャンセル'),
+                                    ),
+                                    FilledButton(
+                                      style: FilledButton.styleFrom(
+                                        backgroundColor: Colors.redAccent,
+                                      ),
+                                      onPressed: () =>
+                                          Navigator.pop(cCtx, true),
+                                      child: const Text('削除する'),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            );
+                            if (confirm == true && ctx.mounted) {
+                              Navigator.pop(ctx, 'delete');
+                            }
+                          },
+                          icon: const Icon(Icons.delete_outline),
+                          label: const Text('このボタンを削除'),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx, 'cancel'),
+                  child: const Text('キャンセル'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(ctx, 'save'),
+                  child: const Text('保存'),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+
+    debounce?.cancel();
+    await controller.stopPreviewPlayback();
+
+    if (result == 'delete' && onDelete != null) {
+      await onDelete();
+    } else if (result == 'save') {
+      final startMs = (startSec * 1000).round();
+      final endMs = (endSec * 1000).round();
+      final maxSpanMs = max<int>(100, endMs - startMs);
+      final clampedTouchMs = min<int>(maxSpanMs, (djTouchSec * 1000).round());
+      final resolvedDjPlayType =
+          isTimedPlay ? DjButtonPlayType.timed : DjButtonPlayType.hold;
+      await onSave(
+        titleCtrl.text,
+        isDjTab ? false : dopagakiRandom,
+        startMs,
+        endMs,
+        volume,
+        resolvedDjPlayType,
+        clampedTouchMs,
+      );
+    }
+  }
+
+  Future<void> _showColumnPickerDialog() async {
+    if (controller.isSelectionDeleteMode) {
+      _showBriefToast('選択削除中です。', seconds: 2);
+      return;
+    }
+    final selected = await showDialog<int>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        backgroundColor: const Color(0xFF151522),
+        title: const Text('列数を選択'),
+        children: [2, 3, 4]
+            .map(
+              (c) => SimpleDialogOption(
+                onPressed: () => Navigator.pop(ctx, c),
+                child: Row(
+                  children: [
+                    Text('$c列', style: const TextStyle(fontSize: 15)),
+                    const Spacer(),
+                    if (controller.currentLabel.gridColumns == c)
+                      const Icon(Icons.check, color: Color(0xFF00F0FF)),
+                  ],
+                ),
+              ),
+            )
+            .toList(),
+      ),
+    );
+    if (selected != null) {
+      controller.setGridColumns(selected);
+    }
+  }
+
+  Future<void> _onSelectionDeleteButtonPressed() async {
+    if (!controller.isSelectionDeleteMode) {
+      await controller.enterSelectionDeleteMode();
+      return;
+    }
+    final count = controller.selectedDeleteCount;
+    if (count == 0) {
+      controller.cancelSelectionDeleteMode();
+      return;
+    }
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => PopScope(
+        canPop: false,
+        child: AlertDialog(
+          backgroundColor: const Color(0xFF151522),
+          title: const Text('選択削除の確認'),
+          content: Text('選択した $count 件を削除しますか？'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('いいえ'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: Colors.redAccent,
+              ),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('はい'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (confirmed == true) {
+      await controller.executeSelectionDelete();
+      _showBriefToast('$count件削除しました', seconds: 2);
+    } else {
+      controller.cancelSelectionDeleteMode();
+    }
+  }
+
+  Future<String?> _showRevivalTabPurchaseFlowDialog(
+    BuildContext parentCtx,
+  ) async {
+    final askExpand = await showDialog<bool>(
+      context: parentCtx,
+      barrierDismissible: false,
+      builder: (askCtx) => PopScope(
+        canPop: false,
+        child: AlertDialog(
+          backgroundColor: const Color(0xFF1B1B2B),
+          title: const Text('保存枠が満タン（12/12個）です'),
+          content: const Text(
+            '拡張しますか？\n新しいリバイバルタブを購入すると、このクリップをそのタブに保存できます。',
+            style: TextStyle(fontSize: 13.5, height: 1.55),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(askCtx, false),
+              child: const Text('キャンセル'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFFFF2A85),
+              ),
+              onPressed: () => Navigator.pop(askCtx, true),
+              child: const Text('拡張する'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (askExpand != true || !parentCtx.mounted) return null;
+
+    final nextNum = controller.revivalLabels.length + 1;
+    final tabNameCtrl = TextEditingController(text: 'リバイバル$nextNum');
+    final boughtTab = await showDialog<LabelModel?>(
+      context: parentCtx,
+      barrierDismissible: false,
+      builder: (buyCtx) => PopScope(
+        canPop: false,
+        child: AlertDialog(
+          backgroundColor: const Color(0xFF1B1B2B),
+          title: const Text('リバイバルタブ購入'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                '新しいリバイバルタブ（最大12クリップ保存可）を購入します。',
+                style: TextStyle(fontSize: 13, height: 1.5),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: tabNameCtrl,
+                decoration: const InputDecoration(labelText: '新しいタブ名'),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(buyCtx, null),
+              child: const Text('キャンセル'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFF00F0FF),
+                foregroundColor: Colors.black,
+              ),
+              onPressed: () async {
+                final createdTab = await controller.purchaseNewRevivalTab(
+                  name: tabNameCtrl.text,
+                );
+                if (buyCtx.mounted) {
+                  Navigator.pop(buyCtx, createdTab);
+                }
+              },
+              child: const Text(
+                '購入する',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    return boughtTab?.id;
+  }
+
+  Future<void> _showRevivalClippingModal() async {
+    await controller.stopAllPlayback();
+    if (!mounted) return;
+
+    final events = controller.recordedEvents;
+    final int totalRecordedMs = controller.totalRecordedTimelineMs;
+    if (events.isEmpty || totalRecordedMs <= 0) {
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: const Color(0xFF151522),
+          title: const Text('切り抜き対象がありません'),
+          content: const Text(
+            '録音中にボタンを1回以上押すと、鳴らした時間軸の音を最大15秒まで切り抜いてリバイバルに保存できます。',
+            style: TextStyle(fontSize: 13, height: 1.5),
+          ),
+          actions: [
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('OK'),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
+
+    final double totalRecordedSec = max<double>(0.5, totalRecordedMs / 1000.0);
+    final double effectiveGap = min<double>(0.5, totalRecordedSec * 0.5);
+    double clipStartSec = 0.0;
+    double clipEndSec = min<double>(
+      MuseumController.maxClipDurationSec.toDouble(),
+      totalRecordedSec,
+    );
+
+    String selectedRevivalTabId = controller.activeRevivalLabelId;
+    if (!controller.revivalLabels.any((l) => l.id == selectedRevivalTabId) ||
+        controller.isRevivalTabFull(selectedRevivalTabId)) {
+      final available = controller.firstAvailableRevivalTab();
+      if (available != null) {
+        selectedRevivalTabId = available.id;
+      } else {
+        selectedRevivalTabId = controller.revivalLabels.first.id;
+      }
+    }
+
+    int? lastSavedStartMs;
+    int? lastSavedEndMs;
+    String? lastSavedTabId;
+    Timer? previewDebounce;
+
+    void scheduleTimelinePreview(double sSec, double eSec) {
+      previewDebounce?.cancel();
+      previewDebounce = Timer(const Duration(milliseconds: 140), () {
+        controller.previewRecordedTimeline(
+          startOffsetMs: (sSec * 1000).round(),
+          endOffsetMs: (eSec * 1000).round(),
+        );
+      });
+    }
+
+    scheduleTimelinePreview(clipStartSec, clipEndSec);
+
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => PopScope(
+        canPop: false,
+        child: StatefulBuilder(
+          builder: (sCtx, setLocal) {
+            final double spanSec = max<double>(0.0, clipEndSec - clipStartSec);
+            final revTabs = controller.revivalLabels;
+
+            return AlertDialog(
+              backgroundColor: const Color(0xFF151522),
+              title: const Text('録音を切り抜き（最大15秒）'),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _AlignedRangeBar(
+                      labelText:
+                          '録音時間: ${totalRecordedSec.toStringAsFixed(1)}秒（上限 ${MuseumController.maxClipDurationSec}秒）',
+                      startValue: clipStartSec,
+                      endValue: clipEndSec,
+                      minBound: 0.0,
+                      maxBound: totalRecordedSec,
+                      minGap: effectiveGap,
+                      initialWaveformBars: controller.buildRecordedTimelineWaveformBars(
+                        totalTimelineMs: totalRecordedMs,
+                        barCount: 72,
+                      ),
+                      summaryBuilder: (s, e) =>
+                          '開始: ${s.toStringAsFixed(1)}秒  〜  終了: ${e.toStringAsFixed(1)}秒（長さ: ${(e - s).toStringAsFixed(1)}秒）',
+                      onChanged: (s, e, thumb) {
+                        double nextS = s;
+                        double nextE = e;
+                        const maxSpan = 15.0;
+                        if (nextE - nextS > maxSpan) {
+                          if (thumb == 'start') {
+                            nextE = min<double>(totalRecordedSec, nextS + maxSpan);
+                          } else {
+                            nextS = max<double>(0.0, nextE - maxSpan);
+                          }
+                        }
+                        setLocal(() {
+                          clipStartSec = nextS;
+                          clipEndSec = nextE;
+                        });
+                        if (thumb == 'start') {
+                          scheduleTimelinePreview(nextS, nextE);
+                        } else {
+                          final previewFrom = max<double>(nextS, nextE - 2.0);
+                          scheduleTimelinePreview(previewFrom, nextE);
+                        }
+                      },
+                    ),
+                    const SizedBox(height: 8),
+                    if (revTabs.length >= 2) ...[
+                      const Text(
+                        '保存先リバイバルタブ（12個満タンのタブは選択不可）',
+                        style: TextStyle(fontSize: 12, color: Colors.white70),
+                      ),
+                      const SizedBox(height: 4),
+                      DropdownButtonFormField<String>(
+                        value: selectedRevivalTabId,
+                        dropdownColor: const Color(0xFF1B1B2B),
+                        items: revTabs.map((t) {
+                          final count = controller.clipsForRevivalTab(t.id).length;
+                          final isFull = controller.isRevivalTabFull(t.id);
+                          final labelText =
+                              MuseumController.formatTabDisplayName(t.name);
+                          return DropdownMenuItem<String>(
+                            value: t.id,
+                            enabled: !isFull,
+                            child: Text(
+                              isFull
+                                  ? '$labelText ($count/${MuseumController.maxRevivalClipsPerTab} 満タン)'
+                                  : '$labelText ($count/${MuseumController.maxRevivalClipsPerTab})',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                color: isFull ? Colors.white38 : Colors.white,
+                              ),
+                            ),
+                          );
+                        }).toList(),
+                        onChanged: (val) {
+                          if (val != null && !controller.isRevivalTabFull(val)) {
+                            setLocal(() => selectedRevivalTabId = val);
+                          }
+                        },
+                      ),
+                      const SizedBox(height: 8),
+                    ],
+                    Row(
+                      children: [
+                        OutlinedButton.icon(
+                          onPressed: () {
+                            scheduleTimelinePreview(clipStartSec, clipEndSec);
+                          },
+                          icon: const Icon(Icons.play_arrow, size: 16),
+                          label: const Text(
+                            '区間を試聴',
+                            style: TextStyle(fontSize: 12),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            '記録数: ${events.length}件',
+                            textAlign: TextAlign.right,
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              color: Colors.white60,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (spanSec > 15.01)
+                      const Padding(
+                        padding: EdgeInsets.only(top: 6),
+                        child: Text(
+                          '※ 切り抜き上限は15秒です',
+                          style: TextStyle(fontSize: 11, color: Colors.orangeAccent),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () async {
+                    final confirmClose = await showDialog<bool>(
+                      context: ctx,
+                      barrierDismissible: false,
+                      builder: (closeCtx) => PopScope(
+                        canPop: false,
+                        child: AlertDialog(
+                          backgroundColor: const Color(0xFF1B1B2B),
+                          title: const Text('切り抜き画面を終了'),
+                          content: const Text('切り抜き画面を終了しますか？'),
+                          actions: [
+                            TextButton(
+                              onPressed: () => Navigator.pop(closeCtx, false),
+                              child: const Text('キャンセル'),
+                            ),
+                            FilledButton(
+                              onPressed: () => Navigator.pop(closeCtx, true),
+                              child: const Text('終了する'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                    if (confirmClose == true) {
+                      previewDebounce?.cancel();
+                      await controller.stopRecordedTimelinePreview();
+                      if (ctx.mounted) Navigator.pop(ctx);
+                    }
+                  },
+                  child: const Text('閉じる'),
+                ),
+                FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFFFF2A85),
+                  ),
+                  onPressed: () async {
+                    final int sMs = (clipStartSec * 1000).round();
+                    final int eMs = (clipEndSec * 1000).round();
+
+                    previewDebounce?.cancel();
+                    await controller.stopRecordedTimelinePreview();
+                    if (!ctx.mounted) return;
+
+                    String resolvedTabId = selectedRevivalTabId;
+                    if (controller.isRevivalTabFull(resolvedTabId)) {
+                      final fallbackAvailable = controller.firstAvailableRevivalTab();
+                      if (fallbackAvailable != null) {
+                        resolvedTabId = fallbackAvailable.id;
+                        setLocal(() {
+                          selectedRevivalTabId = resolvedTabId;
+                        });
+                      } else {
+                        final boughtTabId =
+                            await _showRevivalTabPurchaseFlowDialog(ctx);
+                        if (boughtTabId == null) {
+                          return;
+                        }
+                        resolvedTabId = boughtTabId;
+                        setLocal(() {
+                          selectedRevivalTabId = resolvedTabId;
+                        });
+                      }
+                    }
+
+                    if (lastSavedStartMs != null &&
+                        lastSavedEndMs != null &&
+                        lastSavedTabId != null &&
+                        lastSavedStartMs == sMs &&
+                        lastSavedEndMs == eMs &&
+                        lastSavedTabId == resolvedTabId) {
+                      _showBriefToast('保存済みです', seconds: 2);
+                      return;
+                    }
+
+                    final nameCtrl = TextEditingController();
+                    final confirmedName = await showDialog<String>(
+                      context: ctx,
+                      barrierDismissible: false,
+                      builder: (nameCtx) => PopScope(
+                        canPop: false,
+                        child: AlertDialog(
+                          backgroundColor: const Color(0xFF1B1B2B),
+                          title: const Text('クリップ名を入力（任意）'),
+                          content: TextField(
+                            controller: nameCtrl,
+                            autofocus: true,
+                            decoration: InputDecoration(
+                              hintText:
+                                  '例: 奇跡の瞬間 ${controller.revivalClips.length + 1}',
+                            ),
+                          ),
+                          actions: [
+                            TextButton(
+                              onPressed: () => Navigator.pop(nameCtx, null),
+                              child: const Text('キャンセル'),
+                            ),
+                            FilledButton(
+                              onPressed: () =>
+                                  Navigator.pop(nameCtx, nameCtrl.text),
+                              child: const Text('保存する'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+
+                    if (confirmedName == null) return;
+
+                    final created = await controller.createClipFromRecordedEvents(
+                      customTitle: confirmedName,
+                      targetTabId: resolvedTabId,
+                      clipStartOffsetMs: sMs,
+                      clipEndOffsetMs: eMs,
+                    );
+                    if (created != null) {
+                      lastSavedStartMs = sMs;
+                      lastSavedEndMs = eMs;
+                      lastSavedTabId = resolvedTabId;
+                      if (controller.isRevivalTabFull(resolvedTabId)) {
+                        final nextAvailable = controller.firstAvailableRevivalTab();
+                        if (nextAvailable != null) {
+                          setLocal(() {
+                            selectedRevivalTabId = nextAvailable.id;
+                          });
+                        }
+                      }
+                      _showBriefToast('保存しました', seconds: 2);
+                    }
+                  },
+                  child: const Text('保存'),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+
+    previewDebounce?.cancel();
+    await controller.stopRecordedTimelinePreview();
+  }
+
+  Future<void> _openRevivalClipSettings(RevivalClipModel clip) async {
+    if (controller.isSelectionDeleteMode) {
+      _showBriefToast('選択削除中です。', seconds: 2);
+      return;
+    }
+    await controller.stopAllPlayback();
+    await controller.stopPreviewPlayback();
+
+    double vol = clip.volume.clamp(0.0, 1.0);
+    Timer? debounce;
+
+    void scheduleClipPreview(double nextVol) {
+      debounce?.cancel();
+      debounce = Timer(const Duration(milliseconds: 140), () {
+        unawaited(controller.previewRevivalClipWithVolume(clip, nextVol));
+      });
+    }
+
+    scheduleClipPreview(vol);
+
+    final titleCtrl = TextEditingController(text: clip.title);
+
+    final result = await showDialog<String>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => PopScope(
+        canPop: false,
+        child: StatefulBuilder(
+          builder: (sCtx, setLocal) => AlertDialog(
+            backgroundColor: const Color(0xFF151522),
+            title: const Text('ボタン設定'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                TextField(
+                  controller: titleCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'ボタン名',
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Text('音量: ${(vol * 100).round()}%'),
+                Slider(
+                  min: 0.0,
+                  max: 1.0,
+                  value: vol,
+                  onChanged: (v) {
+                    setLocal(() => vol = v);
+                    scheduleClipPreview(v);
+                  },
+                ),
+                const SizedBox(height: 10),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    style: TextButton.styleFrom(
+                      foregroundColor: Colors.redAccent,
+                    ),
+                    onPressed: () async {
+                      debounce?.cancel();
+                      await controller.stopPreviewPlayback();
+                      if (!ctx.mounted) return;
+                      final targetName = titleCtrl.text.trim().isNotEmpty
+                          ? titleCtrl.text.trim()
+                          : clip.title;
+                      final confirm = await showDialog<bool>(
+                        context: ctx,
+                        barrierDismissible: false,
+                        builder: (cCtx) => PopScope(
+                          canPop: false,
+                          child: AlertDialog(
+                            backgroundColor: const Color(0xFF1B1B2B),
+                            title: const Text('ボタンの削除'),
+                            content: Text('「$targetName」を削除しますか？'),
+                            actions: [
+                              TextButton(
+                                onPressed: () => Navigator.pop(cCtx, false),
+                                child: const Text('キャンセル'),
+                              ),
+                              FilledButton(
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: Colors.redAccent,
+                                ),
+                                onPressed: () => Navigator.pop(cCtx, true),
+                                child: const Text('削除する'),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                      if (confirm == true && ctx.mounted) {
+                        Navigator.pop(ctx, 'delete');
+                      }
+                    },
+                    icon: const Icon(Icons.delete_outline),
+                    label: const Text('このボタンを削除'),
+                  ),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () async {
+                  debounce?.cancel();
+                  await controller.stopAllPlayback();
+                  if (ctx.mounted) Navigator.pop(ctx, 'cancel');
+                },
+                child: const Text('キャンセル'),
+              ),
+              FilledButton(
+                onPressed: () async {
+                  debounce?.cancel();
+                  await controller.stopAllPlayback();
+                  controller.updateRevivalClip(
+                    clip.id,
+                    title: titleCtrl.text,
+                    volume: vol,
+                  );
+                  if (ctx.mounted) Navigator.pop(ctx, 'save');
+                },
+                child: const Text('保存'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    debounce?.cancel();
+    await controller.stopPreviewPlayback();
+    await controller.stopAllPlayback();
+
+    if (result == 'delete') {
+      await controller.deleteRevivalClip(clip.id);
+      if (mounted) {
+        _showBriefToast('削除しました', seconds: 2);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final screenHeight = MediaQuery.of(context).size.height;
+    final topHeight = controller.isFullScreen
+        ? 36.0
+        : max<double>(136.0, screenHeight * 0.16).toDouble();
+    final bgAssetPath = controller.activeBackgroundAssetPath;
+
+    return AnimatedBuilder(
+      animation: Listenable.merge([_shakeController, _glitchController]),
+      builder: (context, _) {
+        final shakeDx = sin(_shakeController.value * pi * 6) *
+            6.0 *
+            (1.0 - _shakeController.value);
+        final glitchOpacity = _glitchController.isAnimating
+            ? (1.0 - _glitchController.value) * 0.18
+            : 0.0;
+
+        return PopScope(
+          canPop: false,
+          child: Scaffold(
+            body: Stack(
+              fit: StackFit.expand,
+              children: [
+                Image.asset(
+                  bgAssetPath,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                ),
+                Container(
+                  color: const Color(0xFF0A0A10).withOpacity(0.55),
+                ),
+                Transform.translate(
+                  offset: Offset(shakeDx, 0),
+                  child: SafeArea(
+                    child: Column(
+                      children: [
+                        SizedBox(
+                          height: topHeight,
+                          child: _buildTopHeader(),
+                        ),
+                        _buildSubControlBar(),
+                        Expanded(
+                          child: Column(
+                            children: [
+                              if (controller.currentMode == PlayMode.autoTimer)
+                                _buildAutoTimerBar(),
+                              if (controller.currentMode == PlayMode.revival)
+                                _buildRevivalPatternBar(),
+                              Expanded(child: _buildMainContent()),
+                              if (controller.currentMode != PlayMode.concert &&
+                                  controller.currentMode != PlayMode.revival)
+                                _buildBottomRightPlaceBar(),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                if (glitchOpacity > 0.005)
+                  IgnorePointer(
+                    child: Container(
+                      color: const Color(0xFFFF2A85).withOpacity(glitchOpacity),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildTopHeader() {
+    if (controller.isFullScreen) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        color: const Color(0xFF12121D).withOpacity(0.85),
+        child: Row(
+          children: [
+            GestureDetector(
+              onLongPress: () => _showControlDescriptionDialog(
+                title: 'メニュー / 遊び方一覧',
+                description: 'タップすると遊び方一覧（11項目）やタイトル画面への戻り操作が開きます。',
+              ),
+              child: InkWell(
+                onTap: _showAppGuideDialog,
+                borderRadius: BorderRadius.circular(6),
+                child: const Padding(
+                  padding: EdgeInsets.only(right: 8, top: 4, bottom: 4),
+                  child: Icon(Icons.menu, size: 19, color: Colors.white),
+                ),
+              ),
+            ),
+            const Expanded(
+              child: Text(
+                'ドパガキミュージアム',
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+              ),
+            ),
+            GestureDetector(
+              onLongPress: () => _showControlDescriptionDialog(
+                title: '着せ替え SHOP',
+                description:
+                    'タップすると着せ替えSHOPが開きます。専用グラフィックと音声がセットになった猫ボタンなどを試聴（1日3回まで）・入手できます。',
+              ),
+              child: InkWell(
+                onTap: _showCostumeShopDialog,
+                child: const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 6),
+                  child: Text(
+                    'SHOP',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                      color: Color(0xFFFF2A85),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            GestureDetector(
+              onLongPress: () => _showControlDescriptionDialog(
+                title: '全画面解除',
+                description: 'タップすると全画面表示を解除し、上部のモード選択・タブバーを再表示します。',
+              ),
+              child: InkWell(
+                onTap: () {
+                  controller.toggleFullScreen();
+                  _applySystemUi(controller.isFullScreen);
+                },
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.fullscreen_exit,
+                      size: 18,
+                      color: Color(0xFF00F0FF),
+                    ),
+                    SizedBox(width: 4),
+                    Text(
+                      '全画面解除',
+                      style: TextStyle(fontSize: 11, color: Color(0xFF00F0FF)),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final activeTabId = controller.currentLabel.id;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: const Color(0xFF12121D).withOpacity(0.85),
+        border: const Border(bottom: BorderSide(color: Colors.white12)),
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          SizedBox(
+            height: 24,
+            child: Row(
+              children: [
+                GestureDetector(
+                  onLongPress: () => _showControlDescriptionDialog(
+                    title: 'メニュー / 遊び方一覧',
+                    description: 'タップすると遊び方一覧（11項目）やタイトル画面への戻り操作が開きます。',
+                  ),
+                  child: InkWell(
+                    onTap: _showAppGuideDialog,
+                    borderRadius: BorderRadius.circular(6),
+                    child: const Padding(
+                      padding: EdgeInsets.only(right: 8),
+                      child: Icon(Icons.menu, size: 20, color: Colors.white),
+                    ),
+                  ),
+                ),
+                const Expanded(
+                  child: Text(
+                    'ドパガキミュージアム',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800),
+                  ),
+                ),
+                GestureDetector(
+                  onLongPress: () => _showControlDescriptionDialog(
+                    title: '着せ替え SHOP',
+                    description:
+                        'タップすると着せ替えSHOPが開きます。専用グラフィックと音声がセットになった猫ボタンなどを試聴（1日3回まで）・入手できます。',
+                  ),
+                  child: InkWell(
+                    onTap: _showCostumeShopDialog,
+                    child: const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 6),
+                      child: Text(
+                        'SHOP',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFFFF2A85),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                GestureDetector(
+                  onLongPress: () => _showControlDescriptionDialog(
+                    title: '全画面表示',
+                    description: 'タップすると上部ヘッダーを最小化し、ボタンエリアを広く表示します。',
+                  ),
+                  child: InkWell(
+                    onTap: () {
+                      controller.toggleFullScreen();
+                      _applySystemUi(controller.isFullScreen);
+                    },
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.fullscreen,
+                          size: 17,
+                          color: Color(0xFF00F0FF),
+                        ),
+                        SizedBox(width: 2),
+                        Text(
+                          '全画面',
+                          style: TextStyle(fontSize: 11, color: Color(0xFF00F0FF)),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          SizedBox(
+            height: 52,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: PlayMode.values.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 6),
+              itemBuilder: (_, idx) {
+                final mode = PlayMode.values[idx];
+                final selected = controller.currentMode == mode;
+                return GestureDetector(
+                  onTap: () async {
+                    if (!await _handleSelectionDeleteOnScreenSwitch()) {
+                      return;
+                    }
+                    if (mode == PlayMode.concert) {
+                      await controller.setPlayMode(PlayMode.concert);
+                      await controller.cleanupEndedConcertTabs();
+                      return;
+                    }
+                    final openClip = await controller.setPlayMode(mode);
+                    if (openClip && mounted) {
+                      await _showRevivalClippingModal();
+                    }
+                  },
+                  onLongPress: () {
+                    HapticFeedback.mediumImpact();
+                    _showModeDescriptionDialog(mode);
+                  },
+                  child: Container(
+                    width: 96,
+                    clipBehavior: Clip.antiAlias,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF1E1E2E),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: selected
+                            ? const Color(0xFFFF2A85)
+                            : Colors.white24,
+                        width: selected ? 2.0 : 1.0,
+                      ),
+                    ),
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        Image.asset(
+                          _modeAssetPath(mode),
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                        ),
+                        if (!selected)
+                          Container(
+                            color: Colors.black.withOpacity(0.28),
+                          ),
+                        if (!selected)
+                          Align(
+                            alignment: Alignment.bottomCenter,
+                            child: Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 4,
+                                vertical: 2,
+                              ),
+                              color: Colors.black.withOpacity(0.68),
+                              child: Text(
+                                _modeLabel(mode),
+                                textAlign: TextAlign.center,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+          SizedBox(
+            height: 20,
+            child: Row(
+              children: [
+                Expanded(
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: controller.visibleTabs.length,
+                    separatorBuilder: (_, __) => const SizedBox(width: 6),
+                    itemBuilder: (_, idx) {
+                      final tab = controller.visibleTabs[idx];
+                      final isCurrent = tab.id == activeTabId;
+                      final displayName =
+                          MuseumController.formatTabDisplayName(tab.name);
+                      return GestureDetector(
+                        onTap: () async {
+                          if (!await _handleSelectionDeleteOnScreenSwitch()) {
+                            return;
+                          }
+                          if (controller.currentMode == PlayMode.concert) {
+                            await controller.selectConcertTab(tab.id);
+                          } else {
+                            await controller.selectLabel(tab.id);
+                          }
+                        },
+                        onDoubleTap: controller.currentMode == PlayMode.concert
+                            ? null
+                            : () => _showRenameTabDialog(tab),
+                        onLongPress: () => _showControlDescriptionDialog(
+                          title: 'タブ「$displayName」',
+                          description: controller.currentMode == PlayMode.concert
+                              ? '開催中コンサートの専用タブです。タップで該当コンサートのステージに切り替えます。'
+                              : 'タップでタブを切り替え、ダブルタップでタブ名を変更できます。\nタブ名に #ねこ# を含めると背景が猫背景に変わります。',
+                        ),
+                        child: Container(
+                          alignment: Alignment.center,
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          decoration: BoxDecoration(
+                            color: isCurrent
+                                ? const Color(0xFF00F0FF).withOpacity(0.18)
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(5),
+                          ),
+                          child: Text(
+                            displayName,
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: isCurrent
+                                  ? FontWeight.bold
+                                  : FontWeight.normal,
+                              color: isCurrent
+                                  ? const Color(0xFF00F0FF)
+                                  : Colors.white70,
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+                GestureDetector(
+                  onLongPress: () => _showControlDescriptionDialog(
+                    title: 'タブ追加（+）',
+                    description:
+                        'タップすると現在のモードに新しいタブを追加できます（広告視聴または購入）。',
+                  ),
+                  child: InkWell(
+                    onTap: _showAddTabDialog,
+                    child: const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 4),
+                      child: Icon(Icons.add, size: 15, color: Colors.white70),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSubControlBar() {
+    if (controller.currentMode == PlayMode.concert) {
+      return const SizedBox.shrink();
+    }
+    final lbl = controller.currentLabel;
+    final isRevival = controller.currentMode == PlayMode.revival;
+    final isSelDel = controller.isSelectionDeleteMode;
+    final selCount = controller.selectedDeleteCount;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+      color: const Color(0xFF0E0E17).withOpacity(0.82),
+      child: Row(
+        children: [
+          if (!isRevival) ...[
+            GestureDetector(
+              onLongPress: () => _showControlDescriptionDialog(
+                title: '録音 / 停止ボタン',
+                description:
+                    '「録音」を押すと鳴らしたボタンや再生区間のタイムログ記録を開始し、もう一度押して停止すると最大15秒まで切り抜いてリバイバルモードに保存できます。',
+              ),
+              child: FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: controller.isRecordingBuffer
+                      ? Colors.orangeAccent
+                      : const Color(0xFF23233A),
+                  foregroundColor: controller.isRecordingBuffer
+                      ? Colors.black
+                      : Colors.white,
+                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+                  minimumSize: const Size(0, 30),
+                ),
+                onPressed: () async {
+                  if (controller.isSelectionDeleteMode) {
+                    _showBriefToast('選択削除中です。', seconds: 2);
+                    return;
+                  }
+                  final started = await controller.toggleBufferRecording();
+                  if (started) {
+                    _showBriefToast('録音を開始します', seconds: 1);
+                  } else {
+                    _showBriefToast('録音を終了します', seconds: 1);
+                    if (mounted) {
+                      await _showRevivalClippingModal();
+                    }
+                  }
+                },
+                icon: Icon(
+                  controller.isRecordingBuffer
+                      ? Icons.stop_circle
+                      : Icons.fiber_manual_record,
+                  size: 13,
+                  color: controller.isRecordingBuffer
+                      ? Colors.black
+                      : Colors.redAccent,
+                ),
+                label: Text(
+                  controller.isRecordingBuffer
+                      ? '停止(${controller.recordedBufferSec}s)'
+                      : '録音',
+                  style: const TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 5),
+          ],
+          GestureDetector(
+            onLongPress: () => _showControlDescriptionDialog(
+              title: '停止ボタン',
+              description:
+                  '現在再生中のすべての音声や自動タイマーの再生を即座に一括停止します。',
+            ),
+            child: FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFFD62839),
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+                minimumSize: const Size(0, 30),
+              ),
+              onPressed: () => controller.stopAllPlayback(),
+              icon: const Icon(Icons.stop, size: 13),
+              label: const Text(
+                '停止',
+                style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold),
+              ),
+            ),
+          ),
+          const SizedBox(width: 5),
+          if (controller.currentMode != PlayMode.concert) ...[
+            GestureDetector(
+              onLongPress: () => _showControlDescriptionDialog(
+                title: 'バックグラウンドボタン',
+                description:
+                    'このボタンを押したときだけバックグラウンド待機状態になり、再生中の音声や自動タイマー・リバイバルの連続再生を維持したまま画面を閉じることができます。復帰時は直前の画面に戻ります。',
+              ),
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: const Color(0xFF00F0FF),
+                  side: const BorderSide(color: Color(0xFF00F0FF)),
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                  minimumSize: const Size(0, 30),
+                ),
+                onPressed: () => unawaited(controller.sendAppToBackground()),
+                icon: const Icon(Icons.nights_stay_outlined, size: 12),
+                label: const Text(
+                  'バックグラウンド',
+                  style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.bold),
+                ),
+              ),
+            ),
+          ],
+          const Spacer(),
+          GestureDetector(
+            onLongPress: () => _showControlDescriptionDialog(
+              title: '選択削除ボタン',
+              description:
+                  'タップすると選択削除モードに切り替わります。消したいボタンやクリップを複数タップしてチェックを入れ、もう一度押すとまとめて削除できます。',
+            ),
+            child: FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: isSelDel
+                    ? Colors.amberAccent
+                    : const Color(0xFF2A2A42),
+                foregroundColor: isSelDel ? Colors.black : Colors.white,
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                minimumSize: const Size(0, 30),
+              ),
+              onPressed: _onSelectionDeleteButtonPressed,
+              child: Text(
+                isSelDel ? '$selCount件削除' : '選択削除',
+                style: const TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 5),
+          GestureDetector(
+            onLongPress: () => _showControlDescriptionDialog(
+              title: '列数切り替えボタン',
+              description:
+                  '現在のタブのボタン表示列数を「2列」「3列」「4列」から選んで切り替えられます（タブごとに個別保存）。',
+            ),
+            child: OutlinedButton(
+              style: OutlinedButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+                minimumSize: const Size(0, 30),
+              ),
+              onPressed: _showColumnPickerDialog,
+              child: Text(
+                '列(${lbl.gridColumns})',
+                style: const TextStyle(fontSize: 10.5),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAutoTimerBar() {
+    final pattern = controller.autoTimerPattern;
+    final patternLabel = _autoTimerPatternLabel(pattern);
+    final patternIcon = _autoTimerPatternIcon(pattern);
+    final playToEnd = controller.autoTimerPlayToEnd;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      color: const Color(0xFF181828).withOpacity(0.88),
+      child: Row(
+        children: [
+          if (!playToEnd) ...[
+            Text(
+              '自動間隔: ${controller.autoIntervalSec}秒',
+              style: const TextStyle(fontSize: 12),
+            ),
+            Expanded(
+              child: Slider(
+                min: 3,
+                max: 120,
+                value: controller.autoIntervalSec.toDouble(),
+                onChanged: (v) => controller.setAutoIntervalSec(v.round()),
+              ),
+            ),
+          ] else
+            const Expanded(
+              child: Text(
+                '終了位置まで再生中',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF00F0FF),
+                ),
+              ),
+            ),
+          const SizedBox(width: 4),
+          GestureDetector(
+            onTap: () {
+              if (controller.isSelectionDeleteMode) {
+                _showBriefToast('選択削除中です。', seconds: 2);
+                return;
+              }
+              unawaited(controller.toggleAutoTimerPlayToEnd());
+            },
+            onLongPress: () => _showControlDescriptionDialog(
+              title: '終了位置まで再生',
+              description:
+                  'ONにすると秒数間隔スライダーを使わず、各ボタンに設定された「終了位置」まで再生しきってから自動的に次のボタンへ切り替わります。',
+            ),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+              decoration: BoxDecoration(
+                color: playToEnd
+                    ? const Color(0xFF00F0FF).withOpacity(0.22)
+                    : const Color(0xFF25253D),
+                borderRadius: BorderRadius.circular(6),
+                border: Border.all(
+                  color: playToEnd
+                      ? const Color(0xFF00F0FF)
+                      : Colors.white30,
+                  width: 1.0,
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    playToEnd ? Icons.check_box : Icons.check_box_outline_blank,
+                    size: 11,
+                    color: playToEnd ? const Color(0xFF00F0FF) : Colors.white60,
+                  ),
+                  const SizedBox(width: 2),
+                  const Text(
+                    '終了位置\nまで再生',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 8.0,
+                      height: 1.1,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(width: 4),
+          GestureDetector(
+            onTap: () {
+              if (controller.isSelectionDeleteMode) {
+                _showBriefToast('選択削除中です。', seconds: 2);
+                return;
+              }
+              unawaited(controller.cycleAutoTimerPattern());
+            },
+            onLongPress: () {
+              HapticFeedback.mediumImpact();
+              unawaited(_showAutoTimerPatternDescriptionDialog(pattern));
+            },
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(
+                color: const Color(0xFF25253D),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(
+                  color: const Color(0xFF00F0FF).withOpacity(0.65),
+                  width: 1.1,
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(patternIcon, size: 15, color: const Color(0xFF00F0FF)),
+                  const SizedBox(width: 4),
+                  Text(
+                    patternLabel,
+                    style: const TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRevivalPatternBar() {
+    final pattern = controller.revivalPattern;
+    final patternLabel = _autoTimerPatternLabel(pattern);
+    final patternIcon = _autoTimerPatternIcon(pattern);
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      color: const Color(0xFF181828).withOpacity(0.88),
+      child: Row(
+        children: [
+          const Text(
+            'リバイバル再生',
+            style: TextStyle(fontSize: 11.5, color: Colors.white70),
+          ),
+          const Spacer(),
+          GestureDetector(
+            onTap: () {
+              if (controller.isSelectionDeleteMode) {
+                _showBriefToast('選択削除中です。', seconds: 2);
+                return;
+              }
+              unawaited(controller.cycleRevivalPattern());
+            },
+            onLongPress: () {
+              HapticFeedback.mediumImpact();
+              unawaited(_showAutoTimerPatternDescriptionDialog(pattern));
+            },
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(
+                color: const Color(0xFF25253D),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(
+                  color: const Color(0xFF00F0FF).withOpacity(0.65),
+                  width: 1.1,
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(patternIcon, size: 15, color: const Color(0xFF00F0FF)),
+                  const SizedBox(width: 4),
+                  Text(
+                    patternLabel,
+                    style: const TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBottomRightPlaceBar() {
+    final remaining = controller.currentLabel.remainingButtons;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(10, 4, 10, 8),
+      color: const Color(0xFF0E0E17).withOpacity(0.82),
+      child: Row(
+        children: [
+          const Spacer(),
+          GestureDetector(
+            onLongPress: () => _showControlDescriptionDialog(
+              title: '配置ボタン',
+              description:
+                  '現在のタブの空き枠に新しい音声ボタンを登録します。端末の音声ファイルまたはSHOPで購入済みの着せ替えボタンを選べます（長押しで説明）。',
+            ),
+            child: FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFFFF2A85),
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                minimumSize: const Size(0, 32),
+              ),
+              onPressed: _onPlaceButtonPressed,
+              icon: const Icon(Icons.add_box_outlined, size: 14),
+              label: Text(
+                '配置(残$remaining)',
+                style: const TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+
+  String _formatBytes(int bytes) {
+    if (bytes <= 0) return '0 B';
+    if (bytes < 1024) return '$bytes B';
+    final kb = bytes / 1024;
+    if (kb < 1024) return '${kb.toStringAsFixed(1)} KB';
+    final mb = kb / 1024;
+    return '${mb.toStringAsFixed(2)} MB';
+  }
+
+  Future<void> _openConcertTicketBoothAndSelectDialog() async {
+    await controller.cleanupEndedConcertTabs();
+    if (!mounted) return;
+
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => PopScope(
+        canPop: false,
+        child: StatefulBuilder(
+          builder: (sCtx, setLocal) {
+            final tickets = controller.validConcertTicketCount;
+            final expiry = controller.nearestConcertTicketExpiry;
+            final packs = controller.concertPacks.values.toList();
+
+            return AlertDialog(
+              backgroundColor: const Color(0xFF151522),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+                side: const BorderSide(color: Color(0xFF00F0FF), width: 1.3),
+              ),
+              title: const Row(
+                children: [
+                  Icon(Icons.confirmation_number, color: Color(0xFFFF2A85)),
+                  SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'チケット売り場＆コンサート選択',
+                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ],
+              ),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF1D1D2E),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: Colors.white12),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '所持チケット: $tickets枚（入場時1枚消費・期限3日）',
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.bold,
+                              color: Color(0xFF00F0FF),
+                            ),
+                          ),
+                          if (expiry != null) ...[
+                            const SizedBox(height: 3),
+                            Text(
+                              '最短期限: ${expiry.month}/${expiry.day} ${expiry.hour.toString().padLeft(2, '0')}:${expiry.minute.toString().padLeft(2, '0')}',
+                              style: const TextStyle(
+                                fontSize: 11,
+                                color: Colors.white60,
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 8),
+                          SizedBox(
+                            width: double.infinity,
+                            child: FilledButton.icon(
+                              style: FilledButton.styleFrom(
+                                backgroundColor: const Color(0xFFFF2A85),
+                                foregroundColor: Colors.white,
+                              ),
+                              onPressed: () async {
+                                Navigator.of(ctx).pop();
+                                await _runSimulated30SecAdDialog(
+                                  onCompleted: () async {
+                                    await controller.grantConcertTicketFromAd();
+                                    if (mounted) {
+                                      _showBriefToast('チケットを1枚入手しました（期限3日）', seconds: 2);
+                                    }
+                                  },
+                                );
+                              },
+                              icon: const Icon(Icons.ondemand_video, size: 17),
+                              label: const Text(
+                                '広告を見てチケット入手（+1枚）',
+                                style: TextStyle(fontWeight: FontWeight.bold),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    const Text(
+                      '開催中コンサート一覧',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.white70,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    if (packs.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 14),
+                        child: Text(
+                          '現在保存先にZIPがありません。',
+                          style: TextStyle(fontSize: 12.5, color: Colors.white54),
+                        ),
+                      )
+                    else
+                      ...packs.map((pack) {
+                        final hasZip = controller.availableStorageZipNames
+                            .contains(pack.zipFileName);
+                        return Container(
+                          margin: const EdgeInsets.only(bottom: 8),
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF1D1D2E),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: pack.isCompleted
+                                  ? const Color(0xFF00F0FF).withOpacity(0.5)
+                                  : Colors.white24,
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      pack.tabName,
+                                      style: const TextStyle(
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                    Text(
+                                      '${pack.zipFileName} (${_formatBytes(pack.fileSizeBytes)})',
+                                      style: const TextStyle(
+                                        fontSize: 11,
+                                        color: Colors.white60,
+                                      ),
+                                    ),
+                                    if (!pack.isCompleted && pack.downloadedBytes > 0)
+                                      Text(
+                                        '途中経過: ${(pack.progressRatio * 100).round()}%（途中再開対応）',
+                                        style: const TextStyle(
+                                          fontSize: 10.5,
+                                          color: Colors.amberAccent,
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              FilledButton(
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: const Color(0xFF00F0FF),
+                                  foregroundColor: Colors.black,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 6,
+                                  ),
+                                ),
+                                onPressed: () async {
+                                  Navigator.of(ctx).pop();
+                                  await _onConcertSelectedForEntry(
+                                    pack,
+                                    hasZipInStorage: hasZip,
+                                  );
+                                },
+                                child: Text(
+                                  pack.isCompleted ? '入場' : 'DL確認',
+                                  style: const TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      }),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(ctx).pop(),
+                  child: const Text('閉じる'),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Future<void> _onConcertSelectedForEntry(
+    ConcertPackModel pack, {
+    required bool hasZipInStorage,
+  }) async {
+    if (!hasZipInStorage) {
+      await controller.cleanupEndedConcertTabs();
+      _showBriefToast('保存先にZIPがないためコンサート終了として消去しました', seconds: 2);
+      return;
+    }
+
+    if (controller.validConcertTicketCount <= 0) {
+      _showBriefToast('チケットがありません。広告から入手してください', seconds: 2);
+      await _openConcertTicketBoothAndSelectDialog();
+      return;
+    }
+
+    if (!pack.isCompleted) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) => PopScope(
+          canPop: false,
+          child: AlertDialog(
+            backgroundColor: const Color(0xFF151522),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+              side: const BorderSide(color: Color(0xFFFFD54F), width: 1.4),
+            ),
+            title: const Text(
+              'コンサートデータのダウンロード確認',
+              style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+            ),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'ZIP名（コンサート名）: ${pack.zipFileName}（${pack.tabName}）',
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.bold,
+                      color: Color(0xFF00F0FF),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'ファイル容量: ${_formatBytes(pack.fileSizeBytes)}',
+                    style: const TextStyle(fontSize: 12.5, color: Colors.white),
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'このコンサートを楽しむにはデータのダウンロードが必要です。ダウンロードを開始しますか？',
+                    style: TextStyle(fontSize: 12.5, height: 1.5, color: Colors.white70),
+                  ),
+                  const SizedBox(height: 10),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF221A26),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: const Color(0xFFFFD54F).withOpacity(0.7)),
+                    ),
+                    child: const Text(
+                      MuseumController.concertExpirationNotice,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        height: 1.5,
+                        color: Color(0xFFFFD54F),
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(false),
+                child: const Text('キャンセル'),
+              ),
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFFFF2A85),
+                  foregroundColor: Colors.white,
+                ),
+                onPressed: () => Navigator.of(ctx).pop(true),
+                child: const Text('ダウンロード開始'),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+
+      bool ok = await controller.downloadAndUnpackConcertPack(pack.concertId);
+      while (!ok && mounted) {
+        final retry = await showDialog<bool>(
+          context: context,
+          barrierDismissible: false,
+          builder: (rCtx) => PopScope(
+            canPop: false,
+            child: AlertDialog(
+              backgroundColor: const Color(0xFF151522),
+              title: const Text('ダウンロード中断'),
+              content: Text(
+                '通信が不安定なため完了できませんでした（進捗: ${(controller.concertPacks[pack.concertId]?.progressRatio ?? 0) * 100 ~/ 1}%）。完了済み分を残して続きから再開できます。',
+                style: const TextStyle(fontSize: 13, height: 1.5),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(rCtx).pop(false),
+                  child: const Text('中断'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.of(rCtx).pop(true),
+                  child: const Text('再試行'),
+                ),
+              ],
+            ),
+          ),
+        );
+        if (retry != true || !mounted) return;
+        ok = await controller.downloadAndUnpackConcertPack(pack.concertId);
+      }
+    }
+
+    final consumed = await controller.consumeOneConcertTicket();
+    if (!consumed) {
+      _showBriefToast('チケット消費に失敗しました', seconds: 2);
+      return;
+    }
+    await controller.selectConcertTab(pack.concertId);
+    if (mounted) {
+      _showBriefToast('${pack.tabName} に入場しました（チケット1枚消費）', seconds: 2);
+    }
+  }
+
+  Widget _buildConcertModeContent() {
+    final stagePath = controller.activeConcertStageGifPath;
+    final buttons = controller.currentLabel.buttons;
+    final maxStageHeight = max<double>(
+      140.0,
+      min<double>(230.0, MediaQuery.of(context).size.height * 0.26),
+    ).toDouble();
+
+    return Column(
+      children: [
+        // Below tab bar: top-right always-visible toggle switch; ON shows stage GIF
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          child: Row(
+            children: [
+              GestureDetector(
+                onLongPress: () => _showControlDescriptionDialog(
+                  title: 'チケット売り場',
+                  description:
+                      '広告を視聴して有効期限3日のコンサートチケットを入手したり、開催中のコンサートを選んで入場・ダウンロードできます。',
+                ),
+                child: TextButton.icon(
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    minimumSize: const Size(0, 28),
+                  ),
+                  onPressed: _openConcertTicketBoothAndSelectDialog,
+                  icon: const Icon(Icons.confirmation_number, size: 15, color: Color(0xFFFF2A85)),
+                  label: Text(
+                    'チケット売り場（残${controller.validConcertTicketCount}枚）',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ),
+              const Spacer(),
+              GestureDetector(
+                onLongPress: () => _showControlDescriptionDialog(
+                  title: 'ステージ映像スイッチ',
+                  description:
+                      'コンサートステージGIFの表示/非表示を切り替えます。複数ステージ映像がある場合は切り替えごとに切り替わります。',
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text(
+                      '映像',
+                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.white70),
+                    ),
+                    Transform.scale(
+                      scale: 0.8,
+                      child: Switch(
+                        value: controller.concertStageVisible,
+                        activeColor: const Color(0xFF00F0FF),
+                        onChanged: (val) => controller.setConcertStageVisible(val),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (controller.concertStageVisible && stagePath != null)
+          Container(
+            width: double.infinity,
+            height: maxStageHeight,
+            margin: const EdgeInsets.symmetric(horizontal: 10),
+            decoration: BoxDecoration(
+              color: Colors.black.withOpacity(0.45),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: const Color(0xFF00F0FF).withOpacity(0.45)),
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: Image.asset(
+                stagePath,
+                fit: BoxFit.contain,
+                gaplessPlayback: true,
+                errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+              ),
+            ),
+          ),
+        const SizedBox(height: 6),
+        Expanded(
+          child: buttons.isEmpty
+              ? Center(
+                  child: TextButton(
+                    onPressed: _openConcertTicketBoothAndSelectDialog,
+                    child: const Text(
+                      'チケット売り場からコンサートを選択してください',
+                      style: TextStyle(color: Color(0xFF00F0FF), fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                )
+              : GridView.builder(
+                  padding: const EdgeInsets.fromLTRB(10, 4, 10, 20),
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 2,
+                    crossAxisSpacing: 10,
+                    mainAxisSpacing: 10,
+                    childAspectRatio: 1.15,
+                  ),
+                  itemCount: buttons.length,
+                  itemBuilder: (_, idx) {
+                    final btn = buttons[idx];
+                    final isOn = controller.isConcertButtonOn(btn.id) ||
+                        controller.activeButtonIds.contains(btn.id);
+                    return Column(
+                      children: [
+                        Expanded(
+                          child: GestureDetector(
+                            onTap: () => controller.onConcertButtonTapped(btn),
+                            child: _buildButtonPadGraphic(
+                              isPlaying: isOn,
+                              isHighlighted: isOn,
+                              normalAssetPath: btn.normalAssetPath ?? 'concert_normal.png',
+                              activeAssetPath: btn.activeAssetPath ?? 'concert_active.gif',
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Container(
+                          height: 22,
+                          alignment: Alignment.center,
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          child: _MarqueeSingleLineText(text: btn.title),
+                        ),
+                      ],
+                    );
+                  },
+                ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildMainContent() {
+    if (controller.currentMode == PlayMode.concert) {
+      return _buildConcertModeContent();
+    }
+    if (controller.currentMode == PlayMode.revival) {
+      return _buildRevivalExhibitionGrid();
+    }
+    if (controller.currentMode == PlayMode.dj) {
+      return _buildDjKeyboardGrid();
+    }
+    return _buildStandardButtonsGrid();
+  }
+
+  Widget _buildSelectionCheckboxBadge(bool checked) {
+    return Positioned(
+      top: 6,
+      right: 6,
+      child: Container(
+        width: 22,
+        height: 22,
+        decoration: BoxDecoration(
+          color: checked
+              ? const Color(0xFFFF2A85)
+              : Colors.black.withOpacity(0.65),
+          borderRadius: BorderRadius.circular(5),
+          border: Border.all(
+            color: checked ? Colors.white : const Color(0xFF00F0FF),
+            width: 1.8,
+          ),
+        ),
+        child: checked
+            ? const Icon(Icons.check, size: 15, color: Colors.white)
+            : null,
+      ),
+    );
+  }
+
+  Widget _buildButtonPadGraphic({
+    required bool isPlaying,
+    required bool isHighlighted,
+    String? normalAssetPath,
+    String? activeAssetPath,
+  }) {
+    final resolvedNormal = normalAssetPath ?? 'assets/images/button_red_normal.png';
+    final resolvedActive = activeAssetPath ?? 'assets/images/button_red_active.gif';
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(14),
+        boxShadow: isHighlighted
+            ? [
+                BoxShadow(
+                  color: const Color(0xFF00F0FF).withOpacity(0.55),
+                  blurRadius: 12,
+                ),
+              ]
+            : null,
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(14),
+        child: Image.asset(
+          isPlaying ? resolvedActive : resolvedNormal,
+          fit: BoxFit.contain,
+          gaplessPlayback: true,
+          errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSingleLineButtonTitle({
+    required String title,
+    required VoidCallback onDoubleTap,
+  }) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onDoubleTap: onDoubleTap,
+      child: Container(
+        height: 22,
+        alignment: Alignment.center,
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: _MarqueeSingleLineText(text: title),
+      ),
+    );
+  }
+
+  Widget _buildRevivalExhibitionGrid() {
+    final clips = controller.currentRevivalClips;
+    if (clips.isEmpty) {
+      return const Center(
+        child: Text(
+          '他のモードで録音・切り抜き保存した\n「15秒の奇跡」がここに展示されます',
+          textAlign: TextAlign.center,
+          style: TextStyle(color: Colors.white70, height: 1.5),
+        ),
+      );
+    }
+
+    final cols = controller.currentLabel.gridColumns;
+    final isSelDel = controller.isSelectionDeleteMode;
+    return GridView.builder(
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 24),
+      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: cols,
+        crossAxisSpacing: 10,
+        mainAxisSpacing: 10,
+        childAspectRatio: cols == 2 ? 1.15 : 0.98,
+      ),
+      itemCount: clips.length,
+      itemBuilder: (_, idx) {
+        final clip = clips[idx];
+        final isPlaying = controller.playingRevivalClipId == clip.id;
+        final isChecked = controller.isItemSelectedForDelete(clip.id);
+        return Column(
+          children: [
+            Expanded(
+              child: GestureDetector(
+                onTap: () {
+                  if (isSelDel) {
+                    controller.toggleSelectionForDelete(clip.id);
+                  } else {
+                    controller.playRevivalClip(clip);
+                  }
+                },
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    _buildButtonPadGraphic(
+                      isPlaying: isPlaying,
+                      isHighlighted: isSelDel && isChecked,
+                    ),
+                    if (clip.isNew && !isSelDel)
+                      Positioned(
+                        top: 6,
+                        left: 6,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF00F0FF),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: const Text(
+                            'NEW',
+                            style: TextStyle(
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.black,
+                            ),
+                          ),
+                        ),
+                      ),
+                    if (isSelDel) _buildSelectionCheckboxBadge(isChecked),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 4),
+            _buildSingleLineButtonTitle(
+              title: clip.title,
+              onDoubleTap: () => _openRevivalClipSettings(clip),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildDjKeyboardGrid() {
+    final buttons = controller.currentLabel.buttons;
+    final cols = controller.currentLabel.gridColumns;
+    final isSelDel = controller.isSelectionDeleteMode;
+
+    if (isSelDel) {
+      return GridView.builder(
+        padding: const EdgeInsets.fromLTRB(10, 6, 10, 24),
+        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: cols,
+          crossAxisSpacing: 10,
+          mainAxisSpacing: 10,
+          childAspectRatio: cols == 2 ? 1.15 : 0.98,
+        ),
+        itemCount: buttons.length,
+        itemBuilder: (_, idx) {
+          final btn = buttons[idx];
+          final isChecked = controller.isItemSelectedForDelete(btn.id);
+          return Column(
+            children: [
+              Expanded(
+                child: GestureDetector(
+                  onTap: () => controller.toggleSelectionForDelete(btn.id),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      _buildButtonPadGraphic(
+                        isPlaying: false,
+                        isHighlighted: isChecked,
+                        normalAssetPath: btn.normalAssetPath,
+                        activeAssetPath: btn.activeAssetPath,
+                      ),
+                      _buildSelectionCheckboxBadge(isChecked),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 4),
+              _buildSingleLineButtonTitle(
+                title: btn.title,
+                onDoubleTap: () => _openButtonSettings(btn),
+              ),
+            ],
+          );
+        },
+      );
+    }
+
+    final keys = List.generate(buttons.length, (_) => GlobalKey());
+
+    String? hitTestButtonId(Offset globalPos) {
+      for (int i = 0; i < keys.length; i++) {
+        final ctx = keys[i].currentContext;
+        if (ctx == null) continue;
+        final box = ctx.findRenderObject() as RenderBox?;
+        if (box == null || !box.hasSize) continue;
+        final rect = box.localToGlobal(Offset.zero) & box.size;
+        if (rect.contains(globalPos)) {
+          return buttons[i].id;
+        }
+      }
+      return null;
+    }
+
+    return Listener(
+      behavior: HitTestBehavior.opaque,
+      onPointerDown: (e) => controller.handleDjPointerMove(
+        e.pointer,
+        hitTestButtonId(e.position),
+      ),
+      onPointerMove: (e) => controller.handleDjPointerMove(
+        e.pointer,
+        hitTestButtonId(e.position),
+      ),
+      onPointerUp: (e) => controller.handleDjPointerEnd(e.pointer),
+      onPointerCancel: (e) => controller.handleDjPointerEnd(e.pointer),
+      child: GridView.builder(
+        padding: const EdgeInsets.fromLTRB(10, 6, 10, 24),
+        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: cols,
+          crossAxisSpacing: 10,
+          mainAxisSpacing: 10,
+          childAspectRatio: cols == 2 ? 1.15 : 0.98,
+        ),
+        itemCount: buttons.length,
+        itemBuilder: (_, idx) {
+          final btn = buttons[idx];
+          final isPlaying = controller.activeButtonIds.contains(btn.id);
+          return Column(
+            children: [
+              Expanded(
+                child: SizedBox.expand(
+                  key: keys[idx],
+                  child: _buildButtonPadGraphic(
+                    isPlaying: isPlaying,
+                    isHighlighted: false,
+                    normalAssetPath: btn.normalAssetPath,
+                    activeAssetPath: btn.activeAssetPath,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 4),
+              _buildSingleLineButtonTitle(
+                title: btn.title,
+                onDoubleTap: () => _openButtonSettings(btn),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildStandardButtonsGrid() {
+    final buttons = controller.currentLabel.buttons;
+    final cols = controller.currentLabel.gridColumns;
+    final isSelDel = controller.isSelectionDeleteMode;
+
+    return GridView.builder(
+      padding: const EdgeInsets.fromLTRB(10, 6, 10, 24),
+      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: cols,
+        crossAxisSpacing: 10,
+        mainAxisSpacing: 10,
+        childAspectRatio: cols == 2 ? 1.15 : 0.98,
+      ),
+      itemCount: buttons.length,
+      itemBuilder: (_, idx) {
+        final btn = buttons[idx];
+        final isPlaying = controller.activeButtonIds.contains(btn.id);
+        final isChecked = controller.isItemSelectedForDelete(btn.id);
+
+        Widget buildTile({bool isHighlighted = false, bool dragging = false}) {
+          return Column(
+            children: [
+              Expanded(
+                child: Opacity(
+                  opacity: dragging ? 0.85 : 1.0,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      _buildButtonPadGraphic(
+                        isPlaying: isPlaying,
+                        isHighlighted: isHighlighted || (isSelDel && isChecked),
+                        normalAssetPath: btn.normalAssetPath,
+                        activeAssetPath: btn.activeAssetPath,
+                      ),
+                      if (isSelDel) _buildSelectionCheckboxBadge(isChecked),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 4),
+              _buildSingleLineButtonTitle(
+                title: btn.title,
+                onDoubleTap: () => _openButtonSettings(btn),
+              ),
+            ],
+          );
+        }
+
+        if (isSelDel) {
+          return GestureDetector(
+            onTap: () => controller.toggleSelectionForDelete(btn.id),
+            child: buildTile(),
+          );
+        }
+
+        return DragTarget<int>(
+          onAcceptWithDetails: (details) =>
+              controller.moveOrSwapButton(details.data, idx),
+          builder: (_, candidateData, __) {
+            return LongPressDraggable<int>(
+              data: idx,
+              feedback: Material(
+                color: Colors.transparent,
+                child: SizedBox(
+                  width: 112,
+                  height: 112,
+                  child: buildTile(isHighlighted: true, dragging: true),
+                ),
+              ),
+              childWhenDragging: Opacity(opacity: 0.35, child: buildTile()),
+              child: GestureDetector(
+                onTap: () => controller.onButtonTapped(btn),
+                child: buildTile(isHighlighted: candidateData.isNotEmpty),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+}
+
+class _MarqueeSingleLineText extends StatefulWidget {
+  final String text;
+  const _MarqueeSingleLineText({required this.text});
+
+  @override
+  State<_MarqueeSingleLineText> createState() => _MarqueeSingleLineTextState();
+}
+
+class _MarqueeSingleLineTextState extends State<_MarqueeSingleLineText>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _animController;
+  double _singleWidth = 0;
+  double _containerWidth = 0;
+  static const double _gap = 36.0;
+  static const TextStyle _style = TextStyle(
+    fontSize: 11.5,
+    fontWeight: FontWeight.bold,
+    color: Colors.white,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _animController = AnimationController(vsync: this);
+  }
+
+  @override
+  void didUpdateWidget(covariant _MarqueeSingleLineText oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.text != widget.text) {
+      _singleWidth = 0;
+    }
+  }
+
+  void _syncAnimation(double containerWidth, double textWidth) {
+    final bool shouldScroll = textWidth > containerWidth + 1.0;
+    if (!shouldScroll) {
+      if (_animController.isAnimating) {
+        _animController.stop();
+        _animController.value = 0;
+      }
+      return;
+    }
+    final double loopDistance = textWidth + _gap;
+    final int durationMs = max<int>(2000, (loopDistance * 28).round());
+    final nextDur = Duration(milliseconds: durationMs);
+    if (_animController.duration != nextDur || !_animController.isAnimating) {
+      _animController.duration = nextDur;
+      _animController.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _animController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final maxW = constraints.maxWidth.isFinite ? constraints.maxWidth : 100.0;
+        final painter = TextPainter(
+          text: TextSpan(text: widget.text, style: _style),
+          maxLines: 1,
+          textDirection: TextDirection.ltr,
+        )..layout();
+        final textW = painter.width;
+        _singleWidth = textW;
+        _containerWidth = maxW;
+
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) {
+            _syncAnimation(_containerWidth, _singleWidth);
+          }
+        });
+
+        if (textW <= maxW + 1.0) {
+          return Center(
+            child: Text(
+              widget.text,
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.visible,
+              style: _style,
+            ),
+          );
+        }
+
+        final double loopDistance = textW + _gap;
+        return ClipRect(
+          child: AnimatedBuilder(
+            animation: _animController,
+            builder: (context, _) {
+              final dx = -_animController.value * loopDistance;
+              return OverflowBox(
+                alignment: Alignment.centerLeft,
+                minWidth: 0,
+                maxWidth: double.infinity,
+                child: Transform.translate(
+                  offset: Offset(dx, 0),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        widget.text,
+                        maxLines: 1,
+                        softWrap: false,
+                        style: _style,
+                      ),
+                      const SizedBox(width: _gap),
+                      Text(
+                        widget.text,
+                        maxLines: 1,
+                        softWrap: false,
+                        style: _style,
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _AlignedRangeBar extends StatefulWidget {
+  final String labelText;
+  final double startValue;
+  final double endValue;
+  final double minBound;
+  final double maxBound;
+  final double minGap;
+  final List<double>? initialWaveformBars;
+  final Future<List<double>> Function()? waveformLoader;
+  final String Function(double startVal, double endVal) summaryBuilder;
+  final void Function(double newStart, double newEnd, String activeThumb)
+      onChanged;
+  final void Function(double newStart, double newEnd, String activeThumb)?
+      onChangeEnd;
+
+  const _AlignedRangeBar({
+    required this.labelText,
+    required this.startValue,
+    required this.endValue,
+    required this.minBound,
+    required this.maxBound,
+    required this.minGap,
+    this.initialWaveformBars,
+    this.waveformLoader,
+    required this.summaryBuilder,
+    required this.onChanged,
+    this.onChangeEnd,
+  });
+
+  @override
+  State<_AlignedRangeBar> createState() => _AlignedRangeBarState();
+}
+
+class _AlignedRangeBarState extends State<_AlignedRangeBar> {
+  static const double _thumbRadius = 14.0;
+  List<double> _waveformBars = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.initialWaveformBars != null &&
+        widget.initialWaveformBars!.isNotEmpty) {
+      _waveformBars = widget.initialWaveformBars!;
+    } else {
+      _loadBars();
+    }
+  }
+
+  Future<void> _loadBars() async {
+    final loader = widget.waveformLoader;
+    if (loader == null) return;
+    final loaded = await loader();
+    if (mounted && loaded.isNotEmpty) {
+      setState(() => _waveformBars = loaded);
+    }
+  }
+
+  double _ratioToValue(double ratio) {
+    final span = max<double>(0.001, widget.maxBound - widget.minBound);
+    return widget.minBound + ratio.clamp(0.0, 1.0) * span;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final span = max<double>(0.001, widget.maxBound - widget.minBound);
+    final safeStart = widget.startValue
+        .clamp(widget.minBound, widget.maxBound - widget.minGap)
+        .toDouble();
+    final safeEnd = widget.endValue
+        .clamp(safeStart + widget.minGap, widget.maxBound)
+        .toDouble();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          widget.labelText,
+          style: const TextStyle(fontSize: 12, color: Colors.white70),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          widget.summaryBuilder(safeStart, safeEnd),
+          style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold),
+        ),
+        const SizedBox(height: 8),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final fullWidth = max<double>(40.0, constraints.maxWidth);
+            final trackWidth = max<double>(10.0, fullWidth - _thumbRadius * 2);
+            final startRatio = (safeStart - widget.minBound) / span;
+            final endRatio = (safeEnd - widget.minBound) / span;
+            final startCenterX = _thumbRadius + startRatio * trackWidth;
+            final endCenterX = _thumbRadius + endRatio * trackWidth;
+
+            void handleStartDrag(double localDx) {
+              final ratio = (localDx - _thumbRadius) / trackWidth;
+              final raw = _ratioToValue(ratio);
+              final nextStart = raw
+                  .clamp(widget.minBound, safeEnd - widget.minGap)
+                  .toDouble();
+              widget.onChanged(nextStart, safeEnd, 'start');
+            }
+
+            void handleEndDrag(double localDx) {
+              final ratio = (localDx - _thumbRadius) / trackWidth;
+              final raw = _ratioToValue(ratio);
+              final nextEnd = raw
+                  .clamp(safeStart + widget.minGap, widget.maxBound)
+                  .toDouble();
+              widget.onChanged(safeStart, nextEnd, 'end');
+            }
+
+            return SizedBox(
+              width: fullWidth,
+              child: Column(
+                children: [
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTapDown: (d) => handleStartDrag(d.localPosition.dx),
+                    onHorizontalDragStart: (d) =>
+                        handleStartDrag(d.localPosition.dx),
+                    onHorizontalDragUpdate: (d) =>
+                        handleStartDrag(d.localPosition.dx),
+                    onHorizontalDragEnd: (_) =>
+                        widget.onChangeEnd?.call(safeStart, safeEnd, 'start'),
+                    child: SizedBox(
+                      height: 30,
+                      width: fullWidth,
+                      child: Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          Positioned(
+                            left: startCenterX - _thumbRadius,
+                            top: 1,
+                            child: Container(
+                              width: _thumbRadius * 2,
+                              height: 26,
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF00F0FF),
+                                borderRadius: BorderRadius.circular(8),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: const Color(0xFF00F0FF)
+                                        .withOpacity(0.45),
+                                    blurRadius: 6,
+                                  ),
+                                ],
+                              ),
+                              alignment: Alignment.center,
+                              child: const Icon(
+                                Icons.arrow_downward_rounded,
+                                size: 17,
+                                color: Colors.black,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  SizedBox(
+                    height: 36,
+                    width: fullWidth,
+                    child: Stack(
+                      alignment: Alignment.centerLeft,
+                      children: [
+                        Positioned(
+                          left: _thumbRadius,
+                          right: _thumbRadius,
+                          top: 0,
+                          bottom: 0,
+                          child: CustomPaint(
+                            painter: _WaveformTrackPainter(
+                              bars: _waveformBars,
+                              startRatio: startRatio.clamp(0.0, 1.0),
+                              endRatio: endRatio.clamp(0.0, 1.0),
+                            ),
+                          ),
+                        ),
+                        Positioned(
+                          left: startCenterX - 1.0,
+                          top: 0,
+                          bottom: 0,
+                          child: Container(
+                            width: 2.0,
+                            color: const Color(0xFF00F0FF),
+                          ),
+                        ),
+                        Positioned(
+                          left: endCenterX - 1.0,
+                          top: 0,
+                          bottom: 0,
+                          child: Container(
+                            width: 2.0,
+                            color: const Color(0xFFFF2A85),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTapDown: (d) => handleEndDrag(d.localPosition.dx),
+                    onHorizontalDragStart: (d) =>
+                        handleEndDrag(d.localPosition.dx),
+                    onHorizontalDragUpdate: (d) =>
+                        handleEndDrag(d.localPosition.dx),
+                    onHorizontalDragEnd: (_) =>
+                        widget.onChangeEnd?.call(safeStart, safeEnd, 'end'),
+                    child: SizedBox(
+                      height: 30,
+                      width: fullWidth,
+                      child: Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          Positioned(
+                            left: endCenterX - _thumbRadius,
+                            top: 3,
+                            child: Container(
+                              width: _thumbRadius * 2,
+                              height: 26,
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFFF2A85),
+                                borderRadius: BorderRadius.circular(8),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: const Color(0xFFFF2A85)
+                                        .withOpacity(0.45),
+                                    blurRadius: 6,
+                                  ),
+                                ],
+                              ),
+                              alignment: Alignment.center,
+                              child: const Icon(
+                                Icons.arrow_upward_rounded,
+                                size: 17,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+      ],
+    );
+  }
+}
+
+class _WaveformTrackPainter extends CustomPainter {
+  final List<double> bars;
+  final double startRatio;
+  final double endRatio;
+
+  const _WaveformTrackPainter({
+    required this.bars,
+    required this.startRatio,
+    required this.endRatio,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final bgRect = RRect.fromRectAndRadius(
+      Offset.zero & size,
+      const Radius.circular(6),
+    );
+    final bgPaint = Paint()..color = Colors.white.withOpacity(0.08);
+    canvas.drawRRect(bgRect, bgPaint);
+
+    final selLeft = (startRatio * size.width).clamp(0.0, size.width);
+    final selRight = (endRatio * size.width).clamp(selLeft, size.width);
+    if (selRight > selLeft) {
+      final selRect = Rect.fromLTRB(selLeft, 0, selRight, size.height);
+      final selBgPaint = Paint()
+        ..color = const Color(0xFF00F0FF).withOpacity(0.14);
+      canvas.drawRect(selRect, selBgPaint);
+    }
+
+    // Center baseline
+    final centerY = size.height / 2;
+    final baselinePaint = Paint()
+      ..color = Colors.white24
+      ..strokeWidth = 1.0;
+    canvas.drawLine(
+      Offset(0, centerY),
+      Offset(size.width, centerY),
+      baselinePaint,
+    );
+
+    final effectiveBars = bars.isNotEmpty
+        ? bars
+        : List<double>.generate(
+            48,
+            (i) => (i % 7 == 0) ? 0.04 : (0.25 + 0.55 * sin(i * 0.7).abs()),
+          );
+
+    final count = effectiveBars.length;
+    final slotW = size.width / count;
+    final barW = max<double>(1.5, slotW * 0.62);
+
+    final activeSoundPaint = Paint()
+      ..color = const Color(0xFF00F0FF)
+      ..style = PaintingStyle.fill;
+    final inactiveSoundPaint = Paint()
+      ..color = Colors.white38
+      ..style = PaintingStyle.fill;
+    final silentPaint = Paint()
+      ..color = Colors.white12
+      ..style = PaintingStyle.fill;
+
+    for (int i = 0; i < count; i++) {
+      final ratio = (i + 0.5) / count;
+      final inRange = ratio >= startRatio && ratio <= endRatio;
+      final amp = effectiveBars[i].clamp(0.02, 1.0);
+      final isSilent = amp <= 0.06;
+      final barH = isSilent
+          ? 2.0
+          : max<double>(4.0, amp * (size.height - 6.0));
+      final cx = (i + 0.5) * slotW;
+      final rect = RRect.fromRectAndRadius(
+        Rect.fromCenter(
+          center: Offset(cx, centerY),
+          width: barW,
+          height: barH,
+        ),
+        const Radius.circular(1.5),
+      );
+      final paint = isSilent
+          ? silentPaint
+          : (inRange ? activeSoundPaint : inactiveSoundPaint);
+      canvas.drawRRect(rect, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _WaveformTrackPainter oldDelegate) {
+    return oldDelegate.startRatio != startRatio ||
+        oldDelegate.endRatio != endRatio ||
+        oldDelegate.bars != bars;
   }
 }

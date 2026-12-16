@@ -30,8 +30,10 @@ class BackgroundAudioService {
   }
 
   Future<void> enterBackground() async {
+    // Initialize only when the dedicated background button is pressed.
+    // Do not make app startup depend on Android audio-service initialization.
     if (!_initialized || _handler == null) {
-      throw StateError('Background audio service is not initialized.');
+      await init();
     }
     await _handler!.customAction('keepAlive');
     await _platform.invokeMethod<void>('moveTaskToBack');

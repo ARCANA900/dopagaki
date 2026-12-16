@@ -9,6 +9,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
+import 'background_audio_service.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -2883,41 +2884,26 @@ class MuseumController extends ChangeNotifier {
     notifyListeners();
   }
 
-  static const MethodChannel _backgroundPlaybackChannel =
-      MethodChannel('com.example.dopagaki/background_playback');
-
   Future<void> sendAppToBackground() async {
     // コンサートモード中はバックグラウンド継続しない
     if (_currentMode == PlayMode.concert) {
       await stopAllPlayback();
       return;
     }
-    // ライフサイクルの paused 通知より先にフラグを立て、停止処理との競合を防ぐ。
     _explicitBackgroundRequested = true;
     notifyListeners();
     try {
-      // 明示的なボタン操作のときだけ、Androidのメディア再生FGSを開始する。
-      await _backgroundPlaybackChannel.invokeMethod<bool>('startAndMoveToBackground');
-    } on PlatformException catch (e) {
-      debugPrint('バックグラウンド移行に失敗しました: ${e.message}');
+      await BackgroundAudioService.instance.enterBackground();
+    } catch (_) {
       _explicitBackgroundRequested = false;
       notifyListeners();
-    } on MissingPluginException catch (e) {
-      debugPrint('バックグラウンド再生サービスが見つかりません: $e');
-      _explicitBackgroundRequested = false;
-      notifyListeners();
+      rethrow;
     }
   }
 
   void onAppResumedFromBackground() {
-    if (_explicitBackgroundRequested) {
-      // アプリに戻ったら専用サービスを終了し、通常のライフサイクルに戻す。
-      unawaited(_backgroundPlaybackChannel.invokeMethod<void>('stopBackgroundService')
-          .catchError((Object e) {
-        debugPrint('バックグラウンドサービス終了エラー: $e');
-      }));
-    }
     _explicitBackgroundRequested = false;
+    unawaited(BackgroundAudioService.instance.leaveBackground());
     notifyListeners();
   }
 

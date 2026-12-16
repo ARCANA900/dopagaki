@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
+import 'background_audio_service.dart';
 import 'museum_controller.dart';
 
 void showCenterFrontNotice(
@@ -1020,8 +1021,9 @@ class GuideRuleListPage extends StatelessWidget {
   }
 }
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await BackgroundAudioService.instance.init();
   runApp(const DopagakiMuseumApp());
 }
 

@@ -2892,8 +2892,16 @@ class MuseumController extends ChangeNotifier {
     _explicitBackgroundRequested = true;
     notifyListeners();
     try {
-      await SystemNavigator.pop();
-    } catch (_) {}
+      const bgChannel = MethodChannel('com.example.app/background');
+      final moved = await bgChannel.invokeMethod<bool>('moveToBackground');
+      if (moved != true) {
+        await SystemNavigator.pop();
+      }
+    } catch (_) {
+      try {
+        await SystemNavigator.pop();
+      } catch (_) {}
+    }
   }
 
   void onAppResumedFromBackground() {

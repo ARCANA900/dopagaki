@@ -33,45 +33,88 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
 
-      - name: Install Android SDK 34
+      - name: Install Android SDK 35
         run: |
-          sdkmanager "platforms;android-34" "build-tools;34.0.0"
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
 
-      - name: Align Android Gradle settings
+      - name: Align Android Gradle and Kotlin versions
         shell: bash
         run: |
           python3 - <<'PY'
           from pathlib import Path
           import re
 
-          gradle_files = [
+          # Use versions compatible with Android API 35 and Kotlin metadata 1.9.
+          settings_files = [
+              Path("android/settings.gradle"),
+              Path("android/settings.gradle.kts"),
+          ]
+          for path in settings_files:
+              if not path.exists():
+                  continue
+              text = path.read_text()
+              text = re.sub(
+                  r'(?m)(id\s*["\']com\.android\.application["\']\s*version\s*["\'])[^"\']+(["\'])',
+                  r'\g<1>8.6.1\2',
+                  text,
+              )
+              text = re.sub(
+                  r'(?m)(id\s*["\']org\.jetbrains\.kotlin\.android["\']\s*version\s*["\'])[^"\']+(["\'])',
+                  r'\g<1>1.9.24\2',
+                  text,
+              )
+              path.write_text(text)
+
+          # Also handle older Flutter projects using buildscript/ext.kotlin_version.
+          root_gradle = Path("android/build.gradle")
+          if root_gradle.exists():
+              text = root_gradle.read_text()
+              text = re.sub(
+                  r'(?m)(ext\.kotlin_version\s*=\s*["\'])[^"\']+(["\'])',
+                  r'\g<1>1.9.24\2',
+                  text,
+              )
+              text = re.sub(
+                  r'(com\.android\.tools\.build:gradle:)[\d.]+',
+                  r'\g<1>8.6.1',
+                  text,
+              )
+              root_gradle.write_text(text)
+
+          # Set app compile/target SDK to 35, including Flutter variable syntax.
+          app_files = [
               Path("android/app/build.gradle"),
               Path("android/app/build.gradle.kts"),
           ]
-          for path in gradle_files:
+          for path in app_files:
               if not path.exists():
                   continue
               text = path.read_text()
               if path.suffix == ".kts":
-                  text = re.sub(r"compileSdk\s*=\s*\d+", "compileSdk = 34", text)
-                  text = re.sub(r"targetSdk\s*=\s*\d+", "targetSdk = 34", text)
+                  text = re.sub(r'(?m)compileSdk\s*=\s*.*', 'compileSdk = 35', text)
+                  text = re.sub(r'(?m)targetSdk\s*=\s*.*', 'targetSdk = 35', text)
               else:
-                  text = re.sub(r"compileSdk\s+\d+", "compileSdk 34", text)
-                  text = re.sub(r"targetSdk\s+\d+", "targetSdk 34", text)
+                  text = re.sub(r'(?m)compileSdkVersion\s+.*', 'compileSdkVersion 35', text)
+                  text = re.sub(r'(?m)compileSdk\s+.*', 'compileSdk 35', text)
+                  text = re.sub(r'(?m)targetSdkVersion\s+.*', 'targetSdkVersion 35', text)
+                  text = re.sub(r'(?m)targetSdk\s+.*', 'targetSdk 35', text)
               path.write_text(text)
 
-          settings = Path("android/settings.gradle")
-          settings_kts = Path("android/settings.gradle.kts")
-          for path in (settings, settings_kts):
+          # AGP 8.6.1 requires Gradle 8.7 or newer.
+          wrapper = Path("android/gradle/wrapper/gradle-wrapper.properties")
+          if wrapper.exists():
+              text = wrapper.read_text()
+              text = re.sub(
+                  r'(?m)^distributionUrl=.*$',
+                  'distributionUrl=https\\://services.gradle.org/distributions/gradle-8.7-all.zip',
+                  text,
+              )
+              wrapper.write_text(text)
+
+          print("Android Gradle configuration updated.")
+          for path in [*settings_files, root_gradle, *app_files, wrapper]:
               if path.exists():
-                  text = path.read_text()
-                  if "2.0.21" not in text:
-                      text = re.sub(
-                          r"(org.jetbrains.kotlin.android['\"]?\s*version\s*['\"])[^'\"]+",
-                          r"\g<1>2.0.21",
-                          text,
-                      )
-                  path.write_text(text)
+                  print(f"Updated file: {path}")
           PY
 
       - name: Configure Android background audio

@@ -23,7 +23,7 @@ class BackgroundAudioService {
         androidNotificationChannelId: 'com.example.dopagaki.audio',
         androidNotificationChannelName: 'ドパガキミュージアム再生',
         androidNotificationOngoing: true,
-        androidStopForegroundOnPause: false,
+        androidStopForegroundOnPause: true,
       ),
     );
     _initialized = true;
@@ -85,9 +85,4 @@ class _DopagakiKeepAliveHandler extends BaseAudioHandler {
     await super.onTaskRemoved();
   }
 
-  @override
-  Future<void> onStop() async {
-    _keepAlive = false;
-    await super.onStop();
-  }
 }

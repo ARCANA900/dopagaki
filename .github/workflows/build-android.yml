@@ -9,101 +9,89 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@v4
 
       - name: Set up Java
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: '17'
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
+          flutter-version: '3.24.0'
           channel: stable
-          flutter-version: "3.24.0"
 
-      - name: Scaffold Flutter project if android folder is missing
+      - name: Create Android platform if missing
+        shell: bash
         run: |
-          if [ ! -d "android" ]; then
+          if [ ! -d android ]; then
             flutter create . --org com.example.dopagaki --project-name dopagaki_museum
           fi
 
-      - name: Ensure Android SDK 34 is available
-        run: |
-          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
-          SDKMANAGER=$(find "$SDK_ROOT" -name "sdkmanager" -type f 2>/dev/null | head -n 1)
-          if [ -n "$SDKMANAGER" ]; then
-            yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses > /dev/null 2>&1 || true
-            "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "platforms;android-34" "build-tools;34.0.0" "platform-tools" || true
-          fi
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
 
-      - name: Install dependencies
+      - name: Install Android SDK 34
+        run: |
+          sdkmanager "platforms;android-34" "build-tools;34.0.0"
+
+      - name: Align Android Gradle settings
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          gradle_files = [
+              Path("android/app/build.gradle"),
+              Path("android/app/build.gradle.kts"),
+          ]
+          for path in gradle_files:
+              if not path.exists():
+                  continue
+              text = path.read_text()
+              if path.suffix == ".kts":
+                  text = re.sub(r"compileSdk\s*=\s*\d+", "compileSdk = 34", text)
+                  text = re.sub(r"targetSdk\s*=\s*\d+", "targetSdk = 34", text)
+              else:
+                  text = re.sub(r"compileSdk\s+\d+", "compileSdk 34", text)
+                  text = re.sub(r"targetSdk\s+\d+", "targetSdk 34", text)
+              path.write_text(text)
+
+          settings = Path("android/settings.gradle")
+          settings_kts = Path("android/settings.gradle.kts")
+          for path in (settings, settings_kts):
+              if path.exists():
+                  text = path.read_text()
+                  if "2.0.21" not in text:
+                      text = re.sub(
+                          r"(org.jetbrains.kotlin.android['\"]?\s*version\s*['\"])[^'\"]+",
+                          r"\g<1>2.0.21",
+                          text,
+                      )
+                  path.write_text(text)
+          PY
+
+      - name: Configure Android background audio
+        shell: bash
+        run: |
+          if [ ! -f setup_android_background.py ]; then
+            echo "setup_android_background.py was not found at the repository root."
+            exit 1
+          fi
+          python3 setup_android_background.py
+
+      - name: Get Flutter dependencies
         run: flutter pub get
 
-      - name: Align compileSdk to 34 and update Kotlin version
-        run: |
-          python3 - <<'EOF'
-          import os, pathlib, re
-
-          kotlin_ver = "2.0.21"
-          target_sdk = "34"
-
-          def patch_gradle_file(path: pathlib.Path):
-              text = path.read_text(encoding="utf-8")
-              text = re.sub(
-                  r"\bcompileSdk\s*=?\s*(?:flutter\.compileSdkVersion|\d+)",
-                  f"compileSdk = {target_sdk}",
-                  text,
-              )
-              text = re.sub(
-                  r"\btargetSdk\s*=?\s*(?:flutter\.targetSdkVersion|\d+)",
-                  f"targetSdk = {target_sdk}",
-                  text,
-              )
-              path.write_text(text, encoding="utf-8")
-
-          for rel in ["android/app/build.gradle", "android/app/build.gradle.kts"]:
-              p = pathlib.Path(rel)
-              if p.exists():
-                  patch_gradle_file(p)
-
-          pub_cache = pathlib.Path(os.environ.get("PUB_CACHE", pathlib.Path.home() / ".pub-cache"))
-          if pub_cache.exists():
-              for gradle_file in pub_cache.rglob("build.gradle*"):
-                  if gradle_file.is_file():
-                      try:
-                          patch_gradle_file(gradle_file)
-                      except Exception:
-                          pass
-
-          settings = pathlib.Path("android/settings.gradle")
-          if settings.exists():
-              text = settings.read_text(encoding="utf-8")
-              text = re.sub(
-                  r'(id\s+["\']org\.jetbrains\.kotlin\.android["\']\s+version\s+["\'])[^"\']+(["\'])',
-                  rf"\g<1>{kotlin_ver}\g<2>",
-                  text,
-              )
-              settings.write_text(text, encoding="utf-8")
-
-          root_gradle = pathlib.Path("android/build.gradle")
-          if root_gradle.exists():
-              text = root_gradle.read_text(encoding="utf-8")
-              text = re.sub(
-                  r'(ext\.kotlin_version\s*=\s*["\'])[^"\']+(["\'])',
-                  rf"\g<1>{kotlin_ver}\g<2>",
-                  text,
-              )
-              root_gradle.write_text(text, encoding="utf-8")
-          EOF
-
-      - name: Build Android Release APK
+      - name: Build release APK
         run: flutter build apk --release
 
-      - name: Upload APK artifact
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: dopagaki-museum-apk
+          name: dopagaki-museum-release-apk
           path: build/app/outputs/flutter-apk/app-release.apk
-          retention-days: 14
+          if-no-files-found: error

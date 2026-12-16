@@ -1227,9 +1227,19 @@ class MuseumController extends ChangeNotifier {
       _activeRevivalLabelId = initialRev.id;
     }
 
-    for (final c in _revivalClips) {
+    for (int i = 0; i < _revivalClips.length; i++) {
+      final c = _revivalClips[i];
       if (!_revivalLabels.any((l) => l.id == c.tabId)) {
-        c.tabId = _revivalLabels.first.id;
+        _revivalClips[i] = RevivalClipModel(
+          id: c.id,
+          title: c.title,
+          tabId: _revivalLabels.first.id,
+          events: c.events,
+          durationMs: c.durationMs,
+          createdAtEpochMs: c.createdAtEpochMs,
+          volume: c.volume,
+          isNew: c.isNew,
+        );
       }
     }
 

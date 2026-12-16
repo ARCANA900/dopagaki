@@ -2883,28 +2883,40 @@ class MuseumController extends ChangeNotifier {
     notifyListeners();
   }
 
+  static const MethodChannel _backgroundPlaybackChannel =
+      MethodChannel('com.example.dopagaki/background_playback');
+
   Future<void> sendAppToBackground() async {
     // コンサートモード中はバックグラウンド継続しない
     if (_currentMode == PlayMode.concert) {
       await stopAllPlayback();
       return;
     }
+    // ライフサイクルの paused 通知より先にフラグを立て、停止処理との競合を防ぐ。
     _explicitBackgroundRequested = true;
     notifyListeners();
     try {
-      const bgChannel = MethodChannel('com.example.app/background');
-      final moved = await bgChannel.invokeMethod<bool>('moveToBackground');
-      if (moved != true) {
-        await SystemNavigator.pop();
-      }
-    } catch (_) {
-      try {
-        await SystemNavigator.pop();
-      } catch (_) {}
+      // 明示的なボタン操作のときだけ、Androidのメディア再生FGSを開始する。
+      await _backgroundPlaybackChannel.invokeMethod<bool>('startAndMoveToBackground');
+    } on PlatformException catch (e) {
+      debugPrint('バックグラウンド移行に失敗しました: ${e.message}');
+      _explicitBackgroundRequested = false;
+      notifyListeners();
+    } on MissingPluginException catch (e) {
+      debugPrint('バックグラウンド再生サービスが見つかりません: $e');
+      _explicitBackgroundRequested = false;
+      notifyListeners();
     }
   }
 
   void onAppResumedFromBackground() {
+    if (_explicitBackgroundRequested) {
+      // アプリに戻ったら専用サービスを終了し、通常のライフサイクルに戻す。
+      unawaited(_backgroundPlaybackChannel.invokeMethod<void>('stopBackgroundService')
+          .catchError((Object e) {
+        debugPrint('バックグラウンドサービス終了エラー: $e');
+      }));
+    }
     _explicitBackgroundRequested = false;
     notifyListeners();
   }

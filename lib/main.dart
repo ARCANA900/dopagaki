@@ -5250,9 +5250,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
                   minimumSize: const Size(0, 30),
                 ),
-                onPressed: () {
-                    unawaited(controller.sendAppToBackground());
-                  },
+                onPressed: () => unawaited(controller.sendAppToBackground()),
                 icon: const Icon(Icons.nights_stay_outlined, size: 12),
                 label: const Text(
                   'バックグラウンド',

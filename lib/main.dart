@@ -2427,6 +2427,69 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     );
   }
 
+  Widget _buildAutoTimerBar() {
+    final pattern = controller.autoTimerPattern;
+    final interval = controller.autoIntervalSec;
+    final playToEnd = controller.autoTimerPlayToEnd;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+      color: const Color(0xFF171725).withOpacity(0.92),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: const Color(0xFF00F0FF),
+                side: const BorderSide(color: Color(0xFF00F0FF)),
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                minimumSize: const Size(0, 32),
+              ),
+              onPressed: () => unawaited(controller.cycleAutoTimerPattern()),
+              icon: Icon(_autoTimerPatternIcon(pattern), size: 15),
+              label: Text(_autoTimerPatternLabel(pattern), style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+            ),
+            const SizedBox(width: 8),
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: playToEnd ? const Color(0xFFFFD166) : Colors.white70,
+                side: BorderSide(color: playToEnd ? const Color(0xFFFFD166) : Colors.white38),
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                minimumSize: const Size(0, 32),
+              ),
+              onPressed: () => unawaited(controller.toggleAutoTimerPlayToEnd()),
+              icon: Icon(playToEnd ? Icons.repeat_on : Icons.timer_outlined, size: 15),
+              label: Text(playToEnd ? '終了位置まで再生' : '自動間隔', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+            ),
+            if (!playToEnd) ...[
+              const SizedBox(width: 5),
+              PopupMenuButton<int>(
+                initialValue: interval,
+                tooltip: '自動再生の間隔',
+                onSelected: (value) => unawaited(controller.setAutoIntervalSec(value)),
+                itemBuilder: (context) => [3, 5, 10, 15, 20, 30, 60, 120]
+                    .map((value) => PopupMenuItem<int>(
+                          value: value,
+                          child: Text('$value秒'),
+                        ))
+                    .toList(),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
+                  decoration: BoxDecoration(
+                    border: Border.all(color: Colors.white38),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text('$interval秒', style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
   String _autoTimerPatternLabel(AutoTimerPattern pattern) {
     switch (pattern) {
       case AutoTimerPattern.random:

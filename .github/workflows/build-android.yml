@@ -81,7 +81,7 @@ jobs:
               )
               root_gradle.write_text(text)
 
-          # Set app compile/target SDK to 35, including Flutter variable syntax.
+          # Set app compile/target SDK to 35 and min SDK to 24 (FFmpeg audio plugin requirement).
           app_files = [
               Path("android/app/build.gradle"),
               Path("android/app/build.gradle.kts"),
@@ -93,11 +93,14 @@ jobs:
               if path.suffix == ".kts":
                   text = re.sub(r'(?m)compileSdk\s*=\s*.*', 'compileSdk = 35', text)
                   text = re.sub(r'(?m)targetSdk\s*=\s*.*', 'targetSdk = 35', text)
+                  text = re.sub(r'(?m)minSdk\s*=\s*.*', 'minSdk = 24', text)
               else:
                   text = re.sub(r'(?m)compileSdkVersion\s+.*', 'compileSdkVersion 35', text)
                   text = re.sub(r'(?m)compileSdk\s+.*', 'compileSdk 35', text)
                   text = re.sub(r'(?m)targetSdkVersion\s+.*', 'targetSdkVersion 35', text)
                   text = re.sub(r'(?m)targetSdk\s+.*', 'targetSdk 35', text)
+                  text = re.sub(r'(?m)minSdkVersion\s+.*', 'minSdkVersion 24', text)
+                  text = re.sub(r'(?m)minSdk\s+.*', 'minSdk 24', text)
               path.write_text(text)
 
           # AGP 8.6.1 requires Gradle 8.7 or newer.

@@ -13,10 +13,6 @@ dependencies:
   just_audio: ^0.9.40
   shared_preferences: ^2.3.3
   vibration: ^2.0.0
-  audio_service: ^0.18.17
-  audio_session: ^0.1.21
-  path_provider: ^2.1.5
-  ffmpeg_kit_flutter_new_audio: ^2.5.2
 
 dev_dependencies:
   flutter_test:
@@ -29,3 +25,4 @@ flutter:
     - assets/audio/
     - assets/audio/cat/
     - assets/images/
+    

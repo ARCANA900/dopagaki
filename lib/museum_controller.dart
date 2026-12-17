@@ -1012,9 +1012,9 @@ class MuseumController extends ChangeNotifier {
       return _activeConcertPack?.mainImageAsset ?? 'concert_main.png';
     }
     if (tabHasCatTag(currentLabel.name)) {
-      return 'assets/images/bg_cat_tile.png';
+      return 'assets/images/bg_cat.png';
     }
-    return 'assets/images/bg_museum_main.png';
+    return 'assets/images/bg_main.png';
   }
 
   int get totalRecordedTimelineMs {
@@ -1420,7 +1420,7 @@ class MuseumController extends ChangeNotifier {
     _concertPacks[pack1.concertId] = pack1;
   }
 
-  Future<void> _saveState() async {
+  Future<void> _saveState({bool throwOnFailure = false}) async {
     final prefs = await SharedPreferences.getInstance();
     final payload = {
       'appLanguage': _appLanguage.name,
@@ -1446,7 +1446,10 @@ class MuseumController extends ChangeNotifier {
       'activeConcertId': _activeConcertId,
       'concertStageVisible': _concertStageVisible,
     };
-    await prefs.setString(_storageKey, jsonEncode(payload));
+    final saved = await prefs.setString(_storageKey, jsonEncode(payload));
+    if (!saved && throwOnFailure) {
+      throw StateError('アプリデータの保存に失敗しました。');
+    }
   }
 
   Future<void> _cleanupExpiredConcertTickets() async {
@@ -2972,8 +2975,34 @@ class MuseumController extends ChangeNotifier {
 
     _revivalClips.insert(0, clip);
     _activeRevivalLabelId = resolvedTabId;
+    try {
+      await _saveState(throwOnFailure: true);
+    } catch (_) {
+      _revivalClips.removeWhere((savedClip) => savedClip.id == clipId);
+      if (audioFilePath.isNotEmpty) {
+        try {
+          final generatedFile = File(audioFilePath);
+          if (await generatedFile.exists()) {
+            await generatedFile.delete();
+          }
+        } catch (_) {}
+      }
+      rethrow;
+    }
+
+    // クリップの永続保存が完了した場合に限り、元の録音データを解放する。
+    _recordingSecTimer?.cancel();
+    _recordingSecTimer = null;
+    _isRecordingBuffer = false;
+    _recordedEvents.clear();
+    _recordingOpenEventIndexes.clear();
+    _recordingDjEventIndexes.clear();
+    _recordingMultiEventIndexes.clear();
+    _recordedBufferSec = 0;
+    _lastRecordedTimelineMs = 0;
+    _recordingStartedAt = null;
+    _recordingAutoStopped = false;
     notifyListeners();
-    await _saveState();
     return clip;
   }
 
@@ -3010,19 +3039,24 @@ class MuseumController extends ChangeNotifier {
     notifyListeners();
 
     final mixedAudioPath = clip.audioFilePath;
+    bool mixedAudioStarted = false;
     if (mixedAudioPath != null && await File(mixedAudioPath).exists()) {
       final player = _clipPlayers.first;
       try {
         await player.setFilePath(mixedAudioPath);
         await player.setVolume(clip.volume.clamp(0.0, 1.0));
-        await player.play();
+        unawaited(player.play());
+        mixedAudioStarted = true;
       } catch (_) {
-        _playingRevivalClipId = null;
-        notifyListeners();
-        return;
+        // MP3再生に失敗した場合は、保存済みイベントから再生する。
+        try {
+          await player.stop();
+        } catch (_) {}
       }
-    } else {
-      // Backward compatibility for clips saved by older app versions.
+    }
+
+    if (!mixedAudioStarted) {
+      // MP3がない場合や再生に失敗した場合のイベント再生。
       int playerCursor = 0;
       for (final ev in clip.events) {
         final targetPlayer = _clipPlayers[playerCursor % _clipPlayers.length];

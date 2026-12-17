@@ -2854,7 +2854,7 @@ class MuseumController extends ChangeNotifier {
 
       final session = await FFmpegKit.execute(command.toString());
       final returnCode = await session.getReturnCode();
-      if (!ReturnCode.isSuccess(returnCode) ||
+      if (returnCode?.isValueSuccess() != true ||
           !await outputFile.exists() ||
           await outputFile.length() < 128) {
         final logs = await session.getOutput();

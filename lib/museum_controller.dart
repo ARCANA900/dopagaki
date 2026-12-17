@@ -19,6 +19,22 @@ enum AutoTimerPattern { random, sequential, singleRepeat }
 
 enum DjButtonPlayType { hold, timed }
 
+class _DjPlaybackEntry {
+  final AudioPlayer player;
+  final String buttonId;
+  final int? pointerId;
+  final bool isHold;
+  Timer? timer;
+  StreamSubscription<PlayerState>? completionSub;
+
+  _DjPlaybackEntry({
+    required this.player,
+    required this.buttonId,
+    required this.pointerId,
+    required this.isHold,
+  });
+}
+
 enum CostumeCategory { voice, song }
 
 enum AppLanguage { ja, en, zhHans, zhHant }
@@ -77,8 +93,8 @@ class SoundButtonModel {
     this.rangeStartMs = 0,
     this.rangeEndMs,
     this.volume = 1.0,
-    this.djPlayType = DjButtonPlayType.hold,
-    this.djTouchDurationMs = 1500,
+    this.djPlayType = DjButtonPlayType.timed,
+    this.djTouchDurationMs = 60000,
     this.costumeId,
     this.normalAssetPath,
     this.activeAssetPath,
@@ -105,9 +121,14 @@ class SoundButtonModel {
 
   factory SoundButtonModel.fromJson(Map<String, dynamic> json) {
     final rawType = json['djPlayType'] as String?;
-    final parsedType = rawType == DjButtonPlayType.timed.name
-        ? DjButtonPlayType.timed
-        : DjButtonPlayType.hold;
+    final parsedType = rawType == DjButtonPlayType.hold.name
+        ? DjButtonPlayType.hold
+        : DjButtonPlayType.timed;
+    final parsedStartMs = json['rangeStartMs'] as int? ?? 0;
+    final parsedEndMs = json['rangeEndMs'] as int? ??
+        json['durationMs'] as int? ?? 60000;
+    final parsedTouchDurationMs = json['djTouchDurationMs'] as int? ??
+        max<int>(100, parsedEndMs - parsedStartMs);
     return SoundButtonModel(
       id: json['id'] as String,
       title: json['title'] as String,
@@ -115,11 +136,11 @@ class SoundButtonModel {
       isAsset: json['isAsset'] as bool? ?? false,
       durationMs: json['durationMs'] as int?,
       dopagakiRandom: json['dopagakiRandom'] as bool? ?? false,
-      rangeStartMs: json['rangeStartMs'] as int? ?? 0,
+      rangeStartMs: parsedStartMs,
       rangeEndMs: json['rangeEndMs'] as int?,
       volume: (json['volume'] as num?)?.toDouble() ?? 1.0,
       djPlayType: parsedType,
-      djTouchDurationMs: json['djTouchDurationMs'] as int? ?? 1500,
+      djTouchDurationMs: parsedTouchDurationMs.clamp(100, 60000).toInt(),
       costumeId: json['costumeId'] as String?,
       normalAssetPath: json['normalAssetPath'] as String?,
       activeAssetPath: json['activeAssetPath'] as String?,
@@ -592,11 +613,11 @@ class MuseumController extends ChangeNotifier {
   final List<AudioPlayer> _multiPlayers =
       List.generate(maxConcurrentMultiPlayers, (_) => AudioPlayer());
   final List<AudioPlayer> _clipPlayers = List.generate(4, (_) => AudioPlayer());
-  final List<AudioPlayer> _djTimedPlayers = List.generate(6, (_) => AudioPlayer());
-  final Map<int, AudioPlayer> _djHoldPlayersByPointer = {};
+  final List<_DjPlaybackEntry> _djActivePlaybacks = [];
+  final Map<int, _DjPlaybackEntry> _djHoldPlayersByPointer = {};
   final Map<int, String> _djActiveButtonByPointer = {};
-  final Map<int, Timer> _djTimedTimers = {};
-  int _djTimedTokenSeq = 0;
+  int? _lastSavedClipStartMs;
+  int? _lastSavedClipEndMs;
 
   final Map<String, List<double>> _waveformCache = {};
 
@@ -1905,8 +1926,8 @@ class MuseumController extends ChangeNotifier {
     required int rangeStartMs,
     int? rangeEndMs,
     required double volume,
-    DjButtonPlayType djPlayType = DjButtonPlayType.hold,
-    int djTouchDurationMs = 1500,
+    DjButtonPlayType djPlayType = DjButtonPlayType.timed,
+    int djTouchDurationMs = 60000,
     String? costumeId,
     String? normalAssetPath,
     String? activeAssetPath,
@@ -2346,7 +2367,7 @@ class MuseumController extends ChangeNotifier {
           ? (rangeRemainMs != null
               ? min<int>(btn.djTouchDurationMs, rangeRemainMs)
               : btn.djTouchDurationMs)
-          : rangeRemainMs;
+          : null;
       _recordTriggerEvent(
         title: btn.title,
         filePath: btn.filePath,
@@ -2407,6 +2428,55 @@ class MuseumController extends ChangeNotifier {
     }
   }
 
+  _DjPlaybackEntry _reserveDjPlayback({
+    required String buttonId,
+    required bool isHold,
+    int? pointerId,
+  }) {
+    // DJの定時再生・ホールド再生を共通の5枠で管理する。
+    // 6件目は最も古い再生を終了して新しい再生を開始する。
+    if (_djActivePlaybacks.length >= maxConcurrentMultiPlayers) {
+      _removeDjPlayback(_djActivePlaybacks.first);
+    }
+
+    final entry = _DjPlaybackEntry(
+      player: AudioPlayer(),
+      buttonId: buttonId,
+      pointerId: pointerId,
+      isHold: isHold,
+    );
+    _djActivePlaybacks.add(entry);
+    if (pointerId != null && isHold) {
+      _djHoldPlayersByPointer[pointerId] = entry;
+    }
+    _recomputeActiveDjButtons();
+    return entry;
+  }
+
+  bool _isDjPlaybackActive(_DjPlaybackEntry entry) =>
+      _djActivePlaybacks.contains(entry);
+
+  void _removeDjPlayback(_DjPlaybackEntry entry) {
+    if (!_djActivePlaybacks.remove(entry)) return;
+    entry.timer?.cancel();
+    entry.completionSub?.cancel();
+    final pointerId = entry.pointerId;
+    if (pointerId != null &&
+        identical(_djHoldPlayersByPointer[pointerId], entry)) {
+      _djHoldPlayersByPointer.remove(pointerId);
+    }
+    _recomputeActiveDjButtons();
+    notifyListeners();
+    unawaited(() async {
+      try {
+        await entry.player.stop();
+      } catch (_) {}
+      try {
+        await entry.player.dispose();
+      } catch (_) {}
+    }());
+  }
+
   Future<void> _startDjHoldPlayback({
     required int pointerId,
     required String buttonId,
@@ -2416,61 +2486,46 @@ class MuseumController extends ChangeNotifier {
     required double volume,
     int? maxDurationMs,
   }) async {
-    final oldPlayer = _djHoldPlayersByPointer.remove(pointerId);
-    if (oldPlayer != null) {
-      try {
-        await oldPlayer.stop();
-        await oldPlayer.dispose();
-      } catch (_) {}
-    }
-
-    final player = AudioPlayer();
-    _djHoldPlayersByPointer[pointerId] = player;
-    _activeButtonIds.add(buttonId);
-
+    final entry = _reserveDjPlayback(
+      buttonId: buttonId,
+      isHold: true,
+      pointerId: pointerId,
+    );
     try {
-      if (isAsset) {
-        await player.setAsset(filePath);
-      } else {
-        await player.setFilePath(filePath);
-      }
-      await player.setVolume(volume.clamp(0.0, 1.0));
-      if (seekMs > 0) {
-        await player.seek(Duration(milliseconds: seekMs));
-      }
-      await player.play();
-
-      if (maxDurationMs != null && maxDurationMs > 0) {
-        Timer(Duration(milliseconds: maxDurationMs), () {
-          if (_djActiveButtonByPointer[pointerId] == buttonId) {
-            handleDjPointerEnd(pointerId);
-          }
-        });
-      }
+      await entry.player.setLoopMode(LoopMode.one);
+      if (!_isDjPlaybackActive(entry)) return;
+      final childSource = isAsset
+          ? AudioSource.asset(filePath)
+          : AudioSource.file(filePath);
+      await entry.player.setAudioSource(
+        ClippingAudioSource(
+          child: childSource,
+          start: Duration(milliseconds: max<int>(0, seekMs)),
+          end: maxDurationMs != null && maxDurationMs > 0
+              ? Duration(milliseconds: seekMs + maxDurationMs)
+              : null,
+        ),
+      );
+      if (!_isDjPlaybackActive(entry)) return;
+      await entry.player.setVolume(volume.clamp(0.0, 1.0));
+      if (!_isDjPlaybackActive(entry)) return;
+      await entry.player.play();
     } catch (_) {
-      _djHoldPlayersByPointer.remove(pointerId);
-      _recomputeActiveDjButtons();
-      notifyListeners();
+      _removeDjPlayback(entry);
     }
   }
 
   void _stopDjHoldForPointer(int pointerId, String buttonId) {
-    final player = _djHoldPlayersByPointer.remove(pointerId);
-    if (player != null) {
-      unawaited(() async {
-        try {
-          await player.stop();
-          await player.dispose();
-        } catch (_) {}
-      }());
+    final entry = _djHoldPlayersByPointer[pointerId];
+    if (entry != null && entry.isHold && entry.buttonId == buttonId) {
+      _removeDjPlayback(entry);
     }
-    _recomputeActiveDjButtons();
   }
 
   void _recomputeActiveDjButtons() {
-    _activeButtonIds.removeWhere(
-      (id) => !_djActiveButtonByPointer.values.contains(id),
-    );
+    _activeButtonIds
+      ..clear()
+      ..addAll(_djActivePlaybacks.map((entry) => entry.buttonId));
   }
 
   Future<void> _startDjTimedPlayback({
@@ -2481,33 +2536,37 @@ class MuseumController extends ChangeNotifier {
     required double volume,
     required int durationMs,
   }) async {
-    final token = ++_djTimedTokenSeq;
-    final player = _djTimedPlayers[token % _djTimedPlayers.length];
-    _activeButtonIds.add(buttonId);
-
+    final entry = _reserveDjPlayback(
+      buttonId: buttonId,
+      isHold: false,
+    );
     try {
-      await player.stop();
+      await entry.player.setLoopMode(LoopMode.off);
+      if (!_isDjPlaybackActive(entry)) return;
       if (isAsset) {
-        await player.setAsset(filePath);
+        await entry.player.setAsset(filePath);
       } else {
-        await player.setFilePath(filePath);
+        await entry.player.setFilePath(filePath);
       }
-      await player.setVolume(volume.clamp(0.0, 1.0));
+      if (!_isDjPlaybackActive(entry)) return;
+      await entry.player.setVolume(volume.clamp(0.0, 1.0));
       if (seekMs > 0) {
-        await player.seek(Duration(milliseconds: seekMs));
+        await entry.player.seek(Duration(milliseconds: seekMs));
       }
-      await player.play();
-
-      final timer = Timer(Duration(milliseconds: durationMs), () {
-        _djTimedTimers.remove(token);
-        unawaited(player.stop());
-        _activeButtonIds.remove(buttonId);
-        notifyListeners();
+      if (!_isDjPlaybackActive(entry)) return;
+      entry.completionSub = entry.player.playerStateStream.listen((state) {
+        if (state.processingState == ProcessingState.completed) {
+          _removeDjPlayback(entry);
+        }
       });
-      _djTimedTimers[token] = timer;
+      entry.timer = Timer(Duration(milliseconds: durationMs), () {
+        _removeDjPlayback(entry);
+      });
+      unawaited(entry.player.play().catchError((_) {
+        _removeDjPlayback(entry);
+      }));
     } catch (_) {
-      _activeButtonIds.remove(buttonId);
-      notifyListeners();
+      _removeDjPlayback(entry);
     }
   }
 
@@ -2632,6 +2691,8 @@ class MuseumController extends ChangeNotifier {
     _recordingOpenEventIndexes.clear();
     _recordingDjEventIndexes.clear();
     _recordingMultiEventIndexes.clear();
+    _lastSavedClipStartMs = null;
+    _lastSavedClipEndMs = null;
     notifyListeners();
   }
 
@@ -2795,6 +2856,10 @@ class MuseumController extends ChangeNotifier {
     _clipPlaybackTimers.add(masterStop);
   }
 
+  bool isDuplicateRecordedClipRange(int startMs, int endMs) {
+    return _lastSavedClipStartMs == startMs && _lastSavedClipEndMs == endMs;
+  }
+
   Future<RevivalClipModel?> createClipFromRecordedEvents({
     String? customTitle,
     String? targetTabId,
@@ -2809,6 +2874,7 @@ class MuseumController extends ChangeNotifier {
     final int endMs = (clipEndOffsetMs ?? maxAllowedEnd)
         .clamp(startMs + 100, maxAllowedEnd);
     final int spanMs = max<int>(100, endMs - startMs);
+    if (isDuplicateRecordedClipRange(startMs, endMs)) return null;
 
     final slicedEvents = <RecordedTriggerEvent>[];
     for (final ev in _recordedEvents) {
@@ -2872,6 +2938,8 @@ class MuseumController extends ChangeNotifier {
     );
 
     _revivalClips.insert(0, clip);
+    _lastSavedClipStartMs = startMs;
+    _lastSavedClipEndMs = endMs;
     _activeRevivalLabelId = resolvedTabId;
     notifyListeners();
     await _saveState();
@@ -3071,18 +3139,16 @@ class MuseumController extends ChangeNotifier {
     _concertOnButtonIds.clear();
     _playingRevivalClipId = null;
 
-    for (final timer in _djTimedTimers.values) {
-      timer.cancel();
-    }
-    _djTimedTimers.clear();
     _djActiveButtonByPointer.clear();
-
-    final holdPlayers = _djHoldPlayersByPointer.values.toList();
+    final djEntries = _djActivePlaybacks.toList();
+    _djActivePlaybacks.clear();
     _djHoldPlayersByPointer.clear();
-    for (final hp in holdPlayers) {
+    for (final entry in djEntries) {
+      entry.timer?.cancel();
+      await entry.completionSub?.cancel();
       try {
-        await hp.stop();
-        await hp.dispose();
+        await entry.player.stop();
+        await entry.player.dispose();
       } catch (_) {}
     }
 
@@ -3101,11 +3167,6 @@ class MuseumController extends ChangeNotifier {
       } catch (_) {}
     }
     for (final p in _clipPlayers) {
-      try {
-        await p.stop();
-      } catch (_) {}
-    }
-    for (final p in _djTimedPlayers) {
       try {
         await p.stop();
       } catch (_) {}
@@ -3155,15 +3216,15 @@ class MuseumController extends ChangeNotifier {
     for (final sub in _previewSubs) {
       sub.cancel();
     }
-    for (final t in _djTimedTimers.values) {
-      t.cancel();
-    }
     for (final t in _clipPlaybackTimers) {
       t.cancel();
     }
-    for (final hp in _djHoldPlayersByPointer.values) {
-      unawaited(hp.dispose());
+    for (final entry in _djActivePlaybacks) {
+      entry.timer?.cancel();
+      unawaited(entry.completionSub?.cancel());
+      unawaited(entry.player.dispose());
     }
+    _djActivePlaybacks.clear();
     _djHoldPlayersByPointer.clear();
 
     unawaited(_singlePlayer.dispose());
@@ -3172,9 +3233,6 @@ class MuseumController extends ChangeNotifier {
       unawaited(p.dispose());
     }
     for (final p in _clipPlayers) {
-      unawaited(p.dispose());
-    }
-    for (final p in _djTimedPlayers) {
       unawaited(p.dispose());
     }
     super.dispose();

@@ -3634,7 +3634,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
         seekMs: startMs,
         initialVolume: 1.0,
         showDjTimedSwitch: isDj,
-        initialDjPlayType: DjButtonPlayType.hold,
+        initialDjPlayType: DjButtonPlayType.timed,
         onSave: (vol, djPlayType) async {
           await controller.placeButtonInCurrentLabel(
             candidate: candidate!,
@@ -3644,7 +3644,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
             rangeEndMs: endMs,
             volume: vol,
             djPlayType: isDj ? djPlayType : DjButtonPlayType.hold,
-            djTouchDurationMs: 1500,
+            djTouchDurationMs: max<int>(100, endMs - startMs),
             costumeId: costume.id,
             normalAssetPath: costume.normalAssetPath,
             activeAssetPath: costume.activeAssetPath,
@@ -3668,8 +3668,8 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       initialEndSec: timelineMaxSec,
       maxSec: timelineMaxSec,
       initialVolume: 1.0,
-      initialDjPlayType: DjButtonPlayType.hold,
-      initialDjTouchDurationMs: 1500,
+      initialDjPlayType: DjButtonPlayType.timed,
+      initialDjTouchDurationMs: max<int>(100, fileDurationMs),
       onSave: (
         title,
         dopagakiRandom,
@@ -4493,6 +4493,13 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                   onPressed: () async {
                     final int sMs = (clipStartSec * 1000).round();
                     final int eMs = (clipEndSec * 1000).round();
+                    if (controller.isDuplicateRecordedClipRange(sMs, eMs)) {
+                      _showBriefToast(
+                        '同じ開始・終了位置のクリップは連続保存できません',
+                        seconds: 3,
+                      );
+                      return;
+                    }
 
                     previewDebounce?.cancel();
                     await controller.stopRecordedTimelinePreview();
@@ -6563,10 +6570,23 @@ class _AlignedRangeBarState extends State<_AlignedRangeBar> {
   @override
   void initState() {
     super.initState();
+    _applyWaveformSource();
+  }
+
+  @override
+  void didUpdateWidget(covariant _AlignedRangeBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialWaveformBars != widget.initialWaveformBars) {
+      _applyWaveformSource();
+    }
+  }
+
+  void _applyWaveformSource() {
     if (widget.initialWaveformBars != null &&
         widget.initialWaveformBars!.isNotEmpty) {
       _waveformBars = widget.initialWaveformBars!;
     } else {
+      _waveformBars = const [];
       _loadBars();
     }
   }
@@ -6696,6 +6716,7 @@ class _AlignedRangeBarState extends State<_AlignedRangeBar> {
                           top: 0,
                           bottom: 0,
                           child: CustomPaint(
+                            size: const Size(320, 36),
                             painter: _WaveformTrackPainter(
                               bars: _waveformBars,
                               startRatio: startRatio.clamp(0.0, 1.0),

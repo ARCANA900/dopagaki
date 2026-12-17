@@ -668,6 +668,8 @@ class MuseumController extends ChangeNotifier {
   bool _autoTimerStartedByUser = false;
   String? _lastAutoTriggeredButtonId;
   bool _isPlayingAutoTrack = false;
+  bool _isAdvancingAutoTimerTrack = false;
+  int _singlePlaybackGeneration = 0;
   StreamSubscription<PlayerState>? _singleCompletionSub;
   final Map<int, StreamSubscription<PlayerState>> _multiCompletionSubs = {};
   final List<StreamSubscription<PlayerState>> _previewSubs = [];
@@ -1210,10 +1212,16 @@ class MuseumController extends ChangeNotifier {
 
   void _onSingleOrMultiTrackCompleted() {
     if (_currentMode == PlayMode.autoTimer &&
-        _autoTimerPlayToEnd &&
         _autoTimerStartedByUser &&
         !_isSelectionDeleteMode) {
       _isPlayingAutoTrack = false;
+      // 間隔指定より先にボタンの音声が終わった場合は、終了を待たず次へ。
+      // 次のボタンから間隔を数え直す。
+      if (!_autoTimerPlayToEnd) {
+        _restartAutoTimer();
+      } else {
+        _cancelAutoTimer();
+      }
       unawaited(_triggerNextAutoTimerTrack());
     }
   }
@@ -2253,36 +2261,54 @@ class MuseumController extends ChangeNotifier {
     required double volume,
     int? durationMs,
   }) async {
+    final generation = ++_singlePlaybackGeneration;
     try {
       await _singlePlayer.stop();
+      if (generation != _singlePlaybackGeneration) return;
       if (isAsset) {
         await _singlePlayer.setAsset(filePath);
       } else {
         await _singlePlayer.setFilePath(filePath);
       }
+      if (generation != _singlePlaybackGeneration) return;
       await _singlePlayer.setVolume(volume.clamp(0.0, 1.0));
+      if (generation != _singlePlaybackGeneration) return;
       if (seekMs > 0) {
         await _singlePlayer.seek(Duration(milliseconds: seekMs));
       }
+      if (generation != _singlePlaybackGeneration) return;
       await _singlePlayer.play();
 
       if (durationMs != null && durationMs > 0) {
-        Timer(Duration(milliseconds: durationMs), () {
+        Timer(Duration(milliseconds: durationMs), () async {
+          if (generation != _singlePlaybackGeneration) return;
+          // 指定された終了位置で実音声も停止させる（表示だけを消さない）。
+          try {
+            await _singlePlayer.stop();
+          } catch (_) {}
+          if (generation != _singlePlaybackGeneration) return;
           if (_activeButtonIds.remove(buttonId)) {
             notifyListeners();
           }
           if (_currentMode == PlayMode.autoTimer &&
-              _autoTimerPlayToEnd &&
               _autoTimerStartedByUser &&
               !_isSelectionDeleteMode) {
             _isPlayingAutoTrack = false;
+            if (_autoTimerPlayToEnd) {
+              _cancelAutoTimer();
+            } else {
+              // ボタンの再生区間が指定間隔より短い場合は終了直後に次へ。
+              _restartAutoTimer();
+            }
             unawaited(_triggerNextAutoTimerTrack());
           }
         });
       }
     } catch (_) {
-      _activeButtonIds.remove(buttonId);
-      notifyListeners();
+      if (generation == _singlePlaybackGeneration) {
+        _activeButtonIds.remove(buttonId);
+        notifyListeners();
+      }
     }
   }
 
@@ -2621,16 +2647,18 @@ class MuseumController extends ChangeNotifier {
   }
 
   Future<void> _triggerNextAutoTimerTrack() async {
-    if (_isSelectionDeleteMode) return;
+    if (_isSelectionDeleteMode || _isAdvancingAutoTimerTrack) return;
     if (_isPlayingAutoTrack && _autoTimerPlayToEnd) return;
     final buttons = currentLabel.buttons;
     if (buttons.isEmpty) return;
     final nextBtn = _pickNextAutoTimerButton(buttons);
     if (nextBtn == null) return;
+    _isAdvancingAutoTimerTrack = true;
     _isPlayingAutoTrack = true;
     try {
       await onButtonTapped(nextBtn, fromAutoTimer: true);
     } finally {
+      _isAdvancingAutoTimerTrack = false;
       if (!_autoTimerPlayToEnd) {
         _isPlayingAutoTrack = false;
       }
@@ -2642,6 +2670,11 @@ class MuseumController extends ChangeNotifier {
       if (_recordingAutoStopped) {
         return false;
       }
+      // 録音タイムラインと実際の音声を一致させるため、録音開始前に全再生を停止。
+      _autoTimerStartedByUser = false;
+      _cancelAutoTimer();
+      await stopAllPlayback();
+      await stopPreviewPlayback();
       _isRecordingBuffer = true;
       _recordingAutoStopped = false;
       _recordedBufferSec = 0;
@@ -3133,6 +3166,7 @@ class MuseumController extends ChangeNotifier {
   }
 
   Future<void> stopAllPlayback() async {
+    _singlePlaybackGeneration++;
     _cancelAutoTimer();
     _isPlayingAutoTrack = false;
     _activeButtonIds.clear();

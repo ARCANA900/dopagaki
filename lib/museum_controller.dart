@@ -2192,7 +2192,9 @@ class MuseumController extends ChangeNotifier {
 
   void handleDjPointerEnd(int pointerId) {
     final prevBtnId = _djActiveButtonByPointer.remove(pointerId);
-    _stopDjHoldForPointer(pointerId, prevBtnId);
+    if (prevBtnId != null) {
+      _stopDjHoldForPointer(pointerId, prevBtnId);
+    }
     notifyListeners();
   }
 

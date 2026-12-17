@@ -1,8 +1,11 @@
 import 'dart:async';
 import 'dart:math';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:record/record.dart';
 import 'background_audio_service.dart';
 import 'museum_controller.dart';
 
@@ -91,7 +94,7 @@ const List<GuideRuleItem> kGuideRules = [
         '・着せ替えボタンは音量のみを調整でき、それ以外の音源はボタン名や再生区間、音量などを設定できます。\n\n'
         '2. 設定画面の開き方\n'
         '・ボタン下の名札をダブルタップすると設定画面が開きます。\n'
-        '・着せ替えボタンやリバイバルのクリップは音量調整（およびボタン削除）が可能です。\n\n'
+        '・着せ替えボタンは音量調整（およびボタン削除）が可能です。\n\n'
         '3. 再生区間・ドパガキ・DJ設定\n'
         '・通常ボタンでは再生開始〜終了位置を指定でき、「ドパガキ機能（ランダム再生）」をONにすると指定区間内でランダムな位置から再生されます。\n'
         '・DJモードのボタンでは「押している間」または「指定時間再生（最大で開始〜終了位置の長さ）」を選べます。\n\n'
@@ -113,11 +116,10 @@ const List<GuideRuleItem> kGuideRules = [
         '・新しい名前を入力して「変更」を押すと反映・保存されます（空白のみの場合は変更されません）。\n\n'
         '2. タブの増やし方\n'
         '・タブバー右端の「+」をタップすると追加ダイアログが開きます。\n'
-        '・通常系・DJモードでは名前を入力し、「広告で追加」または「購入で追加」で増やせます（名前が空欄だと追加されません）。\n'
-        '・リバイバルモードでは「購入して追加」で新しいタブを追加できます（最大12個、1タブあたり最大12クリップ保存可）。\n\n'
+        '・通常系・DJモード・マイボイスモードでは名前を入力し、「広告で追加」または「購入で追加」でタブを増やせます（名前が空欄だと追加されません）。\n'
         '3. モード別のタブとボタン数\n'
-        '・通常モード系は初期タブ「メイン展示」、DJモードは初期タブ「DJフロア1」で、1タブあたりのボタン枠は広告や購入で最大20枠まで拡張できます。\n'
-        '・リバイバルモードは初期タブ「リバイバル1」で、最大12タブ・各タブ最大12クリップまで扱えます。\n\n'
+        '・通常モード系は初期タブ「メイン展示」、DJモードは初期タブ「DJフロア1」、マイボイスモードは初期タブ「マイボイス1」です。\n'
+        '・各モードのタブは独立しており、ボタン枠は広告や購入で最大20枠まで拡張できます。\n\n'
         '4. タブ別の列表示\n'
         '・「列」ボタンから「2列」「3列」「4列」を選べ、列数はタブごとに個別保存されます。',
     imageAssets: [
@@ -135,7 +137,7 @@ const List<GuideRuleItem> kGuideRules = [
         '・「選択削除」ボタンを押すと選択削除モードになります。\n'
         '・何も選択しないまま「選択削除」を押した場合はキャンセルされます。\n\n'
         '2. 削除したい項目を選ぶ\n'
-        '・削除したいボタンやリバイバルクリップをタップしてチェックを入れます（複数選択してまとめて消せます）。\n\n'
+        '・削除したいボタンをタップしてチェックを入れます（複数選択してまとめて消せます）。\n\n'
         '3. 確認して削除する\n'
         '・選択後に削除実行を押すと確認ダイアログが表示され、「はい」を選ぶと選択した項目が削除されます。',
     imageAssets: [
@@ -144,23 +146,18 @@ const List<GuideRuleItem> kGuideRules = [
   ),
   GuideRuleItem(
     number: 4,
-    title: 'その4：録音とクリップ',
-    summary: '録音〜切り抜き範囲の調整・試聴とリバイバル保存',
+    title: 'その4：マイボイスモード',
+    summary: 'マイクで録音し、名前と再生区間を設定してボタンに登録',
     body:
-        '1. 録音の開始・最大60秒録音・自動停止\n'
-        '・「録音」を押すと再生中の音が止まり、録音状態に切り替わります（鳴らしたボタンや再生区間がタイムログとして記録されます）。\n'
-        '・録音は最大60秒で自動停止します。\n'
-        '・「停止」を押すと録音が終了します。\n\n'
-        '2. 切り抜き画面での範囲調整と試聴\n'
-        '・停止後に開く切り抜き画面で、記録された時間軸から切り抜き区間（開始〜終了）を指定できます。\n'
-        '・「区間を試聴」やスライダー操作で、指定した区間の鳴り方を確認できます。\n\n'
-        '3. 保存先タブ・クリップ名の指定とリバイバル保存\n'
-        '・リバイバルタブが複数ある場合は保存先タブを選べます（1タブあたり最大12クリップまで保存可能で、満タンのタブは選択できません）。\n'
-        '・クリップ名を入力（任意・未入力なら初期名が自動付与）して保存すると、リバイバルモードに保存・展示されます。',
-    imageAssets: [
-      'assets/images/rule_0401.jpg',
-      'assets/images/rule_0402.jpg',
-    ],
+        '1. マイボイスモードへの切り替え\n'
+        '・上部のモードバーから「マイボイス」を選びます。\n\n'
+        '2. 自分の声を録音\n'
+        '・画面下部の「配置」を押し、ボタン名を入力して中央の録音ボタンを押すとマイク録音が始まります。\n'
+        '・録音中に停止ボタンを押すと録音が終了します。録り直しもできます。\n\n'
+        '3. 再生区間を設定して保存\n'
+        '・録音後にシークバーと開始・終了位置を調整し、「保存」を押すとボタンとして登録されます。\n'
+        '・登録したボタンはDJモードと同じ設定で、押している間の再生と指定時間再生を切り替えられます。',
+    imageAssets: [],
   ),
   GuideRuleItem(
     number: 5,
@@ -246,21 +243,19 @@ const List<GuideRuleItem> kGuideRules = [
   ),
   GuideRuleItem(
     number: 10,
-    title: 'その10：リバイバルモード',
-    summary: 'リバイバルタブの切替・クリップ再生・タブと保存枠の管理',
+    title: 'その10：コンサートモード',
+    summary: 'チケットとZIPデータで期間限定コンサートを楽しむ',
     body:
-        '1. リバイバルモードの切り替え方\n'
-        '・上部のモードバーから「リバイバル」をタップすると切り替わり、リバイバル専用タブ一覧（「リバイバル1」など）が表示されます。\n'
-        '・他のモードで録音・切り抜き保存した録音から作成したクリップがここに展示されます。\n\n'
-        '2. クリップの再生\n'
-        '・展示されているクリップのボタンをタップすると再生されます。\n'
-        '・再生中のクリップをもう一度タップすると再生が止まります（または別のクリップをタップすると切り替わります）。\n\n'
-        '3. リバイバルタブの管理と保存枠\n'
-        '・タブバー右端の「+」から新しいリバイバルタブを購入して追加できます（最大12タブまで）。\n'
-        '・1タブあたり最大12クリップまで保存でき、タブのダブルタップで名前変更、右上の「列」ボタンで列数変更ができます。',
-    imageAssets: [
-      'assets/images/rule_1001.jpg',
-    ],
+        '1. コンサートへの入場\n'
+        '・チケット売り場から広告でチケットを入手し、開催中のコンサートを選びます。\n'
+        '・チケットは有効期限3日間で、コンサート入場時に1枚消費します。\n\n'
+        '2. コンサートデータのダウンロード\n'
+        '・コンサートごとのZIPデータをダウンロードすると、専用背景・ステージ映像・楽曲ボタンが利用できます。\n'
+        '・通信が中断した場合は、完了済みのデータを残して続きから再開できます。\n\n'
+        '3. ステージと楽曲を楽しむ\n'
+        '・楽曲ボタンをタップすると再生とボタン表示が切り替わります。\n'
+        '・ステージ映像の表示・非表示も切り替えられます。開催終了後は対象のコンサートデータが消去されます。',
+    imageAssets: [],
   ),
   GuideRuleItem(
     number: 11,
@@ -317,7 +312,7 @@ List<GuideRuleItem> localizedGuideRules(AppLanguage lang) {
               '2. Adding Tabs\n'
               '- Tap "+" at the right end of the tab bar to add a tab via ad or purchase.\n\n'
               '3. Capacity\n'
-              '- Standard & DJ tabs expand up to 20 slots; Revival supports up to 12 tabs with 12 clips each.\n\n'
+              '- Standard, DJ, and My Voice tabs expand up to 20 button slots.\n\n'
               '4. Columns\n'
               '- Choose 2, 3, or 4 columns per tab using the "Cols" button.',
           imageAssets: [
@@ -329,31 +324,28 @@ List<GuideRuleItem> localizedGuideRules(AppLanguage lang) {
         GuideRuleItem(
           number: 3,
           title: 'Rule 3: Multi-Select Delete',
-          summary: 'Select multiple buttons or clips to delete together',
+          summary: 'Select multiple buttons to delete together',
           body:
               '1. Enter Select Delete Mode\n'
               '- Tap "Select Del" to enter selection mode.\n\n'
               '2. Choose Items\n'
-              '- Tap buttons or clips to check them.\n\n'
+              '- Tap buttons to check them.\n\n'
               '3. Confirm Deletion\n'
               '- Tap the delete count button and confirm to delete selected items.',
           imageAssets: ['assets/images/rule_0301.jpg'],
         ),
         GuideRuleItem(
           number: 4,
-          title: 'Rule 4: Recording & Clipping',
-          summary: 'Record up to 60s timeline, trim up to 15s & save to Revival',
+          title: 'Rule 4: My Voice Mode',
+          summary: 'Record your voice, set a playback range, and save it as a button',
           body:
-              '1. Recording\n'
-              '- Tap "Rec" to log button triggers over a rolling 60-second timeline, then tap "Stop".\n\n'
-              '2. Trimming & Preview\n'
-              '- Select a segment from the recorded timeline and preview it.\n\n'
-              '3. Save to Revival\n'
-              '- Pick a destination Revival tab and save your clip.',
-          imageAssets: [
-            'assets/images/rule_0401.jpg',
-            'assets/images/rule_0402.jpg',
-          ],
+              '1. Open My Voice Mode\n'
+              '- Select My Voice from the top mode bar, then tap "Place".\n\n'
+              '2. Record Your Voice\n'
+              '- Enter a button name and tap the microphone button to start recording. Tap Stop to finish; you can record again.\n\n'
+              '3. Set the Range and Save\n'
+              '- Adjust the seek bar and start/end positions, then save the recording as a button. My Voice buttons use the same playback settings as DJ Mode.',
+          imageAssets: [],
         ),
         GuideRuleItem(
           number: 5,
@@ -415,14 +407,15 @@ List<GuideRuleItem> localizedGuideRules(AppLanguage lang) {
         ),
         GuideRuleItem(
           number: 10,
-          title: 'Rule 10: Revival Mode',
-          summary: 'Play & manage saved recorded clips',
+          title: 'Rule 10: Concert Mode',
+          summary: 'Enter concerts with tickets and download ZIP packs',
           body:
-              '1. Exhibition\n'
-              '- Saved clips appear in Revival tabs.\n\n'
-              '2. Playback\n'
-              '- Tap a clip to play or stop, and choose Random, Sequential, or Repeat.',
-          imageAssets: ['assets/images/rule_1001.jpg'],
+              '1. Tickets\n'
+              '- Watch an ad to earn a 3-day ticket (1 ticket consumed per entry).\n\n'
+              '2. Concert Data\n'
+              '- Download the concert ZIP to use its stage, background, and music buttons.\n'
+              '- Concert data is removed when the event ends; purchased costumes remain.',
+          imageAssets: [],
         ),
         GuideRuleItem(
           number: 11,
@@ -473,7 +466,7 @@ List<GuideRuleItem> localizedGuideRules(AppLanguage lang) {
         GuideRuleItem(
           number: 3,
           title: '第3条：多选删除',
-          summary: '批量勾选多个按钮或片段进行删除',
+          summary: '批量勾选多个按钮进行删除',
           body:
               '1. 点击“选择删除”进入选择模式。\n'
               '2. 勾选需要删除的项目，再次点击按钮确认即可批量删除。',
@@ -481,15 +474,13 @@ List<GuideRuleItem> localizedGuideRules(AppLanguage lang) {
         ),
         GuideRuleItem(
           number: 4,
-          title: '第4条：录音与剪辑',
-          summary: '最长录制60秒并保存所选片段至重温模式',
+          title: '第4条：我的声音模式',
+          summary: '录制自己的声音并设置区间，保存为播放按钮',
           body:
-              '1. 点击“录音”记录操作时间轴，点击“停止”结束录音。\n'
-              '2. 在剪辑界面选择录音片段试听并保存到重温标签页。',
-          imageAssets: [
-            'assets/images/rule_0401.jpg',
-            'assets/images/rule_0402.jpg',
-          ],
+              '1. 从模式栏选择“我的声音”，再点击“配置”。\n'
+              '2. 输入按钮名称，点击麦克风开始录音，再点击停止；也可以重新录制。\n'
+              '3. 调整播放位置和开始、结束区间后保存为按钮。播放设置与DJ模式相同。',
+          imageAssets: [],
         ),
         GuideRuleItem(
           number: 5,
@@ -531,10 +522,10 @@ List<GuideRuleItem> localizedGuideRules(AppLanguage lang) {
         ),
         GuideRuleItem(
           number: 10,
-          title: '第10条：重温模式',
-          summary: '播放与管理保存的录音剪辑',
-          body: '展示录制的片段，支持随机、顺序循环与单曲重复连播。',
-          imageAssets: ['assets/images/rule_1001.jpg'],
+          title: '第10条：演唱会模式',
+          summary: '使用门票进入限时演唱会并下载ZIP数据',
+          body: '观看广告获得3日门票，入场消耗1张。下载演唱会ZIP后即可使用专属背景、舞台影像与音乐按钮；活动结束后数据会清除。',
+          imageAssets: [],
         ),
         GuideRuleItem(
           number: 11,
@@ -589,15 +580,13 @@ List<GuideRuleItem> localizedGuideRules(AppLanguage lang) {
         ),
         GuideRuleItem(
           number: 4,
-          title: '第4條：錄音與剪輯',
-          summary: '最長錄製60秒並儲存所選片段至重溫模式',
+          title: '第4條：我的聲音模式',
+          summary: '錄製自己的聲音並設定區間，儲存為播放按鈕',
           body:
-              '1. 點擊「錄音」記錄操作時間軸，點擊「停止」結束錄音。\n'
-              '2. 在剪輯畫面選擇錄音片段試聽並儲存至重溫分頁。',
-          imageAssets: [
-            'assets/images/rule_0401.jpg',
-            'assets/images/rule_0402.jpg',
-          ],
+              '1. 從模式列選擇「我的聲音」，再點擊「配置」。\n'
+              '2. 輸入按鈕名稱，點擊麥克風開始錄音，再點擊停止；也可以重新錄製。\n'
+              '3. 調整播放位置與開始、結束區間後儲存為按鈕。播放設定與DJ模式相同。',
+          imageAssets: [],
         ),
         GuideRuleItem(
           number: 5,
@@ -639,10 +628,10 @@ List<GuideRuleItem> localizedGuideRules(AppLanguage lang) {
         ),
         GuideRuleItem(
           number: 10,
-          title: '第10條：重溫模式',
-          summary: '播放與管理儲存的錄音剪輯',
-          body: '展示錄製的片段，支援隨機、順序循環與單曲重複連播。',
-          imageAssets: ['assets/images/rule_1001.jpg'],
+          title: '第10條：演唱會模式',
+          summary: '使用門票進入限時演唱會並下載ZIP資料',
+          body: '觀看廣告取得3日門票，入場消耗1張。下載演唱會ZIP後即可使用專屬背景、舞台影像與音樂按鈕；活動結束後資料會清除。',
+          imageAssets: [],
         ),
         GuideRuleItem(
           number: 11,
@@ -1300,7 +1289,7 @@ class _PrecautionsTextAndImageDialog extends StatelessWidget {
           ),
           (
             t: '2. Tab Purchases Are Per-Mode & Per-Tab',
-            b: 'Tabs are completely separate across Standard Modes (Single/Multi/Timer), DJ Mode, and Revival Mode.\nSlots and purchases do not carry over between modes or tabs.',
+            b: 'Tabs are completely separate across Standard Modes (Single/Multi/Timer), DJ Mode, and My Voice Mode.\nSlots and purchases do not carry over between modes or tabs.',
           ),
           (
             t: '3. No Account Registration Required',
@@ -1328,7 +1317,7 @@ class _PrecautionsTextAndImageDialog extends StatelessWidget {
           ),
           (
             t: '2. 标签购买按模式与标签独立计算',
-            b: '普通模式（单发/同时/定时器）、DJ模式与重温模式的标签完全独立，栏位与购买记录不跨模式继承。',
+            b: '普通模式（单发/同时/定时器）、DJ模式与我的声音模式的标签完全独立，栏位与购买记录不跨模式继承。',
           ),
           (
             t: '3. 无需注册账号',
@@ -1336,7 +1325,7 @@ class _PrecautionsTextAndImageDialog extends StatelessWidget {
           ),
           (
             t: '4. 重装与本地数据说明',
-            b: '使用同一 Google 账号可恢复商店购买记录。\n※但保存在本机的录音剪辑与按钮配置等本地数据在卸载重装或换机时不会自动恢复。',
+            b: '使用同一 Google 账号可恢复商店购买记录。\n※但保存在本机的我的声音录音与按钮配置等本地数据在卸载重装或换机时不会自动恢复。',
           ),
           (
             t: '5. 注意大音量播放',
@@ -1356,7 +1345,7 @@ class _PrecautionsTextAndImageDialog extends StatelessWidget {
           ),
           (
             t: '2. 分頁購買依模式與分頁獨立計算',
-            b: '一般模式（單發/同時/定時器）、DJ模式與重溫模式的分頁完全獨立，欄位與購買記錄不跨模式繼承。',
+            b: '一般模式（單發/同時/定時器）、DJ模式與我的聲音模式的分頁完全獨立，欄位與購買記錄不跨模式繼承。',
           ),
           (
             t: '3. 無需註冊帳號',
@@ -1364,7 +1353,7 @@ class _PrecautionsTextAndImageDialog extends StatelessWidget {
           ),
           (
             t: '4. 重裝與本機資料說明',
-            b: '使用同一 Google 帳號可恢復商店購買記錄。\n※但儲存在本機的錄音剪輯與按鈕配置等本機資料在解除安裝或換機時不會自動恢復。',
+            b: '使用同一 Google 帳號可恢復商店購買記錄。\n※但儲存在本機的我的聲音錄音與按鈕配置等本機資料在解除安裝或換機時不會自動恢復。',
           ),
           (
             t: '5. 注意大音量播放',
@@ -1384,7 +1373,7 @@ class _PrecautionsTextAndImageDialog extends StatelessWidget {
           ),
           (
             t: '2. タブ購入はモード・タブごとに個別です',
-            b: '本アプリは「通常系モード（単発・同時・タイマー）」「DJモード」「リバイバルモード」でタブが完全に分かれています。\n・別モード・別タブへの枠や購入の引き継ぎはありません。\n・枠拡張やタブ追加は各モード・タブごとに個別購入（または広告視聴）が必要となります。',
+            b: '本アプリは「通常系モード（単発・同時・タイマー）」「DJモード」「マイボイスモード」でタブが完全に分かれています。\n・別モード・別タブへの枠や購入の引き継ぎはありません。\n・枠拡張やタブ追加は各モード・タブごとに個別購入（または広告視聴）が必要となります。',
           ),
           (
             t: '3. アカウント登録不要（Googleアカウント前提）',
@@ -1392,7 +1381,7 @@ class _PrecautionsTextAndImageDialog extends StatelessWidget {
           ),
           (
             t: '4. 再DL・機種変時の購入履歴とローカルデータ',
-            b: 'ストアでの購入履歴は同じ Google アカウントで復元可能です。\n※ただし端末内に保存された録音クリップやボタン配置などのローカルデータは、アプリの再インストールや機種変更時に自動復元されません。',
+            b: 'ストアでの購入履歴は同じ Google アカウントで復元可能です。\n※ただし端末内に保存されたマイボイス録音やボタン配置などのローカルデータは、アプリの再インストールや機種変更時に自動復元されません。',
           ),
           (
             t: '5. 大音量再生にご注意',
@@ -2256,7 +2245,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
   late final AnimationController _shakeController;
   late final AnimationController _glitchController;
   int _lastSeenGlitchNonce = 0;
-  int _lastHandledRecordingAutoStopNonce = 0;
 
   @override
   void initState() {
@@ -2272,7 +2260,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       vsync: this,
       duration: const Duration(milliseconds: 220),
     );
-    _lastHandledRecordingAutoStopNonce = controller.recordingAutoStopNonce;
     controller.addListener(_onControllerUpdated);
     if (_ownsController) {
       controller.init();
@@ -2305,12 +2292,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       _lastSeenGlitchNonce = controller.glitchNonce;
       _shakeController.forward(from: 0);
       _glitchController.forward(from: 0);
-    }
-    if (controller.recordingAutoStopNonce != _lastHandledRecordingAutoStopNonce) {
-      _lastHandledRecordingAutoStopNonce = controller.recordingAutoStopNonce;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) unawaited(_showRevivalClippingModal());
-      });
     }
     if (mounted) setState(() {});
   }
@@ -2349,8 +2330,8 @@ class _MuseumHomePageState extends State<MuseumHomePage>
         return '自動タイマー';
       case PlayMode.dj:
         return 'DJモード';
-      case PlayMode.revival:
-        return 'リバイバル';
+      case PlayMode.myVoice:
+        return 'マイボイス';
       case PlayMode.concert:
         return 'コンサート';
     }
@@ -2376,10 +2357,10 @@ class _MuseumHomePageState extends State<MuseumHomePage>
           return lang == AppLanguage.en
               ? 'DJ Mode: Supports Hold playback while touched and Timed overlay playback when tapped or slid across.'
               : 'DJ模式：支持按住发声与触摸后定时叠加播放，适合滑动演奏。';
-        case PlayMode.revival:
+        case PlayMode.myVoice:
           return lang == AppLanguage.en
-              ? 'Revival Mode: Plays and exhibits clips trimmed from your recordings.'
-              : '重温模式：展示与播放从录音中截取的精彩片段。';
+              ? 'My Voice Mode: Record your voice and assign it to playback buttons.'
+              : '我的声音模式：录制自己的声音并设置为播放按钮。';
         case PlayMode.concert:
           return lang == AppLanguage.en
               ? 'Concert Mode: Limited-time stage & audio packs unlocked with 3-day tickets and ZIP downloads.'
@@ -2395,8 +2376,8 @@ class _MuseumHomePageState extends State<MuseumHomePage>
         return '設定した間隔（3秒〜120秒）ごとに自動再生を行います。右のボタンで「ランダム」「巡回」「1曲リピート」を切り替えられます（長押しで説明）。';
       case PlayMode.dj:
         return '押している間だけ鳴るホールド再生と、タッチ後に指定時間ぶん独立して重ね再生できるDJボタンで演奏できるモードです。';
-      case PlayMode.revival:
-        return 'アプリ内で録音（再生履歴・区間記録）して切り抜いた音声を展示・再生する特別モードです。';
+      case PlayMode.myVoice:
+        return 'マイクで自分の声を録音し、再生区間を設定してボタンに登録・再生できるモードです。DJモードと同じ時間指定再生にも対応します。';
       case PlayMode.concert:
         return '期間限定のコンサートモードです。チケット（3日期限・広告で1枚入手／入場で1枚消費）とZIPダウンロードで各コンサートのステージや楽曲を楽しめます。';
     }
@@ -2488,7 +2469,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
         return 'assets/images/mode_auto_timer.png';
       case PlayMode.dj:
         return 'assets/images/mode_dj.png';
-      case PlayMode.revival:
+      case PlayMode.myVoice:
         return 'assets/images/mode_revival.png';
       case PlayMode.concert:
         return 'assets/images/mode_concert.png';
@@ -2957,7 +2938,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     }
     final nameCtrl = TextEditingController();
     final isDj = controller.currentMode == PlayMode.dj;
-    final isRevival = controller.currentMode == PlayMode.revival;
+    final isMyVoice = controller.currentMode == PlayMode.myVoice;
     await showDialog<void>(
       context: context,
       barrierDismissible: false,
@@ -2966,17 +2947,13 @@ class _MuseumHomePageState extends State<MuseumHomePage>
         child: AlertDialog(
           backgroundColor: const Color(0xFF151522),
           title: Text(
-            isRevival
-                ? 'リバイバルタブを購入（最大12個）'
-                : (isDj ? 'DJ専用タブを追加' : '新しいタブを追加'),
+            isMyVoice ? 'マイボイス専用タブを追加' : (isDj ? 'DJ専用タブを追加' : '新しいタブを追加'),
           ),
           content: TextField(
             controller: nameCtrl,
             autofocus: true,
             decoration: InputDecoration(
-              hintText: isRevival
-                  ? '例: リバイバル${controller.revivalLabels.length + 1}'
-                  : (isDj ? '例: 鍵盤セットA' : '例: #ねこ# や ボス戦'),
+              hintText: isMyVoice ? '例: 自分の声A' : (isDj ? '例: 鍵盤セットA' : '例: #ねこ# や ボス戦'),
             ),
           ),
           actions: [
@@ -2984,8 +2961,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
               onPressed: () => Navigator.pop(ctx),
               child: const Text('キャンセル'),
             ),
-            if (!isRevival)
-              OutlinedButton(
+            OutlinedButton(
                 onPressed: () async {
                   final text = nameCtrl.text.trim();
                   if (text.isEmpty) return;
@@ -3002,11 +2978,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
             FilledButton(
               onPressed: () async {
                 final text = nameCtrl.text.trim();
-                if (isRevival) {
-                  Navigator.pop(ctx);
-                  await controller.purchaseNewRevivalTab(name: text);
-                  return;
-                }
                 if (text.isEmpty) return;
                 Navigator.pop(ctx);
                 await controller.addLabelWithOption(
@@ -3014,7 +2985,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                   fullCapacityPurchase: true,
                 );
               },
-              child: Text(isRevival ? '購入して追加' : '購入で追加（満20個）'),
+              child: const Text('購入で追加（満20個）'),
             ),
           ],
         ),
@@ -3496,7 +3467,292 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     }
   }
 
+  Future<void> _showMyVoiceRecordingDialog() async {
+    if (controller.isSelectionDeleteMode) {
+      _showBriefToast('選択削除中です。', seconds: 2);
+      return;
+    }
+    if (controller.currentLabel.remainingButtons <= 0) {
+      await _showAdOrPurchaseButtonsDialog();
+      return;
+    }
+
+    final recorder = AudioRecorder();
+    final titleCtrl = TextEditingController(
+      text: 'マイボイス${controller.currentLabel.buttons.length + 1}',
+    );
+    String? recordedPath;
+    bool isRecording = false;
+    bool isBusy = false;
+    int durationMs = 0;
+    double startSec = 0;
+    double endSec = 0;
+    double playheadSec = 0;
+    Timer? seekPreviewTimer;
+
+    void scheduleVoicePreview(double fromSec, double toSec) {
+      final path = recordedPath;
+      if (path == null) return;
+      seekPreviewTimer?.cancel();
+      seekPreviewTimer = Timer(const Duration(milliseconds: 140), () {
+        final totalSec = max<double>(0.1, durationMs / 1000.0);
+        final safeFrom = fromSec.clamp(0.0, max<double>(0.0, totalSec - 0.1)).toDouble();
+        final safeTo = toSec.clamp(safeFrom + 0.1, totalSec).toDouble();
+        unawaited(controller.previewAudio(
+          filePath: path,
+          isAsset: false,
+          seekMs: (safeFrom * 1000).round(),
+          volume: 1.0,
+          durationMs: max<int>(100, ((safeTo - safeFrom) * 1000).round()),
+        ));
+      });
+    }
+
+    Future<void> removeTake() async {
+      final path = recordedPath;
+      recordedPath = null;
+      if (path != null) {
+        try {
+          final f = File(path);
+          if (await f.exists()) await f.delete();
+        } catch (_) {}
+      }
+      durationMs = 0;
+      startSec = 0;
+      endSec = 0;
+      playheadSec = 0;
+    }
+
+    Future<void> startTake(StateSetter setLocal) async {
+      if (isBusy || isRecording) return;
+      isBusy = true;
+      try {
+        await controller.stopAllPlayback();
+        await controller.stopPreviewPlayback();
+        seekPreviewTimer?.cancel();
+        final allowed = await recorder.hasPermission();
+        if (!allowed) {
+          _showBriefToast('マイクの使用が許可されていません。', seconds: 3);
+          return;
+        }
+        await removeTake();
+        final dir = await getApplicationDocumentsDirectory();
+        final voiceDir = Directory('${dir.path}/my_voice');
+        if (!await voiceDir.exists()) await voiceDir.create(recursive: true);
+        final path = '${voiceDir.path}/voice_${DateTime.now().millisecondsSinceEpoch}.m4a';
+        await recorder.start(
+          const RecordConfig(
+            encoder: AudioEncoder.aacLc,
+            bitRate: 96000,
+            sampleRate: 44100,
+            numChannels: 1,
+          ),
+          path: path,
+        );
+        recordedPath = path;
+        isRecording = true;
+        if (mounted) setLocal(() {});
+      } catch (e) {
+        _showBriefToast('録音を開始できませんでした: $e', seconds: 3);
+      } finally {
+        isBusy = false;
+      }
+    }
+
+    Future<void> stopTake(StateSetter setLocal) async {
+      if (!isRecording || isBusy) return;
+      isBusy = true;
+      try {
+        final path = await recorder.stop();
+        isRecording = false;
+        recordedPath = path ?? recordedPath;
+        if (recordedPath != null && recordedPath!.isNotEmpty) {
+          final probe = AudioPlayer();
+          try {
+            await probe.setFilePath(recordedPath!);
+            durationMs = probe.duration?.inMilliseconds ?? 0;
+          } finally {
+            await probe.dispose();
+          }
+          if (durationMs > 0) {
+            startSec = 0;
+            endSec = durationMs / 1000.0;
+            playheadSec = 0;
+          }
+        }
+        if (mounted) setLocal(() {});
+      } catch (e) {
+        isRecording = false;
+        _showBriefToast('録音を終了できませんでした: $e', seconds: 3);
+      } finally {
+        isBusy = false;
+      }
+    }
+
+    final saved = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => PopScope(
+        canPop: false,
+        child: StatefulBuilder(
+          builder: (sCtx, setLocal) {
+            final maxSec = max<double>(0.1, durationMs / 1000.0);
+            return AlertDialog(
+              backgroundColor: const Color(0xFF151522),
+              title: const Text('マイボイスを録音'),
+              content: SizedBox(
+                width: 420,
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      TextField(
+                        controller: titleCtrl,
+                        enabled: !isRecording && !isBusy,
+                        decoration: const InputDecoration(labelText: 'ボタン名'),
+                      ),
+                      if (recordedPath != null && durationMs > 0) ...[
+                        const SizedBox(height: 16),
+                        Text('再生位置: ${playheadSec.toStringAsFixed(1)}秒 / ${maxSec.toStringAsFixed(1)}秒'),
+                        Slider(
+                          min: startSec,
+                          max: max<double>(startSec + 0.1, endSec),
+                          value: playheadSec.clamp(startSec, max<double>(startSec + 0.1, endSec)).toDouble(),
+                          onChanged: (v) {
+                            setLocal(() => playheadSec = v);
+                            scheduleVoicePreview(v, endSec);
+                          },
+                        ),
+                        const SizedBox(height: 8),
+                        _AlignedRangeBar(
+                          labelText: '再生区間',
+                          startValue: startSec,
+                          endValue: endSec,
+                          minBound: 0,
+                          maxBound: maxSec,
+                          minGap: min<double>(0.1, maxSec),
+                          waveformLoader: () => controller.loadWaveformBars(
+                            filePath: recordedPath!,
+                            isAsset: false,
+                            barCount: 64,
+                          ),
+                          summaryBuilder: (a, b) =>
+                              '開始位置: ${a.toStringAsFixed(1)}秒 〜 終了位置: ${b.toStringAsFixed(1)}秒',
+                          onChanged: (a, b, thumb) {
+                            setLocal(() {
+                              startSec = a;
+                              endSec = b;
+                              playheadSec = thumb == 'start' ? a : b;
+                            });
+                            final previewFrom = thumb == 'start' ? a : max<double>(a, b - 2.0);
+                            scheduleVoicePreview(previewFrom, b);
+                          },
+                        ),
+                      ],
+                      const SizedBox(height: 24),
+                      Center(
+                        child: FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: isRecording ? Colors.orangeAccent : const Color(0xFFFF2A85),
+                            foregroundColor: isRecording ? Colors.black : Colors.white,
+                            padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 16),
+                            minimumSize: const Size(190, 58),
+                          ),
+                          onPressed: isBusy
+                              ? null
+                              : () async {
+                                  if (isRecording) {
+                                    await stopTake(setLocal);
+                                  } else {
+                                    await startTake(setLocal);
+                                  }
+                                },
+                          icon: Icon(isRecording ? Icons.stop_circle : Icons.mic, size: 22),
+                          label: Text(
+                            isRecording ? '録音を停止' : (recordedPath == null ? '録音開始' : '録り直す'),
+                            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                      ),
+                      if (isRecording)
+                        const Padding(
+                          padding: EdgeInsets.only(top: 10),
+                          child: Text('録音中', textAlign: TextAlign.center, style: TextStyle(color: Colors.orangeAccent, fontWeight: FontWeight.bold)),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              actionsAlignment: MainAxisAlignment.spaceBetween,
+              actions: [
+                TextButton(
+                  onPressed: isBusy
+                      ? null
+                      : () async {
+                          if (isRecording) {
+                            final stoppedPath = await recorder.stop();
+                            recordedPath = stoppedPath ?? recordedPath;
+                            isRecording = false;
+                          }
+                          seekPreviewTimer?.cancel();
+                          await controller.stopPreviewPlayback();
+                          await removeTake();
+                          if (ctx.mounted) Navigator.pop(ctx, false);
+                        },
+                  child: const Text('キャンセル'),
+                ),
+                FilledButton(
+                  onPressed: isRecording || isBusy || recordedPath == null || durationMs <= 0
+                      ? null
+                      : () async {
+                          seekPreviewTimer?.cancel();
+                          await controller.stopPreviewPlayback();
+                          final path = recordedPath!;
+                          final safeStart = (startSec * 1000).round().clamp(0, durationMs).toInt();
+                          final safeEnd = (endSec * 1000).round().clamp(safeStart + 1, durationMs).toInt();
+                          await controller.placeButtonInCurrentLabel(
+                            candidate: PickedAudioCandidate(
+                              filePath: path,
+                              isAsset: false,
+                              title: titleCtrl.text.trim().isEmpty ? 'マイボイス' : titleCtrl.text.trim(),
+                              durationMs: durationMs,
+                            ),
+                            title: titleCtrl.text.trim().isEmpty ? 'マイボイス' : titleCtrl.text.trim(),
+                            dopagakiRandom: false,
+                            rangeStartMs: safeStart,
+                            rangeEndMs: safeEnd,
+                            volume: 1.0,
+                            djPlayType: DjButtonPlayType.timed,
+                            djTouchDurationMs: max<int>(100, safeEnd - safeStart),
+                          );
+                          recordedPath = null;
+                          if (ctx.mounted) Navigator.pop(ctx, true);
+                        },
+                  child: const Text('保存'),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+
+    seekPreviewTimer?.cancel();
+    await controller.stopPreviewPlayback();
+    if (isRecording) {
+      try { await recorder.stop(); } catch (_) {}
+    }
+    await recorder.dispose();
+    if (saved != true) await removeTake();
+    titleCtrl.dispose();
+  }
+
   Future<void> _onPlaceButtonPressed() async {
+    if (controller.currentMode == PlayMode.myVoice) {
+      await _showMyVoiceRecordingDialog();
+      return;
+    }
     if (controller.isSelectionDeleteMode) {
       _showBriefToast('選択削除中です。', seconds: 2);
       return;
@@ -3616,7 +3872,8 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     }
     if (candidate == null || !mounted) return;
 
-    final isDj = controller.currentMode == PlayMode.dj;
+    final isDj = controller.currentMode == PlayMode.dj ||
+        controller.currentMode == PlayMode.myVoice;
     final int fileDurationMs = _resolveFileDurationMs(
       candidateDurationMs: candidate.durationMs,
       rangeEndMs: costume?.defaultEndMs,
@@ -3698,7 +3955,8 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       _showBriefToast('選択削除中です。', seconds: 2);
       return;
     }
-    final isDj = controller.currentMode == PlayMode.dj;
+    final isDj = controller.currentMode == PlayMode.dj ||
+        controller.currentMode == PlayMode.myVoice;
     if (btn.isCostumeLocked) {
       await _showCostumeVolumeOnlyDialog(
         dialogTitle: btn.title,
@@ -4193,553 +4451,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     }
   }
 
-  Future<String?> _showRevivalTabPurchaseFlowDialog(
-    BuildContext parentCtx,
-  ) async {
-    final askExpand = await showDialog<bool>(
-      context: parentCtx,
-      barrierDismissible: false,
-      builder: (askCtx) => PopScope(
-        canPop: false,
-        child: AlertDialog(
-          backgroundColor: const Color(0xFF1B1B2B),
-          title: const Text('保存枠が満タン（12/12個）です'),
-          content: const Text(
-            '拡張しますか？\n新しいリバイバルタブを購入すると、このクリップをそのタブに保存できます。',
-            style: TextStyle(fontSize: 13.5, height: 1.55),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(askCtx, false),
-              child: const Text('キャンセル'),
-            ),
-            FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: const Color(0xFFFF2A85),
-              ),
-              onPressed: () => Navigator.pop(askCtx, true),
-              child: const Text('拡張する'),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (askExpand != true || !parentCtx.mounted) return null;
-
-    final nextNum = controller.revivalLabels.length + 1;
-    final tabNameCtrl = TextEditingController(text: 'リバイバル$nextNum');
-    final boughtTab = await showDialog<LabelModel?>(
-      context: parentCtx,
-      barrierDismissible: false,
-      builder: (buyCtx) => PopScope(
-        canPop: false,
-        child: AlertDialog(
-          backgroundColor: const Color(0xFF1B1B2B),
-          title: const Text('リバイバルタブ購入'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                '新しいリバイバルタブ（最大12クリップ保存可）を購入します。',
-                style: TextStyle(fontSize: 13, height: 1.5),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: tabNameCtrl,
-                decoration: const InputDecoration(labelText: '新しいタブ名'),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(buyCtx, null),
-              child: const Text('キャンセル'),
-            ),
-            FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: const Color(0xFF00F0FF),
-                foregroundColor: Colors.black,
-              ),
-              onPressed: () async {
-                final createdTab = await controller.purchaseNewRevivalTab(
-                  name: tabNameCtrl.text,
-                );
-                if (buyCtx.mounted) {
-                  Navigator.pop(buyCtx, createdTab);
-                }
-              },
-              child: const Text(
-                '購入する',
-                style: TextStyle(fontWeight: FontWeight.bold),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-    return boughtTab?.id;
-  }
-
-  Future<void> _showRevivalClippingModal() async {
-    await controller.stopAllPlayback();
-    if (!mounted) return;
-
-    final events = controller.recordedEvents;
-    final int totalRecordedMs = controller.totalRecordedTimelineMs;
-    if (events.isEmpty || totalRecordedMs <= 0) {
-      await showDialog<void>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          backgroundColor: const Color(0xFF151522),
-          title: const Text('切り抜き対象がありません'),
-          content: const Text(
-            '録音中にボタンを押すと、鳴らした時間軸から選択した区間を切り抜いてリバイバルに保存できます。',
-            style: TextStyle(fontSize: 13, height: 1.5),
-          ),
-          actions: [
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('OK'),
-            ),
-          ],
-        ),
-      );
-      controller.clearRecordedBufferData();
-      return;
-    }
-
-    final double totalRecordedSec = max<double>(0.5, totalRecordedMs / 1000.0);
-    final double effectiveGap = min<double>(0.5, totalRecordedSec * 0.5);
-    double clipStartSec = 0.0;
-    double clipEndSec = min<double>(
-      MuseumController.maxClipDurationSec.toDouble(),
-      totalRecordedSec,
-    );
-
-    String selectedRevivalTabId = controller.activeRevivalLabelId;
-    if (!controller.revivalLabels.any((l) => l.id == selectedRevivalTabId) ||
-        controller.isRevivalTabFull(selectedRevivalTabId)) {
-      final available = controller.firstAvailableRevivalTab();
-      if (available != null) {
-        selectedRevivalTabId = available.id;
-      } else {
-        selectedRevivalTabId = controller.revivalLabels.first.id;
-      }
-    }
-
-    Timer? previewDebounce;
-
-    void scheduleTimelinePreview(double sSec, double eSec) {
-      previewDebounce?.cancel();
-      previewDebounce = Timer(const Duration(milliseconds: 140), () {
-        controller.previewRecordedTimeline(
-          startOffsetMs: (sSec * 1000).round(),
-          endOffsetMs: (eSec * 1000).round(),
-        );
-      });
-    }
-
-    scheduleTimelinePreview(clipStartSec, clipEndSec);
-
-    await showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (ctx) => PopScope(
-        canPop: false,
-        child: StatefulBuilder(
-          builder: (sCtx, setLocal) {
-            final revTabs = controller.revivalLabels;
-
-            return AlertDialog(
-              backgroundColor: const Color(0xFF151522),
-              title: const Text('録音を切り抜き'),
-              content: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _AlignedRangeBar(
-                      labelText:
-                          '録音時間: ${totalRecordedSec.toStringAsFixed(1)}秒',
-                      startValue: clipStartSec,
-                      endValue: clipEndSec,
-                      minBound: 0.0,
-                      maxBound: totalRecordedSec,
-                      minGap: effectiveGap,
-                      initialWaveformBars: controller.buildRecordedTimelineWaveformBars(
-                        totalTimelineMs: totalRecordedMs,
-                        barCount: 72,
-                      ),
-                      summaryBuilder: (s, e) =>
-                          '開始: ${s.toStringAsFixed(1)}秒  〜  終了: ${e.toStringAsFixed(1)}秒（長さ: ${(e - s).toStringAsFixed(1)}秒）',
-                      onChanged: (s, e, thumb) {
-                        double nextS = s;
-                        double nextE = e;
-                        setLocal(() {
-                          clipStartSec = nextS;
-                          clipEndSec = nextE;
-                        });
-                        if (thumb == 'start') {
-                          scheduleTimelinePreview(nextS, nextE);
-                        } else {
-                          final previewFrom = max<double>(nextS, nextE - 2.0);
-                          scheduleTimelinePreview(previewFrom, nextE);
-                        }
-                      },
-                    ),
-                    const SizedBox(height: 8),
-                    if (revTabs.length >= 2) ...[
-                      const Text(
-                        '保存先リバイバルタブ（12個満タンのタブは選択不可）',
-                        style: TextStyle(fontSize: 12, color: Colors.white70),
-                      ),
-                      const SizedBox(height: 4),
-                      DropdownButtonFormField<String>(
-                        value: selectedRevivalTabId,
-                        dropdownColor: const Color(0xFF1B1B2B),
-                        items: revTabs.map((t) {
-                          final count = controller.clipsForRevivalTab(t.id).length;
-                          final isFull = controller.isRevivalTabFull(t.id);
-                          final labelText =
-                              MuseumController.formatTabDisplayName(t.name);
-                          return DropdownMenuItem<String>(
-                            value: t.id,
-                            enabled: !isFull,
-                            child: Text(
-                              isFull
-                                  ? '$labelText ($count/${MuseumController.maxRevivalClipsPerTab} 満タン)'
-                                  : '$labelText ($count/${MuseumController.maxRevivalClipsPerTab})',
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                color: isFull ? Colors.white38 : Colors.white,
-                              ),
-                            ),
-                          );
-                        }).toList(),
-                        onChanged: (val) {
-                          if (val != null && !controller.isRevivalTabFull(val)) {
-                            setLocal(() => selectedRevivalTabId = val);
-                          }
-                        },
-                      ),
-                      const SizedBox(height: 8),
-                    ],
-                    Row(
-                      children: [
-                        OutlinedButton.icon(
-                          onPressed: () {
-                            scheduleTimelinePreview(clipStartSec, clipEndSec);
-                          },
-                          icon: const Icon(Icons.play_arrow, size: 16),
-                          label: const Text(
-                            '区間を試聴',
-                            style: TextStyle(fontSize: 12),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            '記録数: ${events.length}件',
-                            textAlign: TextAlign.right,
-                            style: const TextStyle(
-                              fontSize: 11.5,
-                              color: Colors.white60,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () async {
-                    final confirmClose = await showDialog<bool>(
-                      context: ctx,
-                      barrierDismissible: false,
-                      builder: (closeCtx) => PopScope(
-                        canPop: false,
-                        child: AlertDialog(
-                          backgroundColor: const Color(0xFF1B1B2B),
-                          title: const Text('切り抜き画面を終了'),
-                          content: const Text('切り抜き画面を終了しますか？'),
-                          actions: [
-                            TextButton(
-                              onPressed: () => Navigator.pop(closeCtx, false),
-                              child: const Text('キャンセル'),
-                            ),
-                            FilledButton(
-                              onPressed: () => Navigator.pop(closeCtx, true),
-                              child: const Text('終了する'),
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
-                    if (confirmClose == true) {
-                      previewDebounce?.cancel();
-                      await controller.stopRecordedTimelinePreview();
-                      if (ctx.mounted) Navigator.pop(ctx);
-                    }
-                  },
-                  child: const Text('閉じる'),
-                ),
-                FilledButton(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: const Color(0xFFFF2A85),
-                  ),
-                  onPressed: () async {
-                    final int sMs = (clipStartSec * 1000).round();
-                    final int eMs = (clipEndSec * 1000).round();
-                    if (controller.isDuplicateRecordedClipRange(sMs, eMs)) {
-                      _showBriefToast(
-                        '同じ開始・終了位置のクリップは連続保存できません',
-                        seconds: 3,
-                      );
-                      return;
-                    }
-
-                    previewDebounce?.cancel();
-                    await controller.stopRecordedTimelinePreview();
-                    if (!ctx.mounted) return;
-
-                    String resolvedTabId = selectedRevivalTabId;
-                    if (controller.isRevivalTabFull(resolvedTabId)) {
-                      final fallbackAvailable = controller.firstAvailableRevivalTab();
-                      if (fallbackAvailable != null) {
-                        resolvedTabId = fallbackAvailable.id;
-                        setLocal(() {
-                          selectedRevivalTabId = resolvedTabId;
-                        });
-                      } else {
-                        final boughtTabId =
-                            await _showRevivalTabPurchaseFlowDialog(ctx);
-                        if (boughtTabId == null) {
-                          return;
-                        }
-                        resolvedTabId = boughtTabId;
-                        setLocal(() {
-                          selectedRevivalTabId = resolvedTabId;
-                        });
-                      }
-                    }
-
-                    final nameCtrl = TextEditingController();
-                    final confirmedName = await showDialog<String>(
-                      context: ctx,
-                      barrierDismissible: false,
-                      builder: (nameCtx) => PopScope(
-                        canPop: false,
-                        child: AlertDialog(
-                          backgroundColor: const Color(0xFF1B1B2B),
-                          title: const Text('クリップ名を入力（任意）'),
-                          content: TextField(
-                            controller: nameCtrl,
-                            autofocus: true,
-                            decoration: InputDecoration(
-                              hintText:
-                                  '例: 奇跡の瞬間 ${controller.revivalClips.length + 1}',
-                            ),
-                          ),
-                          actions: [
-                            TextButton(
-                              onPressed: () => Navigator.pop(nameCtx, null),
-                              child: const Text('キャンセル'),
-                            ),
-                            FilledButton(
-                              onPressed: () =>
-                                  Navigator.pop(nameCtx, nameCtrl.text),
-                              child: const Text('保存する'),
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
-
-                    if (confirmedName == null) return;
-
-                    try {
-                      final created = await controller.createClipFromRecordedEvents(
-                        customTitle: confirmedName,
-                        targetTabId: resolvedTabId,
-                        clipStartOffsetMs: sMs,
-                        clipEndOffsetMs: eMs,
-                      );
-                      if (created != null) {
-                        if (controller.isRevivalTabFull(resolvedTabId)) {
-                          final nextAvailable = controller.firstAvailableRevivalTab();
-                          if (nextAvailable != null) {
-                            setLocal(() {
-                              selectedRevivalTabId = nextAvailable.id;
-                            });
-                          }
-                        }
-                        _showBriefToast('クリップを保存しました', seconds: 2);
-                      } else {
-                        _showBriefToast('選択した区間に音声がありません', seconds: 3);
-                      }
-                    } catch (error) {
-                      _showBriefToast('クリップの保存に失敗しました: $error', seconds: 4);
-                    }
-                  },
-                  child: const Text('保存'),
-                ),
-              ],
-            );
-          },
-        ),
-      ),
-    );
-
-    previewDebounce?.cancel();
-    await controller.stopRecordedTimelinePreview();
-    controller.clearRecordedBufferData();
-  }
-
-  Future<void> _openRevivalClipSettings(RevivalClipModel clip) async {
-    if (controller.isSelectionDeleteMode) {
-      _showBriefToast('選択削除中です。', seconds: 2);
-      return;
-    }
-    await controller.stopAllPlayback();
-    await controller.stopPreviewPlayback();
-
-    double vol = clip.volume.clamp(0.0, 1.0);
-    Timer? debounce;
-
-    void scheduleClipPreview(double nextVol) {
-      debounce?.cancel();
-      debounce = Timer(const Duration(milliseconds: 140), () {
-        unawaited(controller.previewRevivalClipWithVolume(clip, nextVol));
-      });
-    }
-
-    scheduleClipPreview(vol);
-
-    final titleCtrl = TextEditingController(text: clip.title);
-
-    final result = await showDialog<String>(
-      context: context,
-      barrierDismissible: false,
-      builder: (ctx) => PopScope(
-        canPop: false,
-        child: StatefulBuilder(
-          builder: (sCtx, setLocal) => AlertDialog(
-            backgroundColor: const Color(0xFF151522),
-            title: const Text('ボタン設定'),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                TextField(
-                  controller: titleCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'ボタン名',
-                  ),
-                ),
-                const SizedBox(height: 14),
-                Text('音量: ${(vol * 100).round()}%'),
-                Slider(
-                  min: 0.0,
-                  max: 1.0,
-                  value: vol,
-                  onChanged: (v) {
-                    setLocal(() => vol = v);
-                    scheduleClipPreview(v);
-                  },
-                ),
-                const SizedBox(height: 10),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton.icon(
-                    style: TextButton.styleFrom(
-                      foregroundColor: Colors.redAccent,
-                    ),
-                    onPressed: () async {
-                      debounce?.cancel();
-                      await controller.stopPreviewPlayback();
-                      if (!ctx.mounted) return;
-                      final targetName = titleCtrl.text.trim().isNotEmpty
-                          ? titleCtrl.text.trim()
-                          : clip.title;
-                      final confirm = await showDialog<bool>(
-                        context: ctx,
-                        barrierDismissible: false,
-                        builder: (cCtx) => PopScope(
-                          canPop: false,
-                          child: AlertDialog(
-                            backgroundColor: const Color(0xFF1B1B2B),
-                            title: const Text('ボタンの削除'),
-                            content: Text('「$targetName」を削除しますか？'),
-                            actions: [
-                              TextButton(
-                                onPressed: () => Navigator.pop(cCtx, false),
-                                child: const Text('キャンセル'),
-                              ),
-                              FilledButton(
-                                style: FilledButton.styleFrom(
-                                  backgroundColor: Colors.redAccent,
-                                ),
-                                onPressed: () => Navigator.pop(cCtx, true),
-                                child: const Text('削除する'),
-                              ),
-                            ],
-                          ),
-                        ),
-                      );
-                      if (confirm == true && ctx.mounted) {
-                        Navigator.pop(ctx, 'delete');
-                      }
-                    },
-                    icon: const Icon(Icons.delete_outline),
-                    label: const Text('このボタンを削除'),
-                  ),
-                ),
-              ],
-            ),
-            actions: [
-              TextButton(
-                onPressed: () async {
-                  debounce?.cancel();
-                  await controller.stopAllPlayback();
-                  if (ctx.mounted) Navigator.pop(ctx, 'cancel');
-                },
-                child: const Text('キャンセル'),
-              ),
-              FilledButton(
-                onPressed: () async {
-                  debounce?.cancel();
-                  await controller.stopAllPlayback();
-                  controller.updateRevivalClip(
-                    clip.id,
-                    title: titleCtrl.text,
-                    volume: vol,
-                  );
-                  if (ctx.mounted) Navigator.pop(ctx, 'save');
-                },
-                child: const Text('保存'),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-
-    debounce?.cancel();
-    await controller.stopPreviewPlayback();
-    await controller.stopAllPlayback();
-
-    if (result == 'delete') {
-      await controller.deleteRevivalClip(clip.id);
-      if (mounted) {
-        _showBriefToast('削除しました', seconds: 2);
-      }
-    }
-  }
-
-  @override
   Widget build(BuildContext context) {
     final screenHeight = MediaQuery.of(context).size.height;
     final topHeight = controller.isFullScreen
@@ -4789,11 +4500,8 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                             children: [
                               if (controller.currentMode == PlayMode.autoTimer)
                                 _buildAutoTimerBar(),
-                              if (controller.currentMode == PlayMode.revival)
-                                _buildRevivalPatternBar(),
                               Expanded(child: _buildMainContent()),
-                              if (controller.currentMode != PlayMode.concert &&
-                                  controller.currentMode != PlayMode.revival)
+                              if (controller.currentMode != PlayMode.concert)
                                 _buildBottomRightPlaceBar(),
                             ],
                           ),
@@ -5002,10 +4710,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                       await controller.cleanupEndedConcertTabs();
                       return;
                     }
-                    final openClip = await controller.setPlayMode(mode);
-                    if (openClip && mounted) {
-                      await _showRevivalClippingModal();
-                    }
+                    await controller.setPlayMode(mode);
                   },
                   onLongPress: () {
                     HapticFeedback.mediumImpact();
@@ -5152,78 +4857,19 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     if (controller.currentMode == PlayMode.concert) {
       return const SizedBox.shrink();
     }
-    final lbl = controller.currentLabel;
-    final isRevival = controller.currentMode == PlayMode.revival;
     final isSelDel = controller.isSelectionDeleteMode;
     final selCount = controller.selectedDeleteCount;
+    final remaining = controller.currentLabel.remainingButtons;
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
       color: const Color(0xFF0E0E17).withOpacity(0.82),
       child: Row(
         children: [
-          if (!isRevival) ...[
-            GestureDetector(
-              onLongPress: () => _showControlDescriptionDialog(
-                title: '録音 / 停止ボタン',
-                description:
-                    '「録音」を押すと鳴らしたボタンや再生区間のタイムログ記録を開始し、最大60秒で自動停止し、選択した区間をリバイバルモードに保存できます。',
-              ),
-              child: FilledButton.icon(
-                style: FilledButton.styleFrom(
-                  backgroundColor: controller.isRecordingBuffer
-                      ? Colors.orangeAccent
-                      : const Color(0xFF23233A),
-                  foregroundColor: controller.isRecordingBuffer
-                      ? Colors.black
-                      : Colors.white,
-                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
-                  minimumSize: const Size(0, 30),
-                ),
-                onPressed: () async {
-                  if (controller.isSelectionDeleteMode) {
-                    _showBriefToast('選択削除中です。', seconds: 2);
-                    return;
-                  }
-                  final wasAutoStopped = controller.recordingAutoStopped;
-                  final started = await controller.toggleBufferRecording();
-                  if (wasAutoStopped) return;
-                  if (started) {
-                    _showBriefToast('録音を開始します', seconds: 1);
-                  } else {
-                    _showBriefToast('録音を終了します', seconds: 1);
-                    if (mounted) {
-                      await _showRevivalClippingModal();
-                    }
-                  }
-                },
-                icon: Icon(
-                  controller.isRecordingBuffer
-                      ? Icons.stop_circle
-                      : Icons.fiber_manual_record,
-                  size: 13,
-                  color: controller.isRecordingBuffer
-                      ? Colors.black
-                      : Colors.redAccent,
-                ),
-                label: Text(
-                  controller.isRecordingBuffer
-                      ? '停止(${controller.recordedBufferSec}s)'
-                      : (controller.recordingAutoStopped ? '切り抜きへ' : '録音'),
-                  style: const TextStyle(
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: 5),
-          ],
           GestureDetector(
             onLongPress: () => _showControlDescriptionDialog(
               title: '停止ボタン',
-              description:
-                  '現在再生中のすべての音声や自動タイマーの再生を即座に一括停止します。',
+              description: '現在再生中のすべての音声や自動タイマーの再生を即座に一括停止します。',
             ),
             child: FilledButton.icon(
               style: FilledButton.styleFrom(
@@ -5234,269 +4880,42 @@ class _MuseumHomePageState extends State<MuseumHomePage>
               ),
               onPressed: () => controller.stopAllPlayback(),
               icon: const Icon(Icons.stop, size: 13),
-              label: const Text(
-                '停止',
-                style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold),
-              ),
+              label: const Text('停止', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold)),
             ),
           ),
-          const SizedBox(width: 5),
-          if (controller.currentMode != PlayMode.concert) ...[
-            GestureDetector(
-              onLongPress: () => _showControlDescriptionDialog(
-                title: 'バックグラウンドボタン',
-                description:
-                    'このボタンを押したときだけバックグラウンド待機状態になり、再生中の音声や自動タイマー・リバイバルの連続再生を維持したまま画面を閉じることができます。復帰時は直前の画面に戻ります。',
-              ),
-              child: OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: const Color(0xFF00F0FF),
-                  side: const BorderSide(color: Color(0xFF00F0FF)),
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                  minimumSize: const Size(0, 30),
-                ),
-                onPressed: () => unawaited(controller.sendAppToBackground()),
-                icon: const Icon(Icons.nights_stay_outlined, size: 12),
-                label: const Text(
-                  'バックグラウンド',
-                  style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.bold),
-                ),
-              ),
+          const SizedBox(width: 6),
+          GestureDetector(
+            onLongPress: () => _showControlDescriptionDialog(
+              title: '配置ボタン',
+              description: '現在のタブの空き枠に新しい音声ボタンを登録します。マイボイスモードではマイク録音画面を開きます。',
             ),
-          ],
+            child: FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFFFF2A85),
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                minimumSize: const Size(0, 30),
+              ),
+              onPressed: _onPlaceButtonPressed,
+              icon: const Icon(Icons.add_box_outlined, size: 14),
+              label: Text('配置(残$remaining)', style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold)),
+            ),
+          ),
           const Spacer(),
           GestureDetector(
             onLongPress: () => _showControlDescriptionDialog(
               title: '選択削除ボタン',
-              description:
-                  'タップすると選択削除モードに切り替わります。消したいボタンやクリップを複数タップしてチェックを入れ、もう一度押すとまとめて削除できます。',
+              description: 'タップすると選択削除モードに切り替わります。消したいボタンを複数タップしてチェックを入れ、もう一度押すとまとめて削除できます。',
             ),
             child: FilledButton(
               style: FilledButton.styleFrom(
-                backgroundColor: isSelDel
-                    ? Colors.amberAccent
-                    : const Color(0xFF2A2A42),
+                backgroundColor: isSelDel ? Colors.amberAccent : const Color(0xFF2A2A42),
                 foregroundColor: isSelDel ? Colors.black : Colors.white,
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 minimumSize: const Size(0, 30),
               ),
               onPressed: _onSelectionDeleteButtonPressed,
-              child: Text(
-                isSelDel ? '$selCount件削除' : '選択削除',
-                style: const TextStyle(
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: 5),
-          GestureDetector(
-            onLongPress: () => _showControlDescriptionDialog(
-              title: '列数切り替えボタン',
-              description:
-                  '現在のタブのボタン表示列数を「2列」「3列」「4列」から選んで切り替えられます（タブごとに個別保存）。',
-            ),
-            child: OutlinedButton(
-              style: OutlinedButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
-                minimumSize: const Size(0, 30),
-              ),
-              onPressed: _showColumnPickerDialog,
-              child: Text(
-                '列(${lbl.gridColumns})',
-                style: const TextStyle(fontSize: 10.5),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildAutoTimerBar() {
-    final pattern = controller.autoTimerPattern;
-    final patternLabel = _autoTimerPatternLabel(pattern);
-    final patternIcon = _autoTimerPatternIcon(pattern);
-    final playToEnd = controller.autoTimerPlayToEnd;
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      color: const Color(0xFF181828).withOpacity(0.88),
-      child: Row(
-        children: [
-          if (!playToEnd) ...[
-            Text(
-              '自動間隔: ${controller.autoIntervalSec}秒',
-              style: const TextStyle(fontSize: 12),
-            ),
-            Expanded(
-              child: Slider(
-                min: 3,
-                max: 120,
-                value: controller.autoIntervalSec.toDouble(),
-                onChanged: (v) => controller.setAutoIntervalSec(v.round()),
-              ),
-            ),
-          ] else
-            const Expanded(
-              child: Text(
-                '終了位置まで再生中',
-                style: TextStyle(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.bold,
-                  color: Color(0xFF00F0FF),
-                ),
-              ),
-            ),
-          const SizedBox(width: 4),
-          GestureDetector(
-            onTap: () {
-              if (controller.isSelectionDeleteMode) {
-                _showBriefToast('選択削除中です。', seconds: 2);
-                return;
-              }
-              unawaited(controller.toggleAutoTimerPlayToEnd());
-            },
-            onLongPress: () => _showControlDescriptionDialog(
-              title: '終了位置まで再生',
-              description:
-                  'ONにすると秒数間隔スライダーを使わず、各ボタンに設定された「終了位置」まで再生しきってから自動的に次のボタンへ切り替わります。',
-            ),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-              decoration: BoxDecoration(
-                color: playToEnd
-                    ? const Color(0xFF00F0FF).withOpacity(0.22)
-                    : const Color(0xFF25253D),
-                borderRadius: BorderRadius.circular(6),
-                border: Border.all(
-                  color: playToEnd
-                      ? const Color(0xFF00F0FF)
-                      : Colors.white30,
-                  width: 1.0,
-                ),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    playToEnd ? Icons.check_box : Icons.check_box_outline_blank,
-                    size: 11,
-                    color: playToEnd ? const Color(0xFF00F0FF) : Colors.white60,
-                  ),
-                  const SizedBox(width: 2),
-                  const Text(
-                    '終了位置\nまで再生',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 8.0,
-                      height: 1.1,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(width: 4),
-          GestureDetector(
-            onTap: () {
-              if (controller.isSelectionDeleteMode) {
-                _showBriefToast('選択削除中です。', seconds: 2);
-                return;
-              }
-              unawaited(controller.cycleAutoTimerPattern());
-            },
-            onLongPress: () {
-              HapticFeedback.mediumImpact();
-              unawaited(_showAutoTimerPatternDescriptionDialog(pattern));
-            },
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              decoration: BoxDecoration(
-                color: const Color(0xFF25253D),
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(
-                  color: const Color(0xFF00F0FF).withOpacity(0.65),
-                  width: 1.1,
-                ),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(patternIcon, size: 15, color: const Color(0xFF00F0FF)),
-                  const SizedBox(width: 4),
-                  Text(
-                    patternLabel,
-                    style: const TextStyle(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildRevivalPatternBar() {
-    final pattern = controller.revivalPattern;
-    final patternLabel = _autoTimerPatternLabel(pattern);
-    final patternIcon = _autoTimerPatternIcon(pattern);
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      color: const Color(0xFF181828).withOpacity(0.88),
-      child: Row(
-        children: [
-          const Text(
-            'リバイバル再生',
-            style: TextStyle(fontSize: 11.5, color: Colors.white70),
-          ),
-          const Spacer(),
-          GestureDetector(
-            onTap: () {
-              if (controller.isSelectionDeleteMode) {
-                _showBriefToast('選択削除中です。', seconds: 2);
-                return;
-              }
-              unawaited(controller.cycleRevivalPattern());
-            },
-            onLongPress: () {
-              HapticFeedback.mediumImpact();
-              unawaited(_showAutoTimerPatternDescriptionDialog(pattern));
-            },
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              decoration: BoxDecoration(
-                color: const Color(0xFF25253D),
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(
-                  color: const Color(0xFF00F0FF).withOpacity(0.65),
-                  width: 1.1,
-                ),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(patternIcon, size: 15, color: const Color(0xFF00F0FF)),
-                  const SizedBox(width: 4),
-                  Text(
-                    patternLabel,
-                    style: const TextStyle(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white,
-                    ),
-                  ),
-                ],
-              ),
+              child: Text(isSelDel ? '$selCount件削除' : '選択削除', style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold)),
             ),
           ),
         ],
@@ -5505,7 +4924,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
   }
 
   Widget _buildBottomRightPlaceBar() {
-    final remaining = controller.currentLabel.remainingButtons;
     return Container(
       padding: const EdgeInsets.fromLTRB(10, 4, 10, 8),
       color: const Color(0xFF0E0E17).withOpacity(0.82),
@@ -5514,33 +4932,25 @@ class _MuseumHomePageState extends State<MuseumHomePage>
           const Spacer(),
           GestureDetector(
             onLongPress: () => _showControlDescriptionDialog(
-              title: '配置ボタン',
-              description:
-                  '現在のタブの空き枠に新しい音声ボタンを登録します。端末の音声ファイルまたはSHOPで購入済みの着せ替えボタンを選べます（長押しで説明）。',
+              title: 'バックグラウンドボタン',
+              description: 'このボタンを押したときだけバックグラウンド待機状態になり、再生中の音声や自動タイマーを維持したまま画面を閉じることができます。復帰時は直前の画面に戻ります。',
             ),
-            child: FilledButton.icon(
-              style: FilledButton.styleFrom(
-                backgroundColor: const Color(0xFFFF2A85),
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            child: OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: const Color(0xFF00F0FF),
+                side: const BorderSide(color: Color(0xFF00F0FF)),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
                 minimumSize: const Size(0, 32),
               ),
-              onPressed: _onPlaceButtonPressed,
-              icon: const Icon(Icons.add_box_outlined, size: 14),
-              label: Text(
-                '配置(残$remaining)',
-                style: const TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
+              onPressed: () => unawaited(controller.sendAppToBackground()),
+              icon: const Icon(Icons.nights_stay_outlined, size: 13),
+              label: const Text('バックグラウンド', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold)),
             ),
           ),
         ],
       ),
     );
   }
-
 
   String _formatBytes(int bytes) {
     if (bytes <= 0) return '0 B';
@@ -6040,10 +5450,8 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     if (controller.currentMode == PlayMode.concert) {
       return _buildConcertModeContent();
     }
-    if (controller.currentMode == PlayMode.revival) {
-      return _buildRevivalExhibitionGrid();
-    }
-    if (controller.currentMode == PlayMode.dj) {
+    if (controller.currentMode == PlayMode.dj ||
+        controller.currentMode == PlayMode.myVoice) {
       return _buildDjKeyboardGrid();
     }
     return _buildStandardButtonsGrid();
@@ -6118,90 +5526,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
         padding: const EdgeInsets.symmetric(horizontal: 4),
         child: _MarqueeSingleLineText(text: title),
       ),
-    );
-  }
-
-  Widget _buildRevivalExhibitionGrid() {
-    final clips = controller.currentRevivalClips;
-    if (clips.isEmpty) {
-      return const Center(
-        child: Text(
-          '他のモードで録音・切り抜き保存した\n録音から作成したクリップがここに展示されます',
-          textAlign: TextAlign.center,
-          style: TextStyle(color: Colors.white70, height: 1.5),
-        ),
-      );
-    }
-
-    final cols = controller.currentLabel.gridColumns;
-    final isSelDel = controller.isSelectionDeleteMode;
-    return GridView.builder(
-      padding: const EdgeInsets.fromLTRB(10, 8, 10, 24),
-      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: cols,
-        crossAxisSpacing: 10,
-        mainAxisSpacing: 10,
-        childAspectRatio: cols == 2 ? 1.15 : 0.98,
-      ),
-      itemCount: clips.length,
-      itemBuilder: (_, idx) {
-        final clip = clips[idx];
-        final isPlaying = controller.playingRevivalClipId == clip.id;
-        final isChecked = controller.isItemSelectedForDelete(clip.id);
-        return Column(
-          children: [
-            Expanded(
-              child: GestureDetector(
-                onTap: () {
-                  if (isSelDel) {
-                    controller.toggleSelectionForDelete(clip.id);
-                  } else {
-                    controller.playRevivalClip(clip);
-                  }
-                },
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    _buildButtonPadGraphic(
-                      isPlaying: isPlaying,
-                      isHighlighted: isSelDel && isChecked,
-                    ),
-                    if (clip.isNew && !isSelDel)
-                      Positioned(
-                        top: 6,
-                        left: 6,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF00F0FF),
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                          child: const Text(
-                            'NEW',
-                            style: TextStyle(
-                              fontSize: 9.5,
-                              fontWeight: FontWeight.bold,
-                              color: Colors.black,
-                            ),
-                          ),
-                        ),
-                      ),
-                    if (isSelDel) _buildSelectionCheckboxBadge(isChecked),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 4),
-            _buildSingleLineButtonTitle(
-              title: clip.title,
-              onDoubleTap: () => _openRevivalClipSettings(clip),
-            ),
-          ],
-        );
-      },
     );
   }
 

@@ -8,7 +8,6 @@ import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 import 'background_audio_service.dart';
 import 'museum_controller.dart';
-import 'voice_effects.dart';
 
 void showCenterFrontNotice(
   BuildContext context,
@@ -3483,7 +3482,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       text: 'マイボイス${controller.currentLabel.buttons.length + 1}',
     );
     String? recordedPath;
-    String? processedPath;
     bool isRecording = false;
     bool isBusy = false;
     int durationMs = 0;
@@ -3512,13 +3510,10 @@ class _MuseumHomePageState extends State<MuseumHomePage>
 
     Future<void> removeTake() async {
       final path = recordedPath;
-      final effectPath = processedPath;
       recordedPath = null;
-      processedPath = null;
-      for (final item in <String?>[path, effectPath]) {
-        if (item == null) continue;
+      if (path != null) {
         try {
-          final f = File(item);
+          final f = File(path);
           if (await f.exists()) await f.delete();
         } catch (_) {}
       }
@@ -3544,10 +3539,11 @@ class _MuseumHomePageState extends State<MuseumHomePage>
         final dir = await getApplicationDocumentsDirectory();
         final voiceDir = Directory('${dir.path}/my_voice');
         if (!await voiceDir.exists()) await voiceDir.create(recursive: true);
-        final path = '${voiceDir.path}/voice_${DateTime.now().millisecondsSinceEpoch}.wav';
+        final path = '${voiceDir.path}/voice_${DateTime.now().millisecondsSinceEpoch}.m4a';
         await recorder.start(
           const RecordConfig(
-            encoder: AudioEncoder.wav,
+            encoder: AudioEncoder.aacLc,
+            bitRate: 96000,
             sampleRate: 44100,
             numChannels: 1,
           ),
@@ -3654,23 +3650,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                           },
                         ),
                       ],
-                      if (recordedPath != null && durationMs > 0) ...[
-                        const SizedBox(height: 14),
-                        OutlinedButton.icon(
-                          icon: const Icon(Icons.graphic_eq),
-                          label: Text(processedPath == null ? '音声加工を開く' : '音声加工を再調整'),
-                          onPressed: isRecording || isBusy ? null : () async {
-                            final result = await _showVoiceProcessingDialog(recordedPath!);
-                            if (result != null && mounted) {
-                              final previous = processedPath;
-                              setLocal(() => processedPath = result);
-                              if (previous != null && previous != result) { try { await File(previous).delete(); } catch (_) {} }
-                            }
-                          },
-                        ),
-                        if (processedPath != null)
-                          const Text('加工音を保存できます。元音声も別に保持されます。', style: TextStyle(fontSize: 12, color: Colors.cyanAccent)),
-                      ],
                       const SizedBox(height: 24),
                       Center(
                         child: FilledButton.icon(
@@ -3746,7 +3725,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                             volume: 1.0,
                             djPlayType: DjButtonPlayType.timed,
                             djTouchDurationMs: max<int>(100, safeEnd - safeStart),
-                            processedFilePath: processedPath,
                           );
                           recordedPath = null;
                           if (ctx.mounted) Navigator.pop(ctx, true);
@@ -3768,67 +3746,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     await recorder.dispose();
     if (saved != true) await removeTake();
     titleCtrl.dispose();
-  }
-
-  Future<String?> _showVoiceProcessingDialog(String originalPath) async {
-    final settings = <String, double>{
-      'echo': 0, 'robot': 0, 'distortion': 0, 'vibrato': 0, 'radio': 0,
-    };
-    final player = AudioPlayer();
-    String? outputPath;
-    bool working = false;
-    final dir = await getApplicationDocumentsDirectory();
-    final outDir = Directory('${dir.path}/my_voice');
-    if (!await outDir.exists()) await outDir.create(recursive: true);
-    final target = '${outDir.path}/processed_${DateTime.now().millisecondsSinceEpoch}.wav';
-    final result = await showDialog<String>(
-      context: context,
-      barrierDismissible: false,
-      builder: (ctx) => StatefulBuilder(builder: (ctx, setLocal) => AlertDialog(
-        backgroundColor: const Color(0xFF151522),
-        title: const Text('音声加工'),
-        content: SizedBox(width: 420, child: SingleChildScrollView(child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text('複数の効果を組み合わせ、強さを調整できます。'),
-            for (final item in <(String, String)>[
-              ('echo', 'エコー'), ('robot', 'ロボット'), ('distortion', '歪み'),
-              ('vibrato', '音量揺れ（トレモロ）'), ('radio', 'ラジオ・電話'),
-            ]) ...[
-              const SizedBox(height: 8),
-              Row(children: [Expanded(child: Text(item.$2)), Text('${(settings[item.$1]! * 100).round()}%')]),
-              Slider(value: settings[item.$1]!, min: 0, max: 1, onChanged: working ? null : (v) => setLocal(() => settings[item.$1] = v)),
-            ],
-            if (outputPath != null) const Text('加工音を試聴できます。強さを変えたら再加工してください。', style: TextStyle(color: Colors.cyanAccent, fontSize: 12)),
-          ],
-        ))),
-        actions: [
-          TextButton(onPressed: working ? null : () => Navigator.pop(ctx), child: const Text('戻る')),
-          TextButton(onPressed: working || outputPath == null ? null : () async {
-            try { await player.stop(); await player.setFilePath(outputPath!); await player.play(); }
-            catch (e) { _showBriefToast('試聴できませんでした: $e'); }
-          }, child: const Text('加工音を試聴')),
-          FilledButton(onPressed: working ? null : () async {
-            setLocal(() => working = true);
-            try {
-              await player.stop();
-              await VoiceEffects.process(inputPath: originalPath, outputPath: target, settings: settings);
-              outputPath = target;
-              if (ctx.mounted) setLocal(() => working = false);
-            } catch (e) {
-              if (ctx.mounted) setLocal(() => working = false);
-              _showBriefToast('加工に失敗しました: $e', seconds: 3);
-            }
-          }, child: Text(working ? '加工中…' : '加工して試聴')),
-          FilledButton(onPressed: working || outputPath == null ? null : () => Navigator.pop(ctx, outputPath), child: const Text('この加工音を使う')),
-        ],
-      )),
-    );
-    await player.dispose();
-    if (result == null && outputPath != null) {
-      try { await File(outputPath!).delete(); } catch (_) {}
-    }
-    return result;
   }
 
   Future<void> _onPlaceButtonPressed() async {
@@ -4018,8 +3935,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
         volume,
         djPlayType,
         djTouchDurationMs,
-        processedFilePath,
-        useProcessedAudio,
       ) async {
         await controller.placeButtonInCurrentLabel(
           candidate: candidate!,
@@ -4030,8 +3945,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
           volume: volume,
           djPlayType: djPlayType,
           djTouchDurationMs: djTouchDurationMs,
-          processedFilePath: processedFilePath,
-          useProcessedAudio: useProcessedAudio,
         );
       },
     );
@@ -4085,7 +3998,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
 
     await _showButtonConfigDialog(
       dialogTitle: '${btn.title} の設定',
-      filePath: btn.playbackFilePath,
+      filePath: btn.filePath,
       isAsset: btn.isAsset,
       isDjTab: isDj,
       lockRange: false,
@@ -4097,9 +4010,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       initialVolume: btn.volume,
       initialDjPlayType: btn.djPlayType,
       initialDjTouchDurationMs: btn.djTouchDurationMs,
-      initialProcessedFilePath: btn.processedFilePath,
-      initialUseProcessedAudio: btn.useProcessedAudio,
-      onVoiceProcess: (controller.currentMode != PlayMode.myVoice || btn.isAsset) ? null : () => _showVoiceProcessingDialog(btn.filePath),
       onSave: (
         title,
         dopagakiRandom,
@@ -4108,8 +4018,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
         volume,
         djPlayType,
         djTouchDurationMs,
-        processedFilePath,
-        useProcessedAudio,
       ) async {
         controller.updateButtonSettings(
           btn.id,
@@ -4120,9 +4028,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
           volume: volume,
           djPlayType: djPlayType,
           djTouchDurationMs: djTouchDurationMs,
-          useProcessedAudio: useProcessedAudio,
-          updateProcessedFile: true,
-          processedFilePath: processedFilePath,
         );
       },
       onDelete: () async {
@@ -4145,9 +4050,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     required double initialVolume,
     required DjButtonPlayType initialDjPlayType,
     required int initialDjTouchDurationMs,
-    String? initialProcessedFilePath,
-    bool initialUseProcessedAudio = false,
-    Future<String?> Function()? onVoiceProcess,
     required Future<void> Function(
       String title,
       bool dopagakiRandom,
@@ -4156,8 +4058,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       double volume,
       DjButtonPlayType djPlayType,
       int djTouchDurationMs,
-      String? processedFilePath,
-      bool useProcessedAudio,
     ) onSave,
     Future<void> Function()? onDelete,
   }) async {
@@ -4175,8 +4075,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
         .toDouble();
     double volume = initialVolume.clamp(0.0, 1.0);
     bool isTimedPlay = initialDjPlayType == DjButtonPlayType.timed;
-    String? processedFilePath = initialProcessedFilePath;
-    bool useProcessedAudio = initialUseProcessedAudio && initialProcessedFilePath != null;
 
     double currentTimedMaxSec() {
       final spanSec = max<double>(0.1, endSec - startSec);
@@ -4240,26 +4138,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                       controller: titleCtrl,
                       decoration: const InputDecoration(labelText: 'ボタン名'),
                     ),
-                    if (onVoiceProcess != null) ...[
-                      const SizedBox(height: 8),
-                      Row(children: [
-                        Expanded(child: OutlinedButton.icon(
-                          onPressed: () async {
-                            final path = await onVoiceProcess!();
-                            if (path != null && ctx.mounted) setLocal(() { processedFilePath = path; useProcessedAudio = true; });
-                          },
-                          icon: const Icon(Icons.graphic_eq),
-                          label: Text(processedFilePath == null ? '音声加工' : '音声加工を再調整'),
-                        )),
-                        const SizedBox(width: 8),
-                        Column(mainAxisSize: MainAxisSize.min, children: [
-                          const Text('加工音'),
-                          Switch(value: useProcessedAudio, onChanged: processedFilePath == null ? null : (v) => setLocal(() => useProcessedAudio = v)),
-                          Text(useProcessedAudio ? 'ON' : 'OFF', style: const TextStyle(fontSize: 11)),
-                        ]),
-                      ]),
-                      Text(processedFilePath == null ? '元音声で再生' : (useProcessedAudio ? '加工音で再生' : '元音声で再生'), style: const TextStyle(fontSize: 12, color: Colors.cyanAccent)),
-                    ],
                     const SizedBox(height: 12),
                     if (isDjTab) ...[
                       GestureDetector(
@@ -4492,8 +4370,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
         volume,
         resolvedDjPlayType,
         clampedTouchMs,
-        processedFilePath,
-        useProcessedAudio,
       );
     }
   }
@@ -4645,6 +4521,91 @@ class _MuseumHomePageState extends State<MuseumHomePage>
           ),
         );
       },
+    );
+  }
+
+  Widget _buildAutoTimerBar() {
+    final playToEnd = controller.autoTimerPlayToEnd;
+    final pattern = controller.autoTimerPattern;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: const Color(0xFF12121D).withOpacity(0.88),
+        border: const Border(
+          bottom: BorderSide(color: Colors.white12),
+        ),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.timer_outlined, color: Color(0xFF00F0FF), size: 18),
+          const SizedBox(width: 5),
+          SizedBox(
+            width: 48,
+            child: Text(
+              playToEnd ? '終了まで' : '${controller.autoIntervalSec}秒',
+              maxLines: 1,
+              style: const TextStyle(fontSize: 11, color: Colors.white),
+            ),
+          ),
+          Expanded(
+            child: Slider(
+              min: 3,
+              max: 120,
+              divisions: 117,
+              value: controller.autoIntervalSec.toDouble(),
+              onChanged: playToEnd
+                  ? null
+                  : (value) => controller.setAutoIntervalSec(value.round()),
+              activeColor: const Color(0xFF00F0FF),
+              inactiveColor: Colors.white24,
+            ),
+          ),
+          IconButton(
+            tooltip: playToEnd ? '終了位置まで再生' : '間隔再生',
+            visualDensity: VisualDensity.compact,
+            constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+            padding: EdgeInsets.zero,
+            onPressed: controller.toggleAutoTimerPlayToEnd,
+            icon: Icon(
+              playToEnd ? Icons.skip_next : Icons.timer,
+              color: playToEnd
+                  ? const Color(0xFFFFD54F)
+                  : const Color(0xFF00F0FF),
+              size: 20,
+            ),
+          ),
+          const SizedBox(width: 3),
+          GestureDetector(
+            onLongPress: () => _showAutoTimerPatternDescriptionDialog(pattern),
+            child: InkWell(
+              onTap: controller.cycleAutoTimerPattern,
+              borderRadius: BorderRadius.circular(6),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 5),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      _autoTimerPatternIcon(pattern),
+                      color: const Color(0xFFFF2A85),
+                      size: 17,
+                    ),
+                    const SizedBox(width: 3),
+                    Text(
+                      _autoTimerPatternLabel(pattern),
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 

@@ -82,11 +82,6 @@ class SoundButtonModel {
   String? costumeId;
   String? normalAssetPath;
   String? activeAssetPath;
-  String? processedFilePath;
-  bool useProcessedAudio;
-
-  String get playbackFilePath => useProcessedAudio && processedFilePath != null
-      ? processedFilePath! : filePath;
 
   SoundButtonModel({
     required this.id,
@@ -103,8 +98,6 @@ class SoundButtonModel {
     this.costumeId,
     this.normalAssetPath,
     this.activeAssetPath,
-    this.processedFilePath,
-    this.useProcessedAudio = false,
   });
 
   bool get isCostumeLocked => costumeId != null && costumeId!.isNotEmpty;
@@ -124,8 +117,6 @@ class SoundButtonModel {
         'costumeId': costumeId,
         'normalAssetPath': normalAssetPath,
         'activeAssetPath': activeAssetPath,
-        'processedFilePath': processedFilePath,
-        'useProcessedAudio': useProcessedAudio,
       };
 
   factory SoundButtonModel.fromJson(Map<String, dynamic> json) {
@@ -153,8 +144,6 @@ class SoundButtonModel {
       costumeId: json['costumeId'] as String?,
       normalAssetPath: json['normalAssetPath'] as String?,
       activeAssetPath: json['activeAssetPath'] as String?,
-      processedFilePath: json['processedFilePath'] as String?,
-      useProcessedAudio: json['useProcessedAudio'] as bool? ?? false,
     );
   }
 }
@@ -1703,8 +1692,6 @@ class MuseumController extends ChangeNotifier {
     String? costumeId,
     String? normalAssetPath,
     String? activeAssetPath,
-    String? processedFilePath,
-    bool useProcessedAudio = false,
   }) async {
     if (_currentMode == PlayMode.concert) return;
     final lbl = currentLabel;
@@ -1727,8 +1714,6 @@ class MuseumController extends ChangeNotifier {
       costumeId: costumeId,
       normalAssetPath: normalAssetPath,
       activeAssetPath: activeAssetPath,
-      processedFilePath: processedFilePath,
-      useProcessedAudio: useProcessedAudio,
     );
 
     lbl.buttons.add(newBtn);
@@ -1745,9 +1730,6 @@ class MuseumController extends ChangeNotifier {
     required double volume,
     DjButtonPlayType? djPlayType,
     int? djTouchDurationMs,
-    bool? useProcessedAudio,
-    bool updateProcessedFile = false,
-    String? processedFilePath,
   }) {
     for (final list in [_standardLabels, _djLabels, _myVoiceLabels]) {
       for (final lbl in list) {
@@ -1766,16 +1748,6 @@ class MuseumController extends ChangeNotifier {
             }
             if (djTouchDurationMs != null) {
               btn.djTouchDurationMs = djTouchDurationMs.clamp(100, 60000);
-            }
-            if (useProcessedAudio != null) btn.useProcessedAudio = useProcessedAudio;
-            if (updateProcessedFile) {
-              final previous = btn.processedFilePath;
-              btn.processedFilePath = processedFilePath;
-              if (previous != null && previous != processedFilePath) {
-                unawaited(() async {
-                  try { final file = File(previous); if (await file.exists()) await file.delete(); } catch (_) {}
-                }());
-              }
             }
             notifyListeners();
             unawaited(_saveState());
@@ -1806,12 +1778,10 @@ class MuseumController extends ChangeNotifier {
 
   Future<void> _deleteMyVoiceRecordingFile(SoundButtonModel button) async {
     if (button.isAsset || !button.filePath.contains('/my_voice/')) return;
-    for (final path in <String>{button.filePath, if (button.processedFilePath != null) button.processedFilePath!}) {
-      try {
-        final file = File(path);
-        if (await file.exists()) await file.delete();
-      } catch (_) {}
-    }
+    try {
+      final file = File(button.filePath);
+      if (await file.exists()) await file.delete();
+    } catch (_) {}
   }
 
   void moveOrSwapButton(int fromIndex, int toIndex) {
@@ -1987,7 +1957,7 @@ class MuseumController extends ChangeNotifier {
       notifyListeners();
       await _playOnFreeMultiPlayer(
         buttonId: btn.id,
-        filePath: btn.playbackFilePath,
+        filePath: btn.filePath,
         isAsset: btn.isAsset,
         seekMs: startMs,
         volume: btn.volume,
@@ -2003,7 +1973,7 @@ class MuseumController extends ChangeNotifier {
 
     await _playOnSinglePlayer(
       buttonId: btn.id,
-      filePath: btn.playbackFilePath,
+      filePath: btn.filePath,
       isAsset: btn.isAsset,
       seekMs: startMs,
       volume: btn.volume,
@@ -2167,7 +2137,7 @@ class MuseumController extends ChangeNotifier {
       unawaited(
         _startDjTimedPlayback(
           buttonId: btn.id,
-          filePath: btn.playbackFilePath,
+          filePath: btn.filePath,
           isAsset: btn.isAsset,
           seekMs: startMs,
           volume: btn.volume,
@@ -2179,7 +2149,7 @@ class MuseumController extends ChangeNotifier {
         _startDjHoldPlayback(
           pointerId: pointerId,
           buttonId: btn.id,
-          filePath: btn.playbackFilePath,
+          filePath: btn.filePath,
           isAsset: btn.isAsset,
           seekMs: startMs,
           volume: btn.volume,
@@ -2192,7 +2162,9 @@ class MuseumController extends ChangeNotifier {
 
   void handleDjPointerEnd(int pointerId) {
     final prevBtnId = _djActiveButtonByPointer.remove(pointerId);
-    _stopDjHoldForPointer(pointerId, prevBtnId);
+    if (prevBtnId != null) {
+      _stopDjHoldForPointer(pointerId, prevBtnId);
+    }
     notifyListeners();
   }
 

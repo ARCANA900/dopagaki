@@ -6840,13 +6840,9 @@ class _WaveformTrackPainter extends CustomPainter {
       baselinePaint,
     );
 
-    final effectiveBars = bars.isNotEmpty
-        ? bars
-        : List<double>.generate(
-            48,
-            (i) => (i % 7 == 0) ? 0.04 : (0.25 + 0.55 * sin(i * 0.7).abs()),
-          );
-
+    // 実音声から抽出した波形がない場合、架空の波形は描画しない。
+    if (bars.isEmpty) return;
+    final effectiveBars = bars;
     final count = effectiveBars.length;
     final slotW = size.width / count;
     final barW = max<double>(1.5, slotW * 0.62);

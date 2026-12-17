@@ -2,13 +2,13 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
-import 'dart:typed_data';
 import 'package:audio_session/audio_session.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
+import 'package:just_waveform/just_waveform.dart';
 import 'background_audio_service.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -620,6 +620,12 @@ class MuseumController extends ChangeNotifier {
   int? _lastSavedClipEndMs;
 
   final Map<String, List<double>> _waveformCache = {};
+  final Map<String, AudioPlayer> _multiPlayerByButtonId = {};
+  final Map<AudioPlayer, String> _multiButtonIdByPlayer = {};
+  final Map<String, Timer> _multiStopTimers = {};
+  final Map<String, int> _multiPlaybackGenerations = {};
+  Timer? _singleStopTimer;
+  String? _singleActiveButtonId;
 
   PlayMode _currentMode = PlayMode.single;
   PlayMode _lastNonRevivalMode = PlayMode.single;
@@ -1091,84 +1097,69 @@ class MuseumController extends ChangeNotifier {
   }) async {
     final cacheKey = '${isAsset ? 'asset' : 'file'}:$filePath:$barCount';
     final cached = _waveformCache[cacheKey];
-    if (cached != null && cached.isNotEmpty) {
-      return cached;
-    }
+    if (cached != null && cached.isNotEmpty) return cached;
 
     try {
-      Uint8List? bytes;
-      if (isAsset) {
+      final tempDir = await getTemporaryDirectory();
+      final key = cacheKey.hashCode.abs();
+      final extension = filePath.contains('.')
+          ? filePath.substring(filePath.lastIndexOf('.'))
+          : '.audio';
+      final audioFile = isAsset
+          ? File('${tempDir.path}/dopagaki_wave_source_$key$extension')
+          : File(filePath);
+      if (isAsset && !await audioFile.exists()) {
         final data = await rootBundle.load(filePath);
-        bytes = data.buffer.asUint8List();
-      } else {
-        final file = File(filePath);
-        if (await file.exists()) {
-          bytes = await file.readAsBytes();
+        await audioFile.writeAsBytes(
+          data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
+          flush: true,
+        );
+      }
+      if (!await audioFile.exists()) return const <double>[];
+
+      final waveFile = File('${tempDir.path}/dopagaki_wave_$key.wave');
+      Waveform? waveform;
+      if (await waveFile.exists()) {
+        try {
+          waveform = await JustWaveform.parse(waveFile);
+        } catch (_) {
+          await waveFile.delete();
         }
       }
-
-      if (bytes != null && bytes.isNotEmpty) {
-        final bars = _extractWaveformFromBytes(bytes, barCount);
-        _waveformCache[cacheKey] = bars;
-        return bars;
+      if (waveform == null) {
+        final progress = await JustWaveform.extract(
+          audioInFile: audioFile,
+          waveOutFile: waveFile,
+          zoom: const WaveformZoom.pixelsPerSecond(100),
+        ).last;
+        waveform = progress.waveform;
       }
-    } catch (_) {}
+      final extractedWaveform = waveform;
+      if (extractedWaveform == null || extractedWaveform.length == 0) {
+        return const <double>[];
+      }
 
-    final fallback = _fallbackWaveform(filePath, barCount);
-    _waveformCache[cacheKey] = fallback;
-    return fallback;
-  }
-
-  List<double> _extractWaveformFromBytes(Uint8List bytes, int barCount) {
-    final int len = bytes.length;
-    if (len < 64) {
-      return _fallbackWaveform('short', barCount);
+      final maxAmplitude = extractedWaveform.flags == 0 ? 32768.0 : 128.0;
+      final bars = List<double>.generate(barCount, (index) {
+        final first = (index * extractedWaveform.length / barCount).floor();
+        final last = (((index + 1) * extractedWaveform.length / barCount).ceil())
+            .clamp(first + 1, extractedWaveform.length);
+        var peak = 0.0;
+        for (var pixel = first; pixel < last; pixel++) {
+          final minValue = extractedWaveform.getPixelMin(pixel).abs().toDouble();
+          final maxValue = extractedWaveform.getPixelMax(pixel).abs().toDouble();
+          peak = max<double>(peak, max<double>(minValue, maxValue));
+        }
+        final normalized = (peak / maxAmplitude).clamp(0.0, 1.0);
+        if (normalized < 0.025) return 0.02;
+        return sqrt(normalized).clamp(0.0, 1.0).toDouble();
+      });
+      _waveformCache[cacheKey] = bars;
+      return bars;
+    } catch (_) {
+      // デコードできない場合は架空の波形を表示せず、波形なしとして扱う。
+      return const <double>[];
     }
-    final int headerSkip = min<int>(256, len ~/ 8);
-    final int usableLen = max<int>(1, len - headerSkip);
-    final int step = max<int>(1, usableLen ~/ barCount);
-    final raw = List<double>.filled(barCount, 0.05);
-    double maxPeak = 0.001;
-
-    for (int i = 0; i < barCount; i++) {
-      final int start = headerSkip + i * step;
-      final int end = min<int>(len, start + step);
-      if (start >= end) {
-        raw[i] = 0.04;
-        continue;
-      }
-      int sum = 0;
-      int count = 0;
-      for (int j = start; j < end; j += 2) {
-        final centered = (bytes[j] - 128).abs();
-        sum += centered;
-        count++;
-      }
-      final avg = count > 0 ? (sum / count) / 128.0 : 0.0;
-      raw[i] = avg;
-      if (avg > maxPeak) {
-        maxPeak = avg;
-      }
-    }
-
-    return List<double>.generate(barCount, (i) {
-      final norm = (raw[i] / maxPeak).clamp(0.0, 1.0);
-      if (norm < 0.08) return 0.03;
-      return (0.14 + pow(norm, 0.75) * 0.86).clamp(0.14, 1.0).toDouble();
-    });
-  }
-
-  List<double> _fallbackWaveform(String seedStr, int barCount) {
-    int hash = 17;
-    for (int i = 0; i < seedStr.length; i++) {
-      hash = (hash * 31 + seedStr.codeUnitAt(i)) & 0x7fffffff;
-    }
-    return List<double>.generate(barCount, (i) {
-      final env = (0.35 + 0.65 * sin((i / max<int>(1, barCount - 1)) * pi)).abs();
-      final wave = (0.35 + 0.65 * sin(i * 0.65 + (hash % 100) * 0.1).abs());
-      final v = (env * wave).clamp(0.05, 1.0).toDouble();
-      return (i % 9 == 0) ? 0.04 : v;
-    });
   }
 
   Future<void> init() async {
@@ -1191,14 +1182,15 @@ class MuseumController extends ChangeNotifier {
 
     _singleCompletionSub ??= _singlePlayer.playerStateStream.listen((state) {
       if (state.processingState == ProcessingState.completed) {
-        _onSingleOrMultiTrackCompleted();
+        _onSingleTrackCompleted();
       }
     });
 
     for (int i = 0; i < _multiPlayers.length; i++) {
-      _multiCompletionSubs[i] ??= _multiPlayers[i].playerStateStream.listen((state) {
+      final player = _multiPlayers[i];
+      _multiCompletionSubs[i] ??= player.playerStateStream.listen((state) {
         if (state.processingState == ProcessingState.completed) {
-          _onSingleOrMultiTrackCompleted();
+          _onMultiPlayerCompleted(player);
         }
       });
     }
@@ -1210,19 +1202,70 @@ class MuseumController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void _onSingleOrMultiTrackCompleted() {
+  void _onSingleTrackCompleted() {
+    final buttonId = _singleActiveButtonId;
+    if (buttonId == null) return;
+    unawaited(_finishSinglePlayback(buttonId, _singlePlaybackGeneration));
+  }
+
+  Future<void> _finishSinglePlayback(
+    String buttonId,
+    int generation, {
+    bool stopPlayer = false,
+  }) async {
+    if (generation != _singlePlaybackGeneration ||
+        _singleActiveButtonId != buttonId) {
+      return;
+    }
+    _singleActiveButtonId = null;
+    _singleStopTimer?.cancel();
+    _singleStopTimer = null;
+    if (stopPlayer) {
+      try {
+        await _singlePlayer.stop();
+      } catch (_) {}
+    }
+    if (generation != _singlePlaybackGeneration) return;
+    final changed = _activeButtonIds.remove(buttonId);
+    if (changed) notifyListeners();
+
     if (_currentMode == PlayMode.autoTimer &&
         _autoTimerStartedByUser &&
         !_isSelectionDeleteMode) {
       _isPlayingAutoTrack = false;
-      // 間隔指定より先にボタンの音声が終わった場合は、終了を待たず次へ。
-      // 次のボタンから間隔を数え直す。
-      if (!_autoTimerPlayToEnd) {
-        _restartAutoTimer();
-      } else {
+      if (_autoTimerPlayToEnd) {
         _cancelAutoTimer();
+      } else {
+        _restartAutoTimer();
       }
       unawaited(_triggerNextAutoTimerTrack());
+    }
+  }
+
+  void _onMultiPlayerCompleted(AudioPlayer player) {
+    final buttonId = _multiButtonIdByPlayer.remove(player);
+    if (buttonId == null) return;
+    if (identical(_multiPlayerByButtonId[buttonId], player)) {
+      _multiPlayerByButtonId.remove(buttonId);
+    }
+    _multiStopTimers.remove(buttonId)?.cancel();
+    if (_activeButtonIds.remove(buttonId)) notifyListeners();
+  }
+
+  Future<void> _stopMultiButton(String buttonId) async {
+    final generation = (_multiPlaybackGenerations[buttonId] ?? 0) + 1;
+    _multiPlaybackGenerations[buttonId] = generation;
+    _multiStopTimers.remove(buttonId)?.cancel();
+    final player = _multiPlayerByButtonId.remove(buttonId);
+    _activeButtonIds.remove(buttonId);
+    notifyListeners();
+    if (player != null) {
+      try {
+        await player.stop();
+      } catch (_) {}
+      if (_multiButtonIdByPlayer[player] == buttonId) {
+        _multiButtonIdByPlayer.remove(player);
+      }
     }
   }
 
@@ -2149,6 +2192,16 @@ class MuseumController extends ChangeNotifier {
       return;
     }
 
+    // 同時モードで同じボタンを再タップした場合は、プレビュー停止を待たず対象音声を止める。
+    if (_currentMode == PlayMode.multi && _activeButtonIds.contains(btn.id)) {
+      final recordedIndex = _recordingMultiEventIndexes.remove(btn.id);
+      if (recordedIndex != null) {
+        _closeRecordedEventAtCurrentTime(recordedIndex);
+      }
+      await _stopMultiButton(btn.id);
+      return;
+    }
+
     await stopPreviewPlayback();
 
     final buttons = currentLabel.buttons;
@@ -2174,15 +2227,6 @@ class MuseumController extends ChangeNotifier {
     final int? playDurationMs = _computePlayDurationMsForButton(btn, startMs);
 
     if (_currentMode == PlayMode.multi) {
-      if (_activeButtonIds.contains(btn.id)) {
-        final recordedIndex = _recordingMultiEventIndexes.remove(btn.id);
-        if (recordedIndex != null) {
-          _closeRecordedEventAtCurrentTime(recordedIndex);
-        }
-        _activeButtonIds.remove(btn.id);
-        notifyListeners();
-        return;
-      }
       if (_activeButtonIds.length >= maxConcurrentMultiPlayers) {
         _glitchNonce++;
         notifyListeners();
@@ -2262,6 +2306,9 @@ class MuseumController extends ChangeNotifier {
     int? durationMs,
   }) async {
     final generation = ++_singlePlaybackGeneration;
+    _singleStopTimer?.cancel();
+    _singleStopTimer = null;
+    _singleActiveButtonId = null;
     try {
       await _singlePlayer.stop();
       if (generation != _singlePlaybackGeneration) return;
@@ -2277,37 +2324,28 @@ class MuseumController extends ChangeNotifier {
         await _singlePlayer.seek(Duration(milliseconds: seekMs));
       }
       if (generation != _singlePlaybackGeneration) return;
-      await _singlePlayer.play();
 
+      _singleActiveButtonId = buttonId;
       if (durationMs != null && durationMs > 0) {
-        Timer(Duration(milliseconds: durationMs), () async {
-          if (generation != _singlePlaybackGeneration) return;
-          // 指定された終了位置で実音声も停止させる（表示だけを消さない）。
-          try {
-            await _singlePlayer.stop();
-          } catch (_) {}
-          if (generation != _singlePlaybackGeneration) return;
-          if (_activeButtonIds.remove(buttonId)) {
-            notifyListeners();
-          }
-          if (_currentMode == PlayMode.autoTimer &&
-              _autoTimerStartedByUser &&
-              !_isSelectionDeleteMode) {
-            _isPlayingAutoTrack = false;
-            if (_autoTimerPlayToEnd) {
-              _cancelAutoTimer();
-            } else {
-              // ボタンの再生区間が指定間隔より短い場合は終了直後に次へ。
-              _restartAutoTimer();
-            }
-            unawaited(_triggerNextAutoTimerTrack());
-          }
+        _singleStopTimer = Timer(Duration(milliseconds: durationMs), () {
+          unawaited(_finishSinglePlayback(
+            buttonId,
+            generation,
+            stopPlayer: true,
+          ));
         });
       }
+      unawaited(_singlePlayer.play().catchError((Object _) {
+        if (generation == _singlePlaybackGeneration) {
+          unawaited(_finishSinglePlayback(buttonId, generation));
+        }
+      }));
     } catch (_) {
       if (generation == _singlePlaybackGeneration) {
-        _activeButtonIds.remove(buttonId);
-        notifyListeners();
+        _singleActiveButtonId = null;
+        _singleStopTimer?.cancel();
+        _singleStopTimer = null;
+        if (_activeButtonIds.remove(buttonId)) notifyListeners();
       }
     }
   }
@@ -2321,37 +2359,61 @@ class MuseumController extends ChangeNotifier {
     int? durationMs,
   }) async {
     AudioPlayer? target;
-    for (final p in _multiPlayers) {
-      if (!p.playing) {
-        target = p;
+    for (final player in _multiPlayers) {
+      if (!_multiButtonIdByPlayer.containsKey(player)) {
+        target = player;
         break;
       }
     }
     target ??= _multiPlayers.first;
 
+    final generation = (_multiPlaybackGenerations[buttonId] ?? 0) + 1;
+    _multiPlaybackGenerations[buttonId] = generation;
+    _multiPlayerByButtonId[buttonId] = target;
+    _multiButtonIdByPlayer[target] = buttonId;
+    _multiStopTimers.remove(buttonId)?.cancel();
+
     try {
       await target.stop();
+      if (_multiPlaybackGenerations[buttonId] != generation) return;
       if (isAsset) {
         await target.setAsset(filePath);
       } else {
         await target.setFilePath(filePath);
       }
+      if (_multiPlaybackGenerations[buttonId] != generation) return;
       await target.setVolume(volume.clamp(0.0, 1.0));
+      if (_multiPlaybackGenerations[buttonId] != generation) return;
       if (seekMs > 0) {
         await target.seek(Duration(milliseconds: seekMs));
       }
-      await target.play();
+      if (_multiPlaybackGenerations[buttonId] != generation) return;
 
       final stopAfterMs = durationMs ?? 4000;
-      Timer(Duration(milliseconds: stopAfterMs), () {
-        unawaited(target!.stop());
-        if (_activeButtonIds.remove(buttonId)) {
-          notifyListeners();
+      _multiStopTimers[buttonId] = Timer(
+        Duration(milliseconds: stopAfterMs),
+        () {
+          if (_multiPlaybackGenerations[buttonId] == generation) {
+            unawaited(_stopMultiButton(buttonId));
+          }
+        },
+      );
+      unawaited(target.play().catchError((Object _) {
+        if (_multiPlaybackGenerations[buttonId] == generation) {
+          unawaited(_stopMultiButton(buttonId));
         }
-      });
+      }));
     } catch (_) {
-      _activeButtonIds.remove(buttonId);
-      notifyListeners();
+      if (_multiPlaybackGenerations[buttonId] == generation) {
+        _multiStopTimers.remove(buttonId)?.cancel();
+        if (identical(_multiPlayerByButtonId[buttonId], target)) {
+          _multiPlayerByButtonId.remove(buttonId);
+        }
+        if (_multiButtonIdByPlayer[target] == buttonId) {
+          _multiButtonIdByPlayer.remove(target);
+        }
+        if (_activeButtonIds.remove(buttonId)) notifyListeners();
+      }
     }
   }
 
@@ -3167,6 +3229,18 @@ class MuseumController extends ChangeNotifier {
 
   Future<void> stopAllPlayback() async {
     _singlePlaybackGeneration++;
+    _singleActiveButtonId = null;
+    _singleStopTimer?.cancel();
+    _singleStopTimer = null;
+    for (final id in _multiPlaybackGenerations.keys.toList()) {
+      _multiPlaybackGenerations[id] = (_multiPlaybackGenerations[id] ?? 0) + 1;
+    }
+    for (final timer in _multiStopTimers.values) {
+      timer.cancel();
+    }
+    _multiStopTimers.clear();
+    _multiPlayerByButtonId.clear();
+    _multiButtonIdByPlayer.clear();
     _cancelAutoTimer();
     _isPlayingAutoTrack = false;
     _activeButtonIds.clear();
@@ -3242,6 +3316,10 @@ class MuseumController extends ChangeNotifier {
   @override
   void dispose() {
     _cancelAutoTimer();
+    _singleStopTimer?.cancel();
+    for (final timer in _multiStopTimers.values) {
+      timer.cancel();
+    }
     _recordingSecTimer?.cancel();
     _singleCompletionSub?.cancel();
     for (final sub in _multiCompletionSubs.values) {

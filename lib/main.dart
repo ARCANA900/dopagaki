@@ -1729,7 +1729,7 @@ class _StartupSplashPageState extends State<StartupSplashPage>
                             fit: BoxFit.fill,
                             gaplessPlayback: true,
                             errorBuilder: (_, __, ___) => Image.asset(
-                              'assets/images/bg_museum_main.png',
+                              'assets/images/bg_main.png',
                               width: w,
                               height: gifHeight,
                               fit: BoxFit.cover,
@@ -2256,6 +2256,8 @@ class _MuseumHomePageState extends State<MuseumHomePage>
   late final AnimationController _shakeController;
   late final AnimationController _glitchController;
   int _lastSeenGlitchNonce = 0;
+  bool _autoClipModalScheduled = false;
+  bool _isClippingModalOpen = false;
 
   @override
   void initState() {
@@ -2303,6 +2305,14 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       _lastSeenGlitchNonce = controller.glitchNonce;
       _shakeController.forward(from: 0);
       _glitchController.forward(from: 0);
+    }
+    if (controller.recordingAutoStopped && !_autoClipModalScheduled) {
+      _autoClipModalScheduled = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_showRevivalClippingModal());
+      });
+    } else if (!controller.recordingAutoStopped) {
+      _autoClipModalScheduled = false;
     }
     if (mounted) setState(() {});
   }
@@ -4274,6 +4284,16 @@ class _MuseumHomePageState extends State<MuseumHomePage>
   }
 
   Future<void> _showRevivalClippingModal() async {
+    if (_isClippingModalOpen) return;
+    _isClippingModalOpen = true;
+    try {
+      await _showRevivalClippingModalInternal();
+    } finally {
+      _isClippingModalOpen = false;
+    }
+  }
+
+  Future<void> _showRevivalClippingModalInternal() async {
     await controller.stopAllPlayback();
     if (!mounted) return;
 
@@ -4576,12 +4596,13 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                             });
                           }
                         }
-                        _showBriefToast('MP3を保存しました', seconds: 2);
+                        _showBriefToast('リバイバルに保存しました', seconds: 2);
+                        if (ctx.mounted) Navigator.pop(ctx);
                       } else {
                         _showBriefToast('選択した区間に音声がありません', seconds: 3);
                       }
                     } catch (error) {
-                      _showBriefToast('MP3の作成に失敗しました: $error', seconds: 4);
+                      _showBriefToast('クリップの保存に失敗しました: $error', seconds: 4);
                     }
                   },
                   child: const Text('保存'),
@@ -4766,13 +4787,8 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                   bgAssetPath,
                   fit: BoxFit.cover,
                   gaplessPlayback: true,
-                  errorBuilder: (_, __, ___) => Image.asset(
-                    'assets/images/bg_kidou_up.gif',
-                    fit: BoxFit.cover,
-                    gaplessPlayback: true,
-                    errorBuilder: (_, __, ___) => const ColoredBox(
-                      color: Color(0xFF0A0A10),
-                    ),
+                  errorBuilder: (_, __, ___) => const ColoredBox(
+                    color: Color(0xFF0A0A10),
                   ),
                 ),
                 Container(

@@ -76,7 +76,7 @@ jobs:
           a = re.sub(r'flutter\.compileSdkVersion', '35', a)
           a = re.sub(r'flutter\.minSdkVersion', '24', a)
           a = re.sub(r'flutter\.targetSdkVersion', '35', a)
-          a = re.sub(r'flutter\.ndkVersion', '27.0.12077973', a)
+          a = re.sub(r'flutter\.ndkVersion', '"27.0.12077973"', a)
           app.write_text(a, encoding='utf-8')
 
           wrapper = Path('android/gradle/wrapper/gradle-wrapper.properties')

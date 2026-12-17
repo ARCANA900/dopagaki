@@ -5,12 +5,10 @@ import 'dart:math';
 import 'dart:typed_data';
 import 'package:audio_session/audio_session.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:ffmpeg_kit_flutter_new_audio/ffmpeg_kit.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
-import 'background_audio_service.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -227,7 +225,6 @@ class RevivalClipModel {
   String title;
   final String tabId;
   final List<RecordedTriggerEvent> events;
-  final String? audioFilePath;
   final int durationMs;
   final int createdAtEpochMs;
   double volume;
@@ -238,7 +235,6 @@ class RevivalClipModel {
     required this.title,
     required this.tabId,
     required this.events,
-    this.audioFilePath,
     required this.durationMs,
     required this.createdAtEpochMs,
     this.volume = 1.0,
@@ -250,7 +246,6 @@ class RevivalClipModel {
         'title': title,
         'tabId': tabId,
         'events': events.map((e) => e.toJson()).toList(),
-        'audioFilePath': audioFilePath,
         'durationMs': durationMs,
         'createdAtEpochMs': createdAtEpochMs,
         'volume': volume,
@@ -267,7 +262,6 @@ class RevivalClipModel {
       title: json['title'] as String,
       tabId: json['tabId'] as String? ?? 'revival_label_1',
       events: rawEvents,
-      audioFilePath: json['audioFilePath'] as String?,
       durationMs: json['durationMs'] as int? ?? 3000,
       createdAtEpochMs: json['createdAtEpochMs'] as int? ?? 0,
       volume: (json['volume'] as num?)?.toDouble() ?? 1.0,
@@ -388,7 +382,7 @@ class MuseumController extends ChangeNotifier {
   static const String _storageKey = 'dopagaki_museum_state_v1';
   static const int maxConcurrentMultiPlayers = 5;
   static const int maxRecordingBufferSec = 60;
-  static const int maxClipDurationSec = maxRecordingBufferSec;
+  static const int maxClipDurationSec = 15;
   static const int maxRevivalTabs = 12;
   static const int maxRevivalClipsPerTab = 12;
   static const int maxDailyCostumePreviews = 3;
@@ -403,170 +397,52 @@ class MuseumController extends ChangeNotifier {
       animalId: 'cat',
       animalLabel: 'ねこ',
       category: CostumeCategory.voice,
-      title: '猫の声 01',
-      assetPath: 'assets/audio/cat/cat_voice_01.mp3',
+      title: 'にゃーんボイス',
+      assetPath: 'assets/audio/app_main_song.mp3',
+      defaultStartMs: 0,
+      defaultEndMs: 2500,
     ),
     CostumeItemModel(
       id: 'cat_voice_2',
       animalId: 'cat',
       animalLabel: 'ねこ',
       category: CostumeCategory.voice,
-      title: '猫の声 02',
-      assetPath: 'assets/audio/cat/cat_voice_02.mp3',
+      title: '甘えん坊にゃん',
+      assetPath: 'assets/audio/app_main_song.mp3',
+      defaultStartMs: 2500,
+      defaultEndMs: 5000,
     ),
     CostumeItemModel(
       id: 'cat_voice_3',
       animalId: 'cat',
       animalLabel: 'ねこ',
       category: CostumeCategory.voice,
-      title: '猫の声 03',
-      assetPath: 'assets/audio/cat/cat_voice_03.mp3',
-    ),
-    CostumeItemModel(
-      id: 'cat_voice_4',
-      animalId: 'cat',
-      animalLabel: 'ねこ',
-      category: CostumeCategory.voice,
-      title: '猫の声 04',
-      assetPath: 'assets/audio/cat/cat_voice_04.mp3',
-    ),
-    CostumeItemModel(
-      id: 'cat_voice_5',
-      animalId: 'cat',
-      animalLabel: 'ねこ',
-      category: CostumeCategory.voice,
-      title: '猫の声 05',
-      assetPath: 'assets/audio/cat/cat_voice_05.mp3',
-    ),
-    CostumeItemModel(
-      id: 'cat_voice_6',
-      animalId: 'cat',
-      animalLabel: 'ねこ',
-      category: CostumeCategory.voice,
-      title: '猫の声 06',
-      assetPath: 'assets/audio/cat/cat_voice_06.wav',
-    ),
-    CostumeItemModel(
-      id: 'cat_voice_7',
-      animalId: 'cat',
-      animalLabel: 'ねこ',
-      category: CostumeCategory.voice,
-      title: '猫の声 07',
-      assetPath: 'assets/audio/cat/cat_voice_07.wav',
-    ),
-    CostumeItemModel(
-      id: 'cat_voice_8',
-      animalId: 'cat',
-      animalLabel: 'ねこ',
-      category: CostumeCategory.voice,
-      title: '猫の声 08',
-      assetPath: 'assets/audio/cat/cat_voice_08.wav',
-    ),
-    CostumeItemModel(
-      id: 'cat_voice_9',
-      animalId: 'cat',
-      animalLabel: 'ねこ',
-      category: CostumeCategory.voice,
-      title: '猫の声 09',
-      assetPath: 'assets/audio/cat/cat_voice_09.wav',
-    ),
-    CostumeItemModel(
-      id: 'cat_voice_10',
-      animalId: 'cat',
-      animalLabel: 'ねこ',
-      category: CostumeCategory.voice,
-      title: '猫の声 10',
-      assetPath: 'assets/audio/cat/cat_voice_10.mp3',
+      title: 'ゴロゴロ挨拶',
+      assetPath: 'assets/audio/app_main_song.mp3',
+      defaultStartMs: 5000,
+      defaultEndMs: 7500,
     ),
     CostumeItemModel(
       id: 'cat_song_1',
       animalId: 'cat',
       animalLabel: 'ねこ',
       category: CostumeCategory.song,
-      title: '猫の歌 01',
-      assetPath: 'assets/audio/cat/cat_song_01.mp3',
+      title: 'ネオンキャット歌',
+      assetPath: 'assets/audio/app_main_song.mp3',
       activeAssetPath: 'assets/images/button_red_active_cat2.gif',
+      defaultStartMs: 0,
+      defaultEndMs: 6000,
     ),
     CostumeItemModel(
       id: 'cat_song_2',
       animalId: 'cat',
       animalLabel: 'ねこ',
       category: CostumeCategory.song,
-      title: '猫の歌 02',
-      assetPath: 'assets/audio/cat/cat_song_02.mp3',
+      title: 'ミッドナイト猫曲',
+      assetPath: 'assets/audio/app_main_song.mp3',
       activeAssetPath: 'assets/images/button_red_active_cat2.gif',
-    ),
-    CostumeItemModel(
-      id: 'cat_song_3',
-      animalId: 'cat',
-      animalLabel: 'ねこ',
-      category: CostumeCategory.song,
-      title: '猫の歌 03',
-      assetPath: 'assets/audio/cat/cat_song_03.mp3',
-      activeAssetPath: 'assets/images/button_red_active_cat2.gif',
-    ),
-    CostumeItemModel(
-      id: 'cat_song_4',
-      animalId: 'cat',
-      animalLabel: 'ねこ',
-      category: CostumeCategory.song,
-      title: '猫の歌 04',
-      assetPath: 'assets/audio/cat/cat_song_04.mp3',
-      activeAssetPath: 'assets/images/button_red_active_cat2.gif',
-    ),
-    CostumeItemModel(
-      id: 'cat_song_5',
-      animalId: 'cat',
-      animalLabel: 'ねこ',
-      category: CostumeCategory.song,
-      title: '猫の歌 05',
-      assetPath: 'assets/audio/cat/cat_song_05.mp3',
-      activeAssetPath: 'assets/images/button_red_active_cat2.gif',
-    ),
-    CostumeItemModel(
-      id: 'cat_song_6',
-      animalId: 'cat',
-      animalLabel: 'ねこ',
-      category: CostumeCategory.song,
-      title: '猫の歌 06',
-      assetPath: 'assets/audio/cat/cat_song_06.mp3',
-      activeAssetPath: 'assets/images/button_red_active_cat2.gif',
-    ),
-    CostumeItemModel(
-      id: 'cat_song_7',
-      animalId: 'cat',
-      animalLabel: 'ねこ',
-      category: CostumeCategory.song,
-      title: '猫の歌 07',
-      assetPath: 'assets/audio/cat/cat_song_07.mp3',
-      activeAssetPath: 'assets/images/button_red_active_cat2.gif',
-    ),
-    CostumeItemModel(
-      id: 'cat_song_8',
-      animalId: 'cat',
-      animalLabel: 'ねこ',
-      category: CostumeCategory.song,
-      title: '猫の歌 08',
-      assetPath: 'assets/audio/cat/cat_song_08.mp3',
-      activeAssetPath: 'assets/images/button_red_active_cat2.gif',
-    ),
-    CostumeItemModel(
-      id: 'cat_song_9',
-      animalId: 'cat',
-      animalLabel: 'ねこ',
-      category: CostumeCategory.song,
-      title: '猫の歌 09',
-      assetPath: 'assets/audio/cat/cat_song_09.mp3',
-      activeAssetPath: 'assets/images/button_red_active_cat2.gif',
-    ),
-    CostumeItemModel(
-      id: 'cat_song_10',
-      animalId: 'cat',
-      animalLabel: 'ねこ',
-      category: CostumeCategory.song,
-      title: '猫の歌 10',
-      assetPath: 'assets/audio/cat/cat_song_10.mp3',
-      activeAssetPath: 'assets/images/button_red_active_cat2.gif',
+      defaultStartMs: 3000,
+      defaultEndMs: 9000,
     ),
     CostumeItemModel(
       id: 'dog_voice_1',
@@ -634,14 +510,10 @@ class MuseumController extends ChangeNotifier {
   bool _hasShownFirstLaunchPrecautions = false;
 
   bool _isRecordingBuffer = false;
-  bool _recordingAutoStopped = false;
   int _recordedBufferSec = 0;
   Timer? _recordingSecTimer;
   DateTime? _recordingStartedAt;
   final List<RecordedTriggerEvent> _recordedEvents = [];
-  final Set<int> _recordingOpenEventIndexes = <int>{};
-  final Map<int, int> _recordingDjEventIndexes = <int, int>{};
-  final Map<String, int> _recordingMultiEventIndexes = <String, int>{};
   int _lastRecordedTimelineMs = 0;
   final List<RevivalClipModel> _revivalClips = [];
   final List<Timer> _clipPlaybackTimers = [];
@@ -820,7 +692,6 @@ class MuseumController extends ChangeNotifier {
   bool get hasShownFirstLaunchPrecautions => _hasShownFirstLaunchPrecautions;
   bool get isRecordingBuffer => _isRecordingBuffer;
   int get recordedBufferSec => _recordedBufferSec;
-  bool get recordingAutoStopped => _recordingAutoStopped;
   List<RecordedTriggerEvent> get recordedEvents =>
       List.unmodifiable(_recordedEvents);
   List<RevivalClipModel> get revivalClips => List.unmodifiable(_revivalClips);
@@ -1022,18 +893,13 @@ class MuseumController extends ChangeNotifier {
     for (final ev in _recordedEvents) {
       final dur = (ev.playDurationMs != null && ev.playDurationMs! > 0)
           ? ev.playDurationMs!
-          : (ev.buttonDurationMs != null && ev.buttonDurationMs! > ev.seekMs
-              ? ev.buttonDurationMs! - ev.seekMs
-              : 4000);
+          : 1500;
       maxEventEndMs = max<int>(maxEventEndMs, ev.elapsedMs + dur);
     }
     final liveMs = _isRecordingBuffer && _recordingStartedAt != null
         ? DateTime.now().difference(_recordingStartedAt!).inMilliseconds
         : _lastRecordedTimelineMs;
-    return min<int>(
-      maxRecordingBufferSec * 1000,
-      max<int>(liveMs, maxEventEndMs),
-    );
+    return max<int>(liveMs, maxEventEndMs);
   }
 
   List<double> buildRecordedTimelineWaveformBars({
@@ -1049,9 +915,7 @@ class MuseumController extends ChangeNotifier {
         250,
         (ev.playDurationMs != null && ev.playDurationMs! > 0)
             ? ev.playDurationMs!
-            : (ev.buttonDurationMs != null && ev.buttonDurationMs! > ev.seekMs
-                ? ev.buttonDurationMs! - ev.seekMs
-                : 4000),
+            : 1500,
       );
       final endMs = (startMs + spanMs).clamp(0, safeTotalMs);
       final sIdx = ((startMs / safeTotalMs) * safeCount).floor().clamp(0, safeCount - 1);
@@ -1371,7 +1235,6 @@ class MuseumController extends ChangeNotifier {
           title: c.title,
           tabId: _revivalLabels.first.id,
           events: c.events,
-          audioFilePath: c.audioFilePath,
           durationMs: c.durationMs,
           createdAtEpochMs: c.createdAtEpochMs,
           volume: c.volume,
@@ -2148,12 +2011,22 @@ class MuseumController extends ChangeNotifier {
     final int startMs = _computeStartMsForButton(btn);
     final int? playDurationMs = _computePlayDurationMsForButton(btn, startMs);
 
+    if (_isRecordingBuffer) {
+      _recordTriggerEvent(
+        title: btn.title,
+        filePath: btn.filePath,
+        isAsset: btn.isAsset,
+        seekMs: startMs,
+        playDurationMs: playDurationMs,
+        volume: btn.volume,
+        buttonDurationMs: btn.durationMs,
+        normalAssetPath: btn.normalAssetPath,
+        activeAssetPath: btn.activeAssetPath,
+      );
+    }
+
     if (_currentMode == PlayMode.multi) {
       if (_activeButtonIds.contains(btn.id)) {
-        final recordedIndex = _recordingMultiEventIndexes.remove(btn.id);
-        if (recordedIndex != null) {
-          _closeRecordedEventAtCurrentTime(recordedIndex);
-        }
         _activeButtonIds.remove(btn.id);
         notifyListeners();
         return;
@@ -2162,23 +2035,6 @@ class MuseumController extends ChangeNotifier {
         _glitchNonce++;
         notifyListeners();
         return;
-      }
-      if (_isRecordingBuffer) {
-        final recordedDuration = playDurationMs ?? 4000;
-        _recordTriggerEvent(
-          title: btn.title,
-          filePath: btn.filePath,
-          isAsset: btn.isAsset,
-          seekMs: startMs,
-          playDurationMs: recordedDuration,
-          volume: btn.volume,
-          buttonDurationMs: btn.durationMs,
-          normalAssetPath: btn.normalAssetPath,
-          activeAssetPath: btn.activeAssetPath,
-        );
-        final index = _recordedEvents.length - 1;
-        _recordingOpenEventIndexes.add(index);
-        _recordingMultiEventIndexes[btn.id] = index;
       }
       _activeButtonIds.add(btn.id);
       notifyListeners();
@@ -2191,26 +2047,6 @@ class MuseumController extends ChangeNotifier {
         durationMs: playDurationMs,
       );
       return;
-    }
-
-    if (_isRecordingBuffer) {
-      _closeOpenRecordedEventsAtCurrentTime();
-      final recordedDuration = playDurationMs ??
-          (btn.durationMs != null && btn.durationMs! > startMs
-              ? btn.durationMs! - startMs
-              : null);
-      _recordTriggerEvent(
-        title: btn.title,
-        filePath: btn.filePath,
-        isAsset: btn.isAsset,
-        seekMs: startMs,
-        playDurationMs: recordedDuration,
-        volume: btn.volume,
-        buttonDurationMs: btn.durationMs,
-        normalAssetPath: btn.normalAssetPath,
-        activeAssetPath: btn.activeAssetPath,
-      );
-      _recordingOpenEventIndexes.add(_recordedEvents.length - 1);
     }
 
     _activeButtonIds
@@ -2318,10 +2154,6 @@ class MuseumController extends ChangeNotifier {
     if (prevBtnId == hoveredButtonId) return;
 
     if (prevBtnId != null) {
-      final recordedIndex = _recordingDjEventIndexes[pointerId];
-      if (recordedIndex != null) {
-        _closeRecordedEventAtCurrentTime(recordedIndex);
-      }
       _stopDjHoldForPointer(pointerId, prevBtnId);
     }
 
@@ -2345,12 +2177,11 @@ class MuseumController extends ChangeNotifier {
             : null;
 
     if (_isRecordingBuffer) {
-      final isTimed = btn.djPlayType == DjButtonPlayType.timed;
-      final recordedDur = isTimed
+      final recordedDur = btn.djPlayType == DjButtonPlayType.timed
           ? (rangeRemainMs != null
               ? min<int>(btn.djTouchDurationMs, rangeRemainMs)
               : btn.djTouchDurationMs)
-          : rangeRemainMs;
+          : (rangeRemainMs ?? 1200);
       _recordTriggerEvent(
         title: btn.title,
         filePath: btn.filePath,
@@ -2362,11 +2193,6 @@ class MuseumController extends ChangeNotifier {
         normalAssetPath: btn.normalAssetPath,
         activeAssetPath: btn.activeAssetPath,
       );
-      if (!isTimed) {
-        final index = _recordedEvents.length - 1;
-        _recordingOpenEventIndexes.add(index);
-        _recordingDjEventIndexes[pointerId] = index;
-      }
     }
 
     if (btn.djPlayType == DjButtonPlayType.timed) {
@@ -2401,10 +2227,6 @@ class MuseumController extends ChangeNotifier {
 
   void handleDjPointerEnd(int pointerId) {
     final prevBtnId = _djActiveButtonByPointer.remove(pointerId);
-    final recordedIndex = _recordingDjEventIndexes[pointerId];
-    if (recordedIndex != null) {
-      _closeRecordedEventAtCurrentTime(recordedIndex);
-    }
     if (prevBtnId != null) {
       _stopDjHoldForPointer(pointerId, prevBtnId);
       notifyListeners();
@@ -2584,34 +2406,18 @@ class MuseumController extends ChangeNotifier {
 
   Future<bool> toggleBufferRecording() async {
     if (!_isRecordingBuffer) {
-      if (_recordingAutoStopped) {
-        _recordingAutoStopped = false;
-        notifyListeners();
-        return false;
-      }
       _isRecordingBuffer = true;
-      _recordingAutoStopped = false;
       _recordedBufferSec = 0;
       _recordingStartedAt = DateTime.now();
       _lastRecordedTimelineMs = 0;
       _recordedEvents.clear();
-      _recordingOpenEventIndexes.clear();
-      _recordingDjEventIndexes.clear();
-      _recordingMultiEventIndexes.clear();
       _recordingSecTimer?.cancel();
       _recordingSecTimer = Timer.periodic(const Duration(seconds: 1), (_) {
         if (!_isRecordingBuffer) return;
-        _recordedBufferSec = min<int>(
-          maxRecordingBufferSec,
-          _recordedBufferSec + 1,
-        );
+        _recordedBufferSec++;
         if (_recordingStartedAt != null) {
           _lastRecordedTimelineMs =
               DateTime.now().difference(_recordingStartedAt!).inMilliseconds;
-        }
-        if (_recordedBufferSec >= maxRecordingBufferSec) {
-          _stopBufferRecordingInternal();
-          _recordingAutoStopped = true;
         }
         notifyListeners();
       });
@@ -2619,51 +2425,12 @@ class MuseumController extends ChangeNotifier {
       return true;
     } else {
       _stopBufferRecordingInternal();
-      _recordingAutoStopped = false;
       notifyListeners();
       return false;
     }
   }
 
-  void _closeRecordedEventAtCurrentTime(int index) {
-    final startedAt = _recordingStartedAt;
-    if (startedAt == null ||
-        index < 0 ||
-        index >= _recordedEvents.length ||
-        !_recordingOpenEventIndexes.contains(index)) {
-      return;
-    }
-    final nowMs = DateTime.now().difference(startedAt).inMilliseconds;
-    final old = _recordedEvents[index];
-    final elapsedDuration = max<int>(100, nowMs - old.elapsedMs);
-    final actualDuration = old.playDurationMs != null && old.playDurationMs! > 0
-        ? min<int>(old.playDurationMs!, elapsedDuration)
-        : elapsedDuration;
-    _recordedEvents[index] = RecordedTriggerEvent(
-      elapsedMs: old.elapsedMs,
-      title: old.title,
-      filePath: old.filePath,
-      isAsset: old.isAsset,
-      seekMs: old.seekMs,
-      playDurationMs: actualDuration,
-      volume: old.volume,
-      buttonDurationMs: old.buttonDurationMs,
-      normalAssetPath: old.normalAssetPath,
-      activeAssetPath: old.activeAssetPath,
-    );
-    _recordingOpenEventIndexes.remove(index);
-    _recordingDjEventIndexes.removeWhere((_, eventIndex) => eventIndex == index);
-    _recordingMultiEventIndexes.removeWhere((_, eventIndex) => eventIndex == index);
-  }
-
-  void _closeOpenRecordedEventsAtCurrentTime() {
-    for (final index in _recordingOpenEventIndexes.toList()) {
-      _closeRecordedEventAtCurrentTime(index);
-    }
-  }
-
   void _stopBufferRecordingInternal() {
-    _closeOpenRecordedEventsAtCurrentTime();
     _isRecordingBuffer = false;
     _recordingSecTimer?.cancel();
     _recordingSecTimer = null;
@@ -2687,10 +2454,7 @@ class MuseumController extends ChangeNotifier {
   }) {
     final now = DateTime.now();
     final elapsedMs = _recordingStartedAt != null
-        ? min<int>(
-            maxRecordingBufferSec * 1000,
-            max<int>(0, now.difference(_recordingStartedAt!).inMilliseconds),
-          )
+        ? max<int>(0, now.difference(_recordingStartedAt!).inMilliseconds)
         : 0;
     _lastRecordedTimelineMs = max<int>(_lastRecordedTimelineMs, elapsedMs);
 
@@ -2709,6 +2473,27 @@ class MuseumController extends ChangeNotifier {
       ),
     );
 
+    const windowMs = maxRecordingBufferSec * 1000;
+    final cutoffMs = elapsedMs - windowMs;
+    if (cutoffMs > 0) {
+      _recordedEvents.removeWhere((e) => e.elapsedMs < cutoffMs);
+      for (int i = 0; i < _recordedEvents.length; i++) {
+        final ev = _recordedEvents[i];
+        _recordedEvents[i] = RecordedTriggerEvent(
+          elapsedMs: max<int>(0, ev.elapsedMs - cutoffMs),
+          title: ev.title,
+          filePath: ev.filePath,
+          isAsset: ev.isAsset,
+          seekMs: ev.seekMs,
+          playDurationMs: ev.playDurationMs,
+          volume: ev.volume,
+          buttonDurationMs: ev.buttonDurationMs,
+          normalAssetPath: ev.normalAssetPath,
+          activeAssetPath: ev.activeAssetPath,
+        );
+      }
+      _lastRecordedTimelineMs = min<int>(windowMs, _lastRecordedTimelineMs);
+    }
   }
 
   Future<void> stopRecordedTimelinePreview() async {
@@ -2730,7 +2515,8 @@ class MuseumController extends ChangeNotifier {
     await stopRecordedTimelinePreview();
     final int safeStart = max<int>(0, startOffsetMs);
     final int safeEnd = max<int>(safeStart + 100, endOffsetMs);
-    final int clampedEnd = safeEnd;
+    final int maxSpanMs = maxClipDurationSec * 1000;
+    final int clampedEnd = min<int>(safeEnd, safeStart + maxSpanMs);
     final int spanMs = max<int>(100, clampedEnd - safeStart);
 
     int playerCursor = 0;
@@ -2738,9 +2524,7 @@ class MuseumController extends ChangeNotifier {
       final evStart = ev.elapsedMs;
       final evDur = (ev.playDurationMs != null && ev.playDurationMs! > 0)
           ? ev.playDurationMs!
-          : (ev.buttonDurationMs != null && ev.buttonDurationMs! > ev.seekMs
-              ? ev.buttonDurationMs! - ev.seekMs
-              : 4000);
+          : 2500;
       final evEnd = evStart + evDur;
 
       if (evEnd <= safeStart || evStart >= clampedEnd) {
@@ -2785,109 +2569,6 @@ class MuseumController extends ChangeNotifier {
     _clipPlaybackTimers.add(masterStop);
   }
 
-  String _quoteFfmpegArgument(String value) {
-    final escaped = value.replaceAll(r'\', r'\\').replaceAll('"', r'\"');
-    return '"$escaped"';
-  }
-
-  Future<String> _renderRecordedEventsToMp3({
-    required String clipId,
-    required List<RecordedTriggerEvent> events,
-    required int durationMs,
-  }) async {
-    final documents = await getApplicationDocumentsDirectory();
-    final outputDirectory = Directory('${documents.path}/revival_clips');
-    if (!await outputDirectory.exists()) {
-      await outputDirectory.create(recursive: true);
-    }
-    final outputFile = File('${outputDirectory.path}/$clipId.mp3');
-    if (await outputFile.exists()) await outputFile.delete();
-
-    final tempDirectory = await Directory.systemTemp.createTemp('dopagaki_mix_');
-    final inputPaths = <String>[];
-    final filterParts = <String>[];
-    try {
-      for (var i = 0; i < events.length; i++) {
-        final event = events[i];
-        final sourceFile = event.isAsset
-            ? await _copyAssetAudioToTemp(event.filePath, tempDirectory, i)
-            : File(event.filePath);
-        if (!await sourceFile.exists() || await sourceFile.length() == 0) {
-          throw FileSystemException('録音元の音声ファイルが見つかりません', sourceFile.path);
-        }
-        inputPaths.add(sourceFile.path);
-
-        final startSec = max<int>(0, event.seekMs) / 1000.0;
-        final fallbackDuration = event.buttonDurationMs != null &&
-                event.buttonDurationMs! > event.seekMs
-            ? event.buttonDurationMs! - event.seekMs
-            : 4000;
-        final segmentMs = max<int>(1, event.playDurationMs ?? fallbackDuration);
-        final segmentSec = segmentMs / 1000.0;
-        final delayMs = max<int>(0, event.elapsedMs);
-        final gain = event.volume.clamp(0.0, 1.0).toStringAsFixed(4);
-        filterParts.add(
-          '[$i:a]atrim=start=${startSec.toStringAsFixed(3)}:duration=${segmentSec.toStringAsFixed(3)},'
-          'asetpts=PTS-STARTPTS,volume=$gain,adelay=$delayMs:all=1[a$i]',
-        );
-      }
-
-      if (inputPaths.isEmpty) {
-        throw StateError('切り抜き範囲に再生音声がありません。');
-      }
-
-      final mixInputs = List.generate(inputPaths.length, (i) => '[a$i]').join();
-      final paddedDuration = (durationMs / 1000.0).toStringAsFixed(3);
-      final mixFilter = inputPaths.length == 1
-          ? '${filterParts.single};$mixInputs apad=whole_dur=$paddedDuration,atrim=duration=$paddedDuration[out]'
-          : '${filterParts.join(';')};$mixInputs amix=inputs=${inputPaths.length}:duration=longest:dropout_transition=0:normalize=0,alimiter=limit=0.95,apad=whole_dur=$paddedDuration,atrim=duration=$paddedDuration[out]';
-      final command = StringBuffer();
-      for (final path in inputPaths) {
-        command.write('-i ${_quoteFfmpegArgument(path)} ');
-      }
-      command.write(
-        '-filter_complex ${_quoteFfmpegArgument(mixFilter)} '
-        '-map "[out]" -t ${(durationMs / 1000.0).toStringAsFixed(3)} '
-        '-vn -ar 44100 -ac 2 -c:a libmp3lame -b:a 192k -y '
-        '${_quoteFfmpegArgument(outputFile.path)}',
-      );
-
-      final session = await FFmpegKit.execute(command.toString());
-      final returnCode = await session.getReturnCode();
-      if (returnCode?.isValueSuccess() != true ||
-          !await outputFile.exists() ||
-          await outputFile.length() < 128) {
-        final logs = await session.getOutput();
-        throw StateError('MP3の生成に失敗しました。${logs ?? ''}');
-      }
-      return outputFile.path;
-    } catch (_) {
-      if (await outputFile.exists()) await outputFile.delete();
-      rethrow;
-    } finally {
-      if (await tempDirectory.exists()) {
-        await tempDirectory.delete(recursive: true);
-      }
-    }
-  }
-
-  Future<File> _copyAssetAudioToTemp(
-    String assetPath,
-    Directory tempDirectory,
-    int index,
-  ) async {
-    final data = await rootBundle.load(assetPath);
-    final extension = assetPath.contains('.')
-        ? assetPath.substring(assetPath.lastIndexOf('.'))
-        : '.audio';
-    final file = File('${tempDirectory.path}/source_$index$extension');
-    await file.writeAsBytes(
-      data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
-      flush: true,
-    );
-    return file;
-  }
-
   Future<RevivalClipModel?> createClipFromRecordedEvents({
     String? customTitle,
     String? targetTabId,
@@ -2898,7 +2579,7 @@ class MuseumController extends ChangeNotifier {
 
     final int totalMs = max<int>(500, totalRecordedTimelineMs);
     final int startMs = (clipStartOffsetMs ?? 0).clamp(0, totalMs - 100);
-    final int maxAllowedEnd = totalMs;
+    final int maxAllowedEnd = min<int>(totalMs, startMs + maxClipDurationSec * 1000);
     final int endMs = (clipEndOffsetMs ?? maxAllowedEnd)
         .clamp(startMs + 100, maxAllowedEnd);
     final int spanMs = max<int>(100, endMs - startMs);
@@ -2908,9 +2589,7 @@ class MuseumController extends ChangeNotifier {
       final evStart = ev.elapsedMs;
       final evDur = (ev.playDurationMs != null && ev.playDurationMs! > 0)
           ? ev.playDurationMs!
-          : (ev.buttonDurationMs != null && ev.buttonDurationMs! > ev.seekMs
-              ? ev.buttonDurationMs! - ev.seekMs
-              : 4000);
+          : 2500;
       final evEnd = evStart + evDur;
       if (evEnd <= startMs || evStart >= endMs) continue;
 
@@ -2935,8 +2614,8 @@ class MuseumController extends ChangeNotifier {
       );
     }
 
-    if (slicedEvents.isEmpty) return null;
-    final sourceEvents = slicedEvents;
+    final sourceEvents =
+        slicedEvents.isNotEmpty ? slicedEvents : List<RecordedTriggerEvent>.from(_recordedEvents);
 
     String resolvedTabId = targetTabId ?? _activeRevivalLabelId;
     if (!_revivalLabels.any((l) => l.id == resolvedTabId) ||
@@ -2952,19 +2631,12 @@ class MuseumController extends ChangeNotifier {
     final trimmedTitle = customTitle?.trim() ?? '';
     final defaultTitle = '奇跡クリップ ${_revivalClips.length + 1}';
 
-    final clipId = 'clip_${now}_${_rng.nextInt(99999)}';
-    final audioFilePath = await _renderRecordedEventsToMp3(
-      clipId: clipId,
-      events: sourceEvents,
-      durationMs: spanMs,
-    );
     final clip = RevivalClipModel(
-      id: clipId,
+      id: 'clip_${now}_${_rng.nextInt(99999)}',
       title: trimmedTitle.isNotEmpty ? trimmedTitle : defaultTitle,
       tabId: resolvedTabId,
       events: sourceEvents,
-      audioFilePath: audioFilePath,
-      durationMs: spanMs,
+      durationMs: min<int>(maxClipDurationSec * 1000, spanMs),
       createdAtEpochMs: now,
       volume: 1.0,
       isNew: true,
@@ -3009,49 +2681,35 @@ class MuseumController extends ChangeNotifier {
 
     notifyListeners();
 
-    final mixedAudioPath = clip.audioFilePath;
-    if (mixedAudioPath != null && await File(mixedAudioPath).exists()) {
-      final player = _clipPlayers.first;
-      try {
-        await player.setFilePath(mixedAudioPath);
-        await player.setVolume(clip.volume.clamp(0.0, 1.0));
-        await player.play();
-      } catch (_) {
-        _playingRevivalClipId = null;
-        notifyListeners();
-        return;
-      }
-    } else {
-      // Backward compatibility for clips saved by older app versions.
-      int playerCursor = 0;
-      for (final ev in clip.events) {
-        final targetPlayer = _clipPlayers[playerCursor % _clipPlayers.length];
-        playerCursor++;
-        final timer = Timer(Duration(milliseconds: ev.elapsedMs), () async {
-          if (_playingRevivalClipId != clip.id) return;
-          try {
-            await targetPlayer.stop();
-            if (ev.isAsset) {
-              await targetPlayer.setAsset(ev.filePath);
-            } else {
-              await targetPlayer.setFilePath(ev.filePath);
-            }
-            final effectiveVol = (ev.volume * clip.volume).clamp(0.0, 1.0);
-            await targetPlayer.setVolume(effectiveVol);
-            if (ev.seekMs > 0) {
-              await targetPlayer.seek(Duration(milliseconds: ev.seekMs));
-            }
-            await targetPlayer.play();
-            if (ev.playDurationMs != null && ev.playDurationMs! > 0) {
-              final stopT = Timer(Duration(milliseconds: ev.playDurationMs!), () {
-                unawaited(targetPlayer.stop());
-              });
-              _clipPlaybackTimers.add(stopT);
-            }
-          } catch (_) {}
-        });
-        _clipPlaybackTimers.add(timer);
-      }
+    int playerCursor = 0;
+    for (final ev in clip.events) {
+      final targetPlayer = _clipPlayers[playerCursor % _clipPlayers.length];
+      playerCursor++;
+      final timer = Timer(Duration(milliseconds: ev.elapsedMs), () async {
+        if (_playingRevivalClipId != clip.id) return;
+        try {
+          await targetPlayer.stop();
+          if (ev.isAsset) {
+            await targetPlayer.setAsset(ev.filePath);
+          } else {
+            await targetPlayer.setFilePath(ev.filePath);
+          }
+          final effectiveVol = (ev.volume * clip.volume).clamp(0.0, 1.0);
+          await targetPlayer.setVolume(effectiveVol);
+          if (ev.seekMs > 0) {
+            await targetPlayer.seek(Duration(milliseconds: ev.seekMs));
+          }
+          await targetPlayer.play();
+
+          if (ev.playDurationMs != null && ev.playDurationMs! > 0) {
+            final stopT = Timer(Duration(milliseconds: ev.playDurationMs!), () {
+              unawaited(targetPlayer.stop());
+            });
+            _clipPlaybackTimers.add(stopT);
+          }
+        } catch (_) {}
+      });
+      _clipPlaybackTimers.add(timer);
     }
 
     final endTimer = Timer(Duration(milliseconds: clip.durationMs), () {
@@ -3170,17 +2828,7 @@ class MuseumController extends ChangeNotifier {
     if (_playingRevivalClipId == clipId) {
       await stopAllPlayback();
     }
-    final removed = _revivalClips.where((c) => c.id == clipId).toList();
     _revivalClips.removeWhere((c) => c.id == clipId);
-    for (final clip in removed) {
-      final path = clip.audioFilePath;
-      if (path != null) {
-        try {
-          final file = File(path);
-          if (await file.exists()) await file.delete();
-        } catch (_) {}
-      }
-    }
     notifyListeners();
     await _saveState();
   }
@@ -3244,17 +2892,12 @@ class MuseumController extends ChangeNotifier {
     _explicitBackgroundRequested = true;
     notifyListeners();
     try {
-      await BackgroundAudioService.instance.enterBackground();
-    } catch (_) {
-      _explicitBackgroundRequested = false;
-      notifyListeners();
-      rethrow;
-    }
+      await SystemNavigator.pop();
+    } catch (_) {}
   }
 
   void onAppResumedFromBackground() {
     _explicitBackgroundRequested = false;
-    unawaited(BackgroundAudioService.instance.leaveBackground());
     notifyListeners();
   }
 

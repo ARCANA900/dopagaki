@@ -2256,8 +2256,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
   late final AnimationController _shakeController;
   late final AnimationController _glitchController;
   int _lastSeenGlitchNonce = 0;
-  bool _autoClipModalScheduled = false;
-  bool _isClippingModalOpen = false;
+  int _lastHandledRecordingAutoStopNonce = 0;
 
   @override
   void initState() {
@@ -2273,6 +2272,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       vsync: this,
       duration: const Duration(milliseconds: 220),
     );
+    _lastHandledRecordingAutoStopNonce = controller.recordingAutoStopNonce;
     controller.addListener(_onControllerUpdated);
     if (_ownsController) {
       controller.init();
@@ -2306,13 +2306,11 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       _shakeController.forward(from: 0);
       _glitchController.forward(from: 0);
     }
-    if (controller.recordingAutoStopped && !_autoClipModalScheduled) {
-      _autoClipModalScheduled = true;
+    if (controller.recordingAutoStopNonce != _lastHandledRecordingAutoStopNonce) {
+      _lastHandledRecordingAutoStopNonce = controller.recordingAutoStopNonce;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) unawaited(_showRevivalClippingModal());
       });
-    } else if (!controller.recordingAutoStopped) {
-      _autoClipModalScheduled = false;
     }
     if (mounted) setState(() {});
   }
@@ -4284,16 +4282,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
   }
 
   Future<void> _showRevivalClippingModal() async {
-    if (_isClippingModalOpen) return;
-    _isClippingModalOpen = true;
-    try {
-      await _showRevivalClippingModalInternal();
-    } finally {
-      _isClippingModalOpen = false;
-    }
-  }
-
-  Future<void> _showRevivalClippingModalInternal() async {
     await controller.stopAllPlayback();
     if (!mounted) return;
 
@@ -4317,6 +4305,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
           ],
         ),
       );
+      controller.clearRecordedBufferData();
       return;
     }
 
@@ -4339,9 +4328,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       }
     }
 
-    int? lastSavedStartMs;
-    int? lastSavedEndMs;
-    String? lastSavedTabId;
     Timer? previewDebounce;
 
     void scheduleTimelinePreview(double sSec, double eSec) {
@@ -4533,16 +4519,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                       }
                     }
 
-                    if (lastSavedStartMs != null &&
-                        lastSavedEndMs != null &&
-                        lastSavedTabId != null &&
-                        lastSavedStartMs == sMs &&
-                        lastSavedEndMs == eMs &&
-                        lastSavedTabId == resolvedTabId) {
-                      _showBriefToast('保存済みです', seconds: 2);
-                      return;
-                    }
-
                     final nameCtrl = TextEditingController();
                     final confirmedName = await showDialog<String>(
                       context: ctx,
@@ -4585,9 +4561,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                         clipEndOffsetMs: eMs,
                       );
                       if (created != null) {
-                        lastSavedStartMs = sMs;
-                        lastSavedEndMs = eMs;
-                        lastSavedTabId = resolvedTabId;
                         if (controller.isRevivalTabFull(resolvedTabId)) {
                           final nextAvailable = controller.firstAvailableRevivalTab();
                           if (nextAvailable != null) {
@@ -4596,8 +4569,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                             });
                           }
                         }
-                        _showBriefToast('リバイバルに保存しました', seconds: 2);
-                        if (ctx.mounted) Navigator.pop(ctx);
+                        _showBriefToast('クリップを保存しました', seconds: 2);
                       } else {
                         _showBriefToast('選択した区間に音声がありません', seconds: 3);
                       }
@@ -4616,6 +4588,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
 
     previewDebounce?.cancel();
     await controller.stopRecordedTimelinePreview();
+    controller.clearRecordedBufferData();
   }
 
   Future<void> _openRevivalClipSettings(RevivalClipModel clip) async {
@@ -5205,7 +5178,9 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                     _showBriefToast('選択削除中です。', seconds: 2);
                     return;
                   }
+                  final wasAutoStopped = controller.recordingAutoStopped;
                   final started = await controller.toggleBufferRecording();
+                  if (wasAutoStopped) return;
                   if (started) {
                     _showBriefToast('録音を開始します', seconds: 1);
                   } else {

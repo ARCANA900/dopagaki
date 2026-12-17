@@ -5,7 +5,6 @@ import 'dart:math';
 import 'dart:typed_data';
 import 'package:audio_session/audio_session.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:ffmpeg_kit_flutter_new_audio/ffmpeg_kit.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -227,7 +226,6 @@ class RevivalClipModel {
   String title;
   final String tabId;
   final List<RecordedTriggerEvent> events;
-  final String? audioFilePath;
   final int durationMs;
   final int createdAtEpochMs;
   double volume;
@@ -238,7 +236,6 @@ class RevivalClipModel {
     required this.title,
     required this.tabId,
     required this.events,
-    this.audioFilePath,
     required this.durationMs,
     required this.createdAtEpochMs,
     this.volume = 1.0,
@@ -250,7 +247,6 @@ class RevivalClipModel {
         'title': title,
         'tabId': tabId,
         'events': events.map((e) => e.toJson()).toList(),
-        'audioFilePath': audioFilePath,
         'durationMs': durationMs,
         'createdAtEpochMs': createdAtEpochMs,
         'volume': volume,
@@ -267,7 +263,6 @@ class RevivalClipModel {
       title: json['title'] as String,
       tabId: json['tabId'] as String? ?? 'revival_label_1',
       events: rawEvents,
-      audioFilePath: json['audioFilePath'] as String?,
       durationMs: json['durationMs'] as int? ?? 3000,
       createdAtEpochMs: json['createdAtEpochMs'] as int? ?? 0,
       volume: (json['volume'] as num?)?.toDouble() ?? 1.0,
@@ -635,6 +630,7 @@ class MuseumController extends ChangeNotifier {
 
   bool _isRecordingBuffer = false;
   bool _recordingAutoStopped = false;
+  int _recordingAutoStopNonce = 0;
   int _recordedBufferSec = 0;
   Timer? _recordingSecTimer;
   DateTime? _recordingStartedAt;
@@ -821,6 +817,7 @@ class MuseumController extends ChangeNotifier {
   bool get isRecordingBuffer => _isRecordingBuffer;
   int get recordedBufferSec => _recordedBufferSec;
   bool get recordingAutoStopped => _recordingAutoStopped;
+  int get recordingAutoStopNonce => _recordingAutoStopNonce;
   List<RecordedTriggerEvent> get recordedEvents =>
       List.unmodifiable(_recordedEvents);
   List<RevivalClipModel> get revivalClips => List.unmodifiable(_revivalClips);
@@ -1371,7 +1368,6 @@ class MuseumController extends ChangeNotifier {
           title: c.title,
           tabId: _revivalLabels.first.id,
           events: c.events,
-          audioFilePath: c.audioFilePath,
           durationMs: c.durationMs,
           createdAtEpochMs: c.createdAtEpochMs,
           volume: c.volume,
@@ -1420,7 +1416,7 @@ class MuseumController extends ChangeNotifier {
     _concertPacks[pack1.concertId] = pack1;
   }
 
-  Future<void> _saveState({bool throwOnFailure = false}) async {
+  Future<void> _saveState() async {
     final prefs = await SharedPreferences.getInstance();
     final payload = {
       'appLanguage': _appLanguage.name,
@@ -1446,10 +1442,7 @@ class MuseumController extends ChangeNotifier {
       'activeConcertId': _activeConcertId,
       'concertStageVisible': _concertStageVisible,
     };
-    final saved = await prefs.setString(_storageKey, jsonEncode(payload));
-    if (!saved && throwOnFailure) {
-      throw StateError('アプリデータの保存に失敗しました。');
-    }
+    await prefs.setString(_storageKey, jsonEncode(payload));
   }
 
   Future<void> _cleanupExpiredConcertTickets() async {
@@ -2588,8 +2581,6 @@ class MuseumController extends ChangeNotifier {
   Future<bool> toggleBufferRecording() async {
     if (!_isRecordingBuffer) {
       if (_recordingAutoStopped) {
-        _recordingAutoStopped = false;
-        notifyListeners();
         return false;
       }
       _isRecordingBuffer = true;
@@ -2615,6 +2606,7 @@ class MuseumController extends ChangeNotifier {
         if (_recordedBufferSec >= maxRecordingBufferSec) {
           _stopBufferRecordingInternal();
           _recordingAutoStopped = true;
+          _recordingAutoStopNonce++;
         }
         notifyListeners();
       });
@@ -2626,6 +2618,21 @@ class MuseumController extends ChangeNotifier {
       notifyListeners();
       return false;
     }
+  }
+
+  void clearRecordedBufferData() {
+    _recordingSecTimer?.cancel();
+    _recordingSecTimer = null;
+    _isRecordingBuffer = false;
+    _recordingAutoStopped = false;
+    _recordedBufferSec = 0;
+    _recordingStartedAt = null;
+    _lastRecordedTimelineMs = 0;
+    _recordedEvents.clear();
+    _recordingOpenEventIndexes.clear();
+    _recordingDjEventIndexes.clear();
+    _recordingMultiEventIndexes.clear();
+    notifyListeners();
   }
 
   void _closeRecordedEventAtCurrentTime(int index) {
@@ -2788,109 +2795,6 @@ class MuseumController extends ChangeNotifier {
     _clipPlaybackTimers.add(masterStop);
   }
 
-  String _quoteFfmpegArgument(String value) {
-    final escaped = value.replaceAll(r'\', r'\\').replaceAll('"', r'\"');
-    return '"$escaped"';
-  }
-
-  Future<String> _renderRecordedEventsToMp3({
-    required String clipId,
-    required List<RecordedTriggerEvent> events,
-    required int durationMs,
-  }) async {
-    final documents = await getApplicationDocumentsDirectory();
-    final outputDirectory = Directory('${documents.path}/revival_clips');
-    if (!await outputDirectory.exists()) {
-      await outputDirectory.create(recursive: true);
-    }
-    final outputFile = File('${outputDirectory.path}/$clipId.mp3');
-    if (await outputFile.exists()) await outputFile.delete();
-
-    final tempDirectory = await Directory.systemTemp.createTemp('dopagaki_mix_');
-    final inputPaths = <String>[];
-    final filterParts = <String>[];
-    try {
-      for (var i = 0; i < events.length; i++) {
-        final event = events[i];
-        final sourceFile = event.isAsset
-            ? await _copyAssetAudioToTemp(event.filePath, tempDirectory, i)
-            : File(event.filePath);
-        if (!await sourceFile.exists() || await sourceFile.length() == 0) {
-          throw FileSystemException('録音元の音声ファイルが見つかりません', sourceFile.path);
-        }
-        inputPaths.add(sourceFile.path);
-
-        final startSec = max<int>(0, event.seekMs) / 1000.0;
-        final fallbackDuration = event.buttonDurationMs != null &&
-                event.buttonDurationMs! > event.seekMs
-            ? event.buttonDurationMs! - event.seekMs
-            : 4000;
-        final segmentMs = max<int>(1, event.playDurationMs ?? fallbackDuration);
-        final segmentSec = segmentMs / 1000.0;
-        final delayMs = max<int>(0, event.elapsedMs);
-        final gain = event.volume.clamp(0.0, 1.0).toStringAsFixed(4);
-        filterParts.add(
-          '[$i:a]atrim=start=${startSec.toStringAsFixed(3)}:duration=${segmentSec.toStringAsFixed(3)},'
-          'asetpts=PTS-STARTPTS,volume=$gain,adelay=$delayMs:all=1[a$i]',
-        );
-      }
-
-      if (inputPaths.isEmpty) {
-        throw StateError('切り抜き範囲に再生音声がありません。');
-      }
-
-      final mixInputs = List.generate(inputPaths.length, (i) => '[a$i]').join();
-      final paddedDuration = (durationMs / 1000.0).toStringAsFixed(3);
-      final mixFilter = inputPaths.length == 1
-          ? '${filterParts.single};$mixInputs apad=whole_dur=$paddedDuration,atrim=duration=$paddedDuration[out]'
-          : '${filterParts.join(';')};$mixInputs amix=inputs=${inputPaths.length}:duration=longest:dropout_transition=0:normalize=0,alimiter=limit=0.95,apad=whole_dur=$paddedDuration,atrim=duration=$paddedDuration[out]';
-      final command = StringBuffer();
-      for (final path in inputPaths) {
-        command.write('-i ${_quoteFfmpegArgument(path)} ');
-      }
-      command.write(
-        '-filter_complex ${_quoteFfmpegArgument(mixFilter)} '
-        '-map "[out]" -t ${(durationMs / 1000.0).toStringAsFixed(3)} '
-        '-vn -ar 44100 -ac 2 -c:a libmp3lame -b:a 192k -y '
-        '${_quoteFfmpegArgument(outputFile.path)}',
-      );
-
-      final session = await FFmpegKit.execute(command.toString());
-      final returnCode = await session.getReturnCode();
-      if (returnCode?.isValueSuccess() != true ||
-          !await outputFile.exists() ||
-          await outputFile.length() < 128) {
-        final logs = await session.getOutput();
-        throw StateError('MP3の生成に失敗しました。${logs ?? ''}');
-      }
-      return outputFile.path;
-    } catch (_) {
-      if (await outputFile.exists()) await outputFile.delete();
-      rethrow;
-    } finally {
-      if (await tempDirectory.exists()) {
-        await tempDirectory.delete(recursive: true);
-      }
-    }
-  }
-
-  Future<File> _copyAssetAudioToTemp(
-    String assetPath,
-    Directory tempDirectory,
-    int index,
-  ) async {
-    final data = await rootBundle.load(assetPath);
-    final extension = assetPath.contains('.')
-        ? assetPath.substring(assetPath.lastIndexOf('.'))
-        : '.audio';
-    final file = File('${tempDirectory.path}/source_$index$extension');
-    await file.writeAsBytes(
-      data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
-      flush: true,
-    );
-    return file;
-  }
-
   Future<RevivalClipModel?> createClipFromRecordedEvents({
     String? customTitle,
     String? targetTabId,
@@ -2956,17 +2860,11 @@ class MuseumController extends ChangeNotifier {
     final defaultTitle = '奇跡クリップ ${_revivalClips.length + 1}';
 
     final clipId = 'clip_${now}_${_rng.nextInt(99999)}';
-    final audioFilePath = await _renderRecordedEventsToMp3(
-      clipId: clipId,
-      events: sourceEvents,
-      durationMs: spanMs,
-    );
     final clip = RevivalClipModel(
       id: clipId,
       title: trimmedTitle.isNotEmpty ? trimmedTitle : defaultTitle,
       tabId: resolvedTabId,
       events: sourceEvents,
-      audioFilePath: audioFilePath,
       durationMs: spanMs,
       createdAtEpochMs: now,
       volume: 1.0,
@@ -2975,34 +2873,8 @@ class MuseumController extends ChangeNotifier {
 
     _revivalClips.insert(0, clip);
     _activeRevivalLabelId = resolvedTabId;
-    try {
-      await _saveState(throwOnFailure: true);
-    } catch (_) {
-      _revivalClips.removeWhere((savedClip) => savedClip.id == clipId);
-      if (audioFilePath.isNotEmpty) {
-        try {
-          final generatedFile = File(audioFilePath);
-          if (await generatedFile.exists()) {
-            await generatedFile.delete();
-          }
-        } catch (_) {}
-      }
-      rethrow;
-    }
-
-    // クリップの永続保存が完了した場合に限り、元の録音データを解放する。
-    _recordingSecTimer?.cancel();
-    _recordingSecTimer = null;
-    _isRecordingBuffer = false;
-    _recordedEvents.clear();
-    _recordingOpenEventIndexes.clear();
-    _recordingDjEventIndexes.clear();
-    _recordingMultiEventIndexes.clear();
-    _recordedBufferSec = 0;
-    _lastRecordedTimelineMs = 0;
-    _recordingStartedAt = null;
-    _recordingAutoStopped = false;
     notifyListeners();
+    await _saveState();
     return clip;
   }
 
@@ -3038,25 +2910,8 @@ class MuseumController extends ChangeNotifier {
 
     notifyListeners();
 
-    final mixedAudioPath = clip.audioFilePath;
-    bool mixedAudioStarted = false;
-    if (mixedAudioPath != null && await File(mixedAudioPath).exists()) {
-      final player = _clipPlayers.first;
-      try {
-        await player.setFilePath(mixedAudioPath);
-        await player.setVolume(clip.volume.clamp(0.0, 1.0));
-        unawaited(player.play());
-        mixedAudioStarted = true;
-      } catch (_) {
-        // MP3再生に失敗した場合は、保存済みイベントから再生する。
-        try {
-          await player.stop();
-        } catch (_) {}
-      }
-    }
-
-    if (!mixedAudioStarted) {
-      // MP3がない場合や再生に失敗した場合のイベント再生。
+    // クリップはMP3ファイルを作らず、保存されたイベント時刻から再生する。
+    {
       int playerCursor = 0;
       for (final ev in clip.events) {
         final targetPlayer = _clipPlayers[playerCursor % _clipPlayers.length];
@@ -3204,17 +3059,7 @@ class MuseumController extends ChangeNotifier {
     if (_playingRevivalClipId == clipId) {
       await stopAllPlayback();
     }
-    final removed = _revivalClips.where((c) => c.id == clipId).toList();
     _revivalClips.removeWhere((c) => c.id == clipId);
-    for (final clip in removed) {
-      final path = clip.audioFilePath;
-      if (path != null) {
-        try {
-          final file = File(path);
-          if (await file.exists()) await file.delete();
-        } catch (_) {}
-      }
-    }
     notifyListeners();
     await _saveState();
   }

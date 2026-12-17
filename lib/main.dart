@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
+import 'background_audio_service.dart';
 import 'museum_controller.dart';
 
 void showCenterFrontNotice(
@@ -146,12 +147,12 @@ const List<GuideRuleItem> kGuideRules = [
     title: 'その4：録音とクリップ',
     summary: '録音〜切り抜き範囲の調整・試聴とリバイバル保存',
     body:
-        '1. 録音の開始・60秒連続タイムログ・停止\n'
+        '1. 録音の開始・最大60秒録音・自動停止\n'
         '・「録音」を押すと再生中の音が止まり、録音状態に切り替わります（鳴らしたボタンや再生区間がタイムログとして記録されます）。\n'
-        '・60秒で自動停止せずそのまま続けられ、60秒を超えた分は古い記録が押し出されて直近60秒のタイムログが保たれます。\n'
+        '・録音は最大60秒で自動停止します。\n'
         '・「停止」を押すと録音が終了します。\n\n'
         '2. 切り抜き画面での範囲調整と試聴\n'
-        '・停止後に開く切り抜き画面で、記録された時間軸から最大15秒まで切り抜き区間（開始〜終了）を指定できます。\n'
+        '・停止後に開く切り抜き画面で、記録された時間軸から切り抜き区間（開始〜終了）を指定できます。\n'
         '・「区間を試聴」やスライダー操作で、指定した区間の鳴り方を確認できます。\n\n'
         '3. 保存先タブ・クリップ名の指定とリバイバル保存\n'
         '・リバイバルタブが複数ある場合は保存先タブを選べます（1タブあたり最大12クリップまで保存可能で、満タンのタブは選択できません）。\n'
@@ -250,7 +251,7 @@ const List<GuideRuleItem> kGuideRules = [
     body:
         '1. リバイバルモードの切り替え方\n'
         '・上部のモードバーから「リバイバル」をタップすると切り替わり、リバイバル専用タブ一覧（「リバイバル1」など）が表示されます。\n'
-        '・他のモードで録音・切り抜き保存した「15秒の奇跡」クリップがここに展示されます。\n\n'
+        '・他のモードで録音・切り抜き保存した録音から作成したクリップがここに展示されます。\n\n'
         '2. クリップの再生\n'
         '・展示されているクリップのボタンをタップすると再生されます。\n'
         '・再生中のクリップをもう一度タップすると再生が止まります（または別のクリップをタップすると切り替わります）。\n\n'
@@ -346,7 +347,7 @@ List<GuideRuleItem> localizedGuideRules(AppLanguage lang) {
               '1. Recording\n'
               '- Tap "Rec" to log button triggers over a rolling 60-second timeline, then tap "Stop".\n\n'
               '2. Trimming & Preview\n'
-              '- Select up to 15 seconds in the clipping screen and preview the segment.\n\n'
+              '- Select a segment from the recorded timeline and preview it.\n\n'
               '3. Save to Revival\n'
               '- Pick a destination Revival tab and save your clip.',
           imageAssets: [
@@ -415,7 +416,7 @@ List<GuideRuleItem> localizedGuideRules(AppLanguage lang) {
         GuideRuleItem(
           number: 10,
           title: 'Rule 10: Revival Mode',
-          summary: 'Play & manage saved 15-second recorded clips',
+          summary: 'Play & manage saved recorded clips',
           body:
               '1. Exhibition\n'
               '- Saved clips appear in Revival tabs.\n\n'
@@ -481,10 +482,10 @@ List<GuideRuleItem> localizedGuideRules(AppLanguage lang) {
         GuideRuleItem(
           number: 4,
           title: '第4条：录音与剪辑',
-          summary: '录制60秒时间轴、截取最长15秒并保存至重温模式',
+          summary: '最长录制60秒并保存所选片段至重温模式',
           body:
               '1. 点击“录音”记录操作时间轴，点击“停止”结束录音。\n'
-              '2. 在剪辑界面选择最多15秒片段试听并保存到重温标签页。',
+              '2. 在剪辑界面选择录音片段试听并保存到重温标签页。',
           imageAssets: [
             'assets/images/rule_0401.jpg',
             'assets/images/rule_0402.jpg',
@@ -531,8 +532,8 @@ List<GuideRuleItem> localizedGuideRules(AppLanguage lang) {
         GuideRuleItem(
           number: 10,
           title: '第10条：重温模式',
-          summary: '播放与管理保存的15秒录音剪辑',
-          body: '展示录制的15秒片段，支持随机、顺序循环与单曲重复连播。',
+          summary: '播放与管理保存的录音剪辑',
+          body: '展示录制的片段，支持随机、顺序循环与单曲重复连播。',
           imageAssets: ['assets/images/rule_1001.jpg'],
         ),
         GuideRuleItem(
@@ -589,10 +590,10 @@ List<GuideRuleItem> localizedGuideRules(AppLanguage lang) {
         GuideRuleItem(
           number: 4,
           title: '第4條：錄音與剪輯',
-          summary: '錄製60秒時間軸、截取最長15秒並儲存至重溫模式',
+          summary: '最長錄製60秒並儲存所選片段至重溫模式',
           body:
               '1. 點擊「錄音」記錄操作時間軸，點擊「停止」結束錄音。\n'
-              '2. 在剪輯畫面選擇最多15秒片段試聽並儲存至重溫分頁。',
+              '2. 在剪輯畫面選擇錄音片段試聽並儲存至重溫分頁。',
           imageAssets: [
             'assets/images/rule_0401.jpg',
             'assets/images/rule_0402.jpg',
@@ -639,8 +640,8 @@ List<GuideRuleItem> localizedGuideRules(AppLanguage lang) {
         GuideRuleItem(
           number: 10,
           title: '第10條：重溫模式',
-          summary: '播放與管理儲存的15秒錄音剪輯',
-          body: '展示錄製的15秒片段，支援隨機、順序循環與單曲重複連播。',
+          summary: '播放與管理儲存的錄音剪輯',
+          body: '展示錄製的片段，支援隨機、順序循環與單曲重複連播。',
           imageAssets: ['assets/images/rule_1001.jpg'],
         ),
         GuideRuleItem(
@@ -1020,8 +1021,9 @@ class GuideRuleListPage extends StatelessWidget {
   }
 }
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await BackgroundAudioService.instance.init();
   runApp(const DopagakiMuseumApp());
 }
 
@@ -1726,7 +1728,15 @@ class _StartupSplashPageState extends State<StartupSplashPage>
                             height: gifHeight,
                             fit: BoxFit.fill,
                             gaplessPlayback: true,
-                            errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                            errorBuilder: (_, __, ___) => Image.asset(
+                              'assets/images/bg_museum_main.png',
+                              width: w,
+                              height: gifHeight,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, __, ___) => const ColoredBox(
+                                color: Color(0xFF0A0A10),
+                              ),
+                            ),
                           ),
                           Align(
                             alignment: const Alignment(0, 0.34),
@@ -2203,9 +2213,9 @@ Future<void> showCostumeShopDialog({
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          buildThreeColumnSection('VOICE（起動GIF: active_cat）', voiceItems),
+                          buildThreeColumnSection('VOICE（${voiceItems.length}件・起動GIF: active_cat）', voiceItems),
                           const SizedBox(height: 8),
-                          buildThreeColumnSection('SONG（起動GIF: active_cat2）', songItems),
+                          buildThreeColumnSection('SONG（${songItems.length}件・起動GIF: active_cat2）', songItems),
                         ],
                       ),
                     ),
@@ -2360,8 +2370,8 @@ class _MuseumHomePageState extends State<MuseumHomePage>
               : 'DJ模式：支持按住发声与触摸后定时叠加播放，适合滑动演奏。';
         case PlayMode.revival:
           return lang == AppLanguage.en
-              ? 'Revival Mode: Plays and exhibits up to 15-second clips trimmed from your recordings.'
-              : '重温模式：展示与播放从录音中截取的最多15秒精彩片段。';
+              ? 'Revival Mode: Plays and exhibits clips trimmed from your recordings.'
+              : '重温模式：展示与播放从录音中截取的精彩片段。';
         case PlayMode.concert:
           return lang == AppLanguage.en
               ? 'Concert Mode: Limited-time stage & audio packs unlocked with 3-day tickets and ZIP downloads.'
@@ -4276,7 +4286,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
           backgroundColor: const Color(0xFF151522),
           title: const Text('切り抜き対象がありません'),
           content: const Text(
-            '録音中にボタンを1回以上押すと、鳴らした時間軸の音を最大15秒まで切り抜いてリバイバルに保存できます。',
+            '録音中にボタンを押すと、鳴らした時間軸から選択した区間を切り抜いてリバイバルに保存できます。',
             style: TextStyle(fontSize: 13, height: 1.5),
           ),
           actions: [
@@ -4333,12 +4343,11 @@ class _MuseumHomePageState extends State<MuseumHomePage>
         canPop: false,
         child: StatefulBuilder(
           builder: (sCtx, setLocal) {
-            final double spanSec = max<double>(0.0, clipEndSec - clipStartSec);
             final revTabs = controller.revivalLabels;
 
             return AlertDialog(
               backgroundColor: const Color(0xFF151522),
-              title: const Text('録音を切り抜き（最大15秒）'),
+              title: const Text('録音を切り抜き'),
               content: SingleChildScrollView(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -4346,7 +4355,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                   children: [
                     _AlignedRangeBar(
                       labelText:
-                          '録音時間: ${totalRecordedSec.toStringAsFixed(1)}秒（上限 ${MuseumController.maxClipDurationSec}秒）',
+                          '録音時間: ${totalRecordedSec.toStringAsFixed(1)}秒',
                       startValue: clipStartSec,
                       endValue: clipEndSec,
                       minBound: 0.0,
@@ -4361,14 +4370,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                       onChanged: (s, e, thumb) {
                         double nextS = s;
                         double nextE = e;
-                        const maxSpan = 15.0;
-                        if (nextE - nextS > maxSpan) {
-                          if (thumb == 'start') {
-                            nextE = min<double>(totalRecordedSec, nextS + maxSpan);
-                          } else {
-                            nextS = max<double>(0.0, nextE - maxSpan);
-                          }
-                        }
                         setLocal(() {
                           clipStartSec = nextS;
                           clipEndSec = nextE;
@@ -4443,14 +4444,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                         ),
                       ],
                     ),
-                    if (spanSec > 15.01)
-                      const Padding(
-                        padding: EdgeInsets.only(top: 6),
-                        child: Text(
-                          '※ 切り抜き上限は15秒です',
-                          style: TextStyle(fontSize: 11, color: Colors.orangeAccent),
-                        ),
-                      ),
                   ],
                 ),
               ),
@@ -4564,25 +4557,31 @@ class _MuseumHomePageState extends State<MuseumHomePage>
 
                     if (confirmedName == null) return;
 
-                    final created = await controller.createClipFromRecordedEvents(
-                      customTitle: confirmedName,
-                      targetTabId: resolvedTabId,
-                      clipStartOffsetMs: sMs,
-                      clipEndOffsetMs: eMs,
-                    );
-                    if (created != null) {
-                      lastSavedStartMs = sMs;
-                      lastSavedEndMs = eMs;
-                      lastSavedTabId = resolvedTabId;
-                      if (controller.isRevivalTabFull(resolvedTabId)) {
-                        final nextAvailable = controller.firstAvailableRevivalTab();
-                        if (nextAvailable != null) {
-                          setLocal(() {
-                            selectedRevivalTabId = nextAvailable.id;
-                          });
+                    try {
+                      final created = await controller.createClipFromRecordedEvents(
+                        customTitle: confirmedName,
+                        targetTabId: resolvedTabId,
+                        clipStartOffsetMs: sMs,
+                        clipEndOffsetMs: eMs,
+                      );
+                      if (created != null) {
+                        lastSavedStartMs = sMs;
+                        lastSavedEndMs = eMs;
+                        lastSavedTabId = resolvedTabId;
+                        if (controller.isRevivalTabFull(resolvedTabId)) {
+                          final nextAvailable = controller.firstAvailableRevivalTab();
+                          if (nextAvailable != null) {
+                            setLocal(() {
+                              selectedRevivalTabId = nextAvailable.id;
+                            });
+                          }
                         }
+                        _showBriefToast('MP3を保存しました', seconds: 2);
+                      } else {
+                        _showBriefToast('選択した区間に音声がありません', seconds: 3);
                       }
-                      _showBriefToast('保存しました', seconds: 2);
+                    } catch (error) {
+                      _showBriefToast('MP3の作成に失敗しました: $error', seconds: 4);
                     }
                   },
                   child: const Text('保存'),
@@ -4766,7 +4765,15 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                 Image.asset(
                   bgAssetPath,
                   fit: BoxFit.cover,
-                  errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                  gaplessPlayback: true,
+                  errorBuilder: (_, __, ___) => Image.asset(
+                    'assets/images/bg_kidou_up.gif',
+                    fit: BoxFit.cover,
+                    gaplessPlayback: true,
+                    errorBuilder: (_, __, ___) => const ColoredBox(
+                      color: Color(0xFF0A0A10),
+                    ),
+                  ),
                 ),
                 Container(
                   color: const Color(0xFF0A0A10).withOpacity(0.55),
@@ -5164,7 +5171,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
               onLongPress: () => _showControlDescriptionDialog(
                 title: '録音 / 停止ボタン',
                 description:
-                    '「録音」を押すと鳴らしたボタンや再生区間のタイムログ記録を開始し、もう一度押して停止すると最大15秒まで切り抜いてリバイバルモードに保存できます。',
+                    '「録音」を押すと鳴らしたボタンや再生区間のタイムログ記録を開始し、最大60秒で自動停止し、選択した区間をリバイバルモードに保存できます。',
               ),
               child: FilledButton.icon(
                 style: FilledButton.styleFrom(
@@ -5204,7 +5211,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                 label: Text(
                   controller.isRecordingBuffer
                       ? '停止(${controller.recordedBufferSec}s)'
-                      : '録音',
+                      : (controller.recordingAutoStopped ? '切り抜きへ' : '録音'),
                   style: const TextStyle(
                     fontSize: 10.5,
                     fontWeight: FontWeight.bold,
@@ -6121,7 +6128,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     if (clips.isEmpty) {
       return const Center(
         child: Text(
-          '他のモードで録音・切り抜き保存した\n「15秒の奇跡」がここに展示されます',
+          '他のモードで録音・切り抜き保存した\n録音から作成したクリップがここに展示されます',
           textAlign: TextAlign.center,
           style: TextStyle(color: Colors.white70, height: 1.5),
         ),

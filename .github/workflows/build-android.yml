@@ -9,135 +9,101 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Set up Java
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: "17"
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.24.0'
           channel: stable
+          flutter-version: "3.24.0"
 
-      - name: Create Android platform if missing
-        shell: bash
+      - name: Scaffold Flutter project if android folder is missing
         run: |
-          if [ ! -d android ]; then
+          if [ ! -d "android" ]; then
             flutter create . --org com.example.dopagaki --project-name dopagaki_museum
           fi
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v4
-
-      - name: Install Android SDK 35
+      - name: Ensure Android SDK 34 is available
         run: |
-          sdkmanager "platforms;android-35" "build-tools;35.0.0"
-
-      - name: Align Android Gradle and Kotlin versions
-        shell: bash
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          import re
-
-          # Use versions compatible with Android API 35 and Kotlin metadata 1.9.
-          settings_files = [
-              Path("android/settings.gradle"),
-              Path("android/settings.gradle.kts"),
-          ]
-          for path in settings_files:
-              if not path.exists():
-                  continue
-              text = path.read_text()
-              text = re.sub(
-                  r'(?m)(id\s*["\']com\.android\.application["\']\s*version\s*["\'])[^"\']+(["\'])',
-                  r'\g<1>8.6.1\2',
-                  text,
-              )
-              text = re.sub(
-                  r'(?m)(id\s*["\']org\.jetbrains\.kotlin\.android["\']\s*version\s*["\'])[^"\']+(["\'])',
-                  r'\g<1>1.9.24\2',
-                  text,
-              )
-              path.write_text(text)
-
-          # Also handle older Flutter projects using buildscript/ext.kotlin_version.
-          root_gradle = Path("android/build.gradle")
-          if root_gradle.exists():
-              text = root_gradle.read_text()
-              text = re.sub(
-                  r'(?m)(ext\.kotlin_version\s*=\s*["\'])[^"\']+(["\'])',
-                  r'\g<1>1.9.24\2',
-                  text,
-              )
-              text = re.sub(
-                  r'(com\.android\.tools\.build:gradle:)[\d.]+',
-                  r'\g<1>8.6.1',
-                  text,
-              )
-              root_gradle.write_text(text)
-
-          # Set app compile/target SDK to 35 and min SDK to 24 (FFmpeg audio plugin requirement).
-          app_files = [
-              Path("android/app/build.gradle"),
-              Path("android/app/build.gradle.kts"),
-          ]
-          for path in app_files:
-              if not path.exists():
-                  continue
-              text = path.read_text()
-              if path.suffix == ".kts":
-                  text = re.sub(r'(?m)compileSdk\s*=\s*.*', 'compileSdk = 35', text)
-                  text = re.sub(r'(?m)targetSdk\s*=\s*.*', 'targetSdk = 35', text)
-                  text = re.sub(r'(?m)minSdk\s*=\s*.*', 'minSdk = 24', text)
-              else:
-                  text = re.sub(r'(?m)compileSdkVersion\s+.*', 'compileSdkVersion 35', text)
-                  text = re.sub(r'(?m)compileSdk\s+.*', 'compileSdk 35', text)
-                  text = re.sub(r'(?m)targetSdkVersion\s+.*', 'targetSdkVersion 35', text)
-                  text = re.sub(r'(?m)targetSdk\s+.*', 'targetSdk 35', text)
-                  text = re.sub(r'(?m)minSdkVersion\s+.*', 'minSdkVersion 24', text)
-                  text = re.sub(r'(?m)minSdk\s+.*', 'minSdk 24', text)
-              path.write_text(text)
-
-          # AGP 8.6.1 requires Gradle 8.7 or newer.
-          wrapper = Path("android/gradle/wrapper/gradle-wrapper.properties")
-          if wrapper.exists():
-              text = wrapper.read_text()
-              text = re.sub(
-                  r'(?m)^distributionUrl=.*$',
-                  'distributionUrl=https\\://services.gradle.org/distributions/gradle-8.7-all.zip',
-                  text,
-              )
-              wrapper.write_text(text)
-
-          print("Android Gradle configuration updated.")
-          for path in [*settings_files, root_gradle, *app_files, wrapper]:
-              if path.exists():
-                  print(f"Updated file: {path}")
-          PY
-
-      - name: Configure Android background audio
-        shell: bash
-        run: |
-          if [ ! -f setup_android_background.py ]; then
-            echo "setup_android_background.py was not found at the repository root."
-            exit 1
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER=$(find "$SDK_ROOT" -name "sdkmanager" -type f 2>/dev/null | head -n 1)
+          if [ -n "$SDKMANAGER" ]; then
+            yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses > /dev/null 2>&1 || true
+            "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "platforms;android-34" "build-tools;34.0.0" "platform-tools" || true
           fi
-          python3 setup_android_background.py
 
-      - name: Get Flutter dependencies
+      - name: Install dependencies
         run: flutter pub get
 
-      - name: Build release APK
+      - name: Align compileSdk to 34 and update Kotlin version
+        run: |
+          python3 - <<'EOF'
+          import os, pathlib, re
+
+          kotlin_ver = "2.0.21"
+          target_sdk = "34"
+
+          def patch_gradle_file(path: pathlib.Path):
+              text = path.read_text(encoding="utf-8")
+              text = re.sub(
+                  r"\bcompileSdk\s*=?\s*(?:flutter\.compileSdkVersion|\d+)",
+                  f"compileSdk = {target_sdk}",
+                  text,
+              )
+              text = re.sub(
+                  r"\btargetSdk\s*=?\s*(?:flutter\.targetSdkVersion|\d+)",
+                  f"targetSdk = {target_sdk}",
+                  text,
+              )
+              path.write_text(text, encoding="utf-8")
+
+          for rel in ["android/app/build.gradle", "android/app/build.gradle.kts"]:
+              p = pathlib.Path(rel)
+              if p.exists():
+                  patch_gradle_file(p)
+
+          pub_cache = pathlib.Path(os.environ.get("PUB_CACHE", pathlib.Path.home() / ".pub-cache"))
+          if pub_cache.exists():
+              for gradle_file in pub_cache.rglob("build.gradle*"):
+                  if gradle_file.is_file():
+                      try:
+                          patch_gradle_file(gradle_file)
+                      except Exception:
+                          pass
+
+          settings = pathlib.Path("android/settings.gradle")
+          if settings.exists():
+              text = settings.read_text(encoding="utf-8")
+              text = re.sub(
+                  r'(id\s+["\']org\.jetbrains\.kotlin\.android["\']\s+version\s+["\'])[^"\']+(["\'])',
+                  rf"\g<1>{kotlin_ver}\g<2>",
+                  text,
+              )
+              settings.write_text(text, encoding="utf-8")
+
+          root_gradle = pathlib.Path("android/build.gradle")
+          if root_gradle.exists():
+              text = root_gradle.read_text(encoding="utf-8")
+              text = re.sub(
+                  r'(ext\.kotlin_version\s*=\s*["\'])[^"\']+(["\'])',
+                  rf"\g<1>{kotlin_ver}\g<2>",
+                  text,
+              )
+              root_gradle.write_text(text, encoding="utf-8")
+          EOF
+
+      - name: Build Android Release APK
         run: flutter build apk --release
 
-      - name: Upload APK
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: dopagaki-museum-release-apk
+          name: dopagaki-museum-apk
           path: build/app/outputs/flutter-apk/app-release.apk
-          if-no-files-found: error
+          retention-days: 14

@@ -85,8 +85,10 @@ class SoundButtonModel {
   String? processedFilePath;
   bool useProcessedAudio;
 
-  String get playbackFilePath => useProcessedAudio && processedFilePath != null
-      ? processedFilePath! : filePath;
+  String get playbackFilePath =>
+      useProcessedAudio && processedFilePath != null && processedFilePath!.isNotEmpty
+          ? processedFilePath!
+          : filePath;
 
   SoundButtonModel({
     required this.id,
@@ -1728,7 +1730,7 @@ class MuseumController extends ChangeNotifier {
       normalAssetPath: normalAssetPath,
       activeAssetPath: activeAssetPath,
       processedFilePath: processedFilePath,
-      useProcessedAudio: useProcessedAudio,
+      useProcessedAudio: useProcessedAudio && processedFilePath != null,
     );
 
     lbl.buttons.add(newBtn);
@@ -1767,15 +1769,9 @@ class MuseumController extends ChangeNotifier {
             if (djTouchDurationMs != null) {
               btn.djTouchDurationMs = djTouchDurationMs.clamp(100, 60000);
             }
-            if (useProcessedAudio != null) btn.useProcessedAudio = useProcessedAudio;
-            if (updateProcessedFile) {
-              final previous = btn.processedFilePath;
-              btn.processedFilePath = processedFilePath;
-              if (previous != null && previous != processedFilePath) {
-                unawaited(() async {
-                  try { final file = File(previous); if (await file.exists()) await file.delete(); } catch (_) {}
-                }());
-              }
+            if (updateProcessedFile) btn.processedFilePath = processedFilePath;
+            if (useProcessedAudio != null) {
+              btn.useProcessedAudio = useProcessedAudio && btn.processedFilePath != null;
             }
             notifyListeners();
             unawaited(_saveState());
@@ -1806,11 +1802,14 @@ class MuseumController extends ChangeNotifier {
 
   Future<void> _deleteMyVoiceRecordingFile(SoundButtonModel button) async {
     if (button.isAsset || !button.filePath.contains('/my_voice/')) return;
-    for (final path in <String>{button.filePath, if (button.processedFilePath != null) button.processedFilePath!}) {
-      try {
-        final file = File(path);
-        if (await file.exists()) await file.delete();
-      } catch (_) {}
+    try {
+      final file = File(button.filePath);
+      if (await file.exists()) await file.delete();
+    } catch (_) {}
+    final processed = button.processedFilePath;
+    if (processed != null && processed.isNotEmpty) {
+      try { final file = File(processed); if (await file.exists()) await file.delete(); } catch (_) {}
+      try { final file = File('$processed.settings.json'); if (await file.exists()) await file.delete(); } catch (_) {}
     }
   }
 

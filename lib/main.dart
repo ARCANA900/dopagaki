@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math';
 import 'dart:io';
 import 'package:flutter/material.dart';
@@ -3561,6 +3562,8 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     double endSec = 0;
     double playheadSec = 0;
     Timer? seekPreviewTimer;
+    Timer? recordingTicker;
+    final recordingClock = Stopwatch();
 
     void scheduleVoicePreview(double fromSec, double toSec) {
       final path = recordedPath;
@@ -3591,11 +3594,16 @@ class _MuseumHomePageState extends State<MuseumHomePage>
           final f = File(item);
           if (await f.exists()) await f.delete();
         } catch (_) {}
+        if (item == effectPath) {
+          try { final sidecar = File('$item.settings.json'); if (await sidecar.exists()) await sidecar.delete(); } catch (_) {}
+        }
       }
       durationMs = 0;
       startSec = 0;
       endSec = 0;
       playheadSec = 0;
+      recordingClock.reset();
+      recordingTicker?.cancel();
     }
 
     Future<void> startTake(StateSetter setLocal) async {
@@ -3625,6 +3633,13 @@ class _MuseumHomePageState extends State<MuseumHomePage>
         );
         recordedPath = path;
         isRecording = true;
+        recordingClock
+          ..reset()
+          ..start();
+        recordingTicker?.cancel();
+        recordingTicker = Timer.periodic(const Duration(milliseconds: 250), (_) {
+          if (mounted && isRecording) setLocal(() {});
+        });
         if (mounted) setLocal(() {});
       } catch (e) {
         _showBriefToast('録音を開始できませんでした: $e', seconds: 3);
@@ -3637,6 +3652,9 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       if (!isRecording || isBusy) return;
       isBusy = true;
       try {
+        recordingClock.stop();
+        recordingTicker?.cancel();
+        recordingTicker = null;
         final path = await recorder.stop();
         isRecording = false;
         recordedPath = path ?? recordedPath;
@@ -3687,15 +3705,16 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                         decoration: const InputDecoration(labelText: 'ボタン名'),
                       ),
                       if (recordedPath != null && durationMs > 0) ...[
-                        const SizedBox(height: 16),
-                        Text('再生位置: ${playheadSec.toStringAsFixed(1)}秒 / ${maxSec.toStringAsFixed(1)}秒'),
-                        Slider(
-                          min: startSec,
-                          max: max<double>(startSec + 0.1, endSec),
-                          value: playheadSec.clamp(startSec, max<double>(startSec + 0.1, endSec)).toDouble(),
-                          onChanged: (v) {
-                            setLocal(() => playheadSec = v);
-                            scheduleVoicePreview(v, endSec);
+                        const SizedBox(height: 12),
+                        OutlinedButton.icon(
+                          icon: const Icon(Icons.play_arrow),
+                          label: const Text('録音した音声を最初から最後まで聴く'),
+                          onPressed: isRecording || isBusy ? null : () async {
+                            seekPreviewTimer?.cancel();
+                            await controller.previewAudio(
+                              filePath: recordedPath!, isAsset: false, seekMs: 0,
+                              volume: 1.0, durationMs: durationMs,
+                            );
                           },
                         ),
                         const SizedBox(height: 8),
@@ -3730,11 +3749,14 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                           icon: const Icon(Icons.graphic_eq),
                           label: Text(processedPath == null ? '音声加工を開く' : '音声加工を再調整'),
                           onPressed: isRecording || isBusy ? null : () async {
-                            final result = await _showVoiceProcessingDialog(recordedPath!);
+                            final result = await _showVoiceProcessingDialog(recordedPath!, initialProcessedPath: processedPath);
                             if (result != null && mounted) {
                               final previous = processedPath;
                               setLocal(() => processedPath = result);
-                              if (previous != null && previous != result) { try { await File(previous).delete(); } catch (_) {} }
+                              if (previous != null && previous != result) {
+                                try { await File(previous).delete(); } catch (_) {}
+                                try { await File('$previous.settings.json').delete(); } catch (_) {}
+                              }
                             }
                           },
                         ),
@@ -3767,9 +3789,13 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                         ),
                       ),
                       if (isRecording)
-                        const Padding(
-                          padding: EdgeInsets.only(top: 10),
-                          child: Text('録音中', textAlign: TextAlign.center, style: TextStyle(color: Colors.orangeAccent, fontWeight: FontWeight.bold)),
+                        Padding(
+                          padding: const EdgeInsets.only(top: 10),
+                          child: Text(
+                            '録音中  ${recordingClock.elapsed.inMinutes.toString().padLeft(2, '0')}:${(recordingClock.elapsed.inSeconds % 60).toString().padLeft(2, '0')}',
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(color: Colors.orangeAccent, fontWeight: FontWeight.bold, fontSize: 16),
+                          ),
                         ),
                     ],
                   ),
@@ -3785,6 +3811,9 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                             final stoppedPath = await recorder.stop();
                             recordedPath = stoppedPath ?? recordedPath;
                             isRecording = false;
+                            recordingClock.stop();
+                            recordingTicker?.cancel();
+                            recordingTicker = null;
                           }
                           seekPreviewTimer?.cancel();
                           await controller.stopPreviewPlayback();
@@ -3817,6 +3846,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                             djPlayType: DjButtonPlayType.timed,
                             djTouchDurationMs: max<int>(100, safeEnd - safeStart),
                             processedFilePath: processedPath,
+                            useProcessedAudio: processedPath != null,
                           );
                           recordedPath = null;
                           if (ctx.mounted) Navigator.pop(ctx, true);
@@ -3831,6 +3861,8 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     );
 
     seekPreviewTimer?.cancel();
+    recordingTicker?.cancel();
+    recordingClock.stop();
     await controller.stopPreviewPlayback();
     if (isRecording) {
       try { await recorder.stop(); } catch (_) {}
@@ -3840,10 +3872,22 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     titleCtrl.dispose();
   }
 
-  Future<String?> _showVoiceProcessingDialog(String originalPath) async {
+  Future<String?> _showVoiceProcessingDialog(String originalPath, {String? initialProcessedPath}) async {
     final settings = <String, double>{
       'pitch': 0, 'formant': 0, 'bass': 0, 'echo': 0, 'robot': 0, 'distortion': 0, 'vibrato': 0, 'radio': 0,
     };
+    if (initialProcessedPath != null) {
+      try {
+        final sidecar = File('$initialProcessedPath.settings.json');
+        if (await sidecar.exists()) {
+          final saved = jsonDecode(await sidecar.readAsString()) as Map<String, dynamic>;
+          for (final key in settings.keys) {
+            final value = saved[key];
+            if (value is num) settings[key] = value.toDouble();
+          }
+        }
+      } catch (_) {}
+    }
     final player = AudioPlayer();
     String? outputPath;
     bool working = false;
@@ -3875,27 +3919,28 @@ class _MuseumHomePageState extends State<MuseumHomePage>
               Row(children: [Expanded(child: Text(item.$2)), Text(item.$1 == 'pitch' ? '${settings[item.$1]!.toStringAsFixed(1)} semitone' : '${(settings[item.$1]! * 100).round()}%')]),
               Slider(value: settings[item.$1]!, min: item.$3, max: item.$4, onChanged: working ? null : (v) => setLocal(() => settings[item.$1] = v)),
             ],
-            if (outputPath != null) const Text('加工音を試聴できます。強さを変えたら再加工してください。', style: TextStyle(color: Colors.cyanAccent, fontSize: 12)),
+            if (outputPath != null) const Text('設定は保存済みです。調整後は「加工して視聴」を押すと再加工して再生します。', style: TextStyle(color: Colors.cyanAccent, fontSize: 12)),
           ],
         ))),
         actions: [
           TextButton(onPressed: working ? null : () => Navigator.pop(ctx), child: const Text('戻る')),
-          TextButton(onPressed: working || outputPath == null ? null : () async {
-            try { await player.stop(); await player.setFilePath(outputPath!); await player.play(); }
-            catch (e) { _showBriefToast('試聴できませんでした: $e'); }
-          }, child: const Text('加工音を試聴')),
           FilledButton(onPressed: working ? null : () async {
             setLocal(() => working = true);
             try {
               await player.stop();
               await VoiceEffects.process(inputPath: originalPath, outputPath: target, settings: settings);
+              await File('$target.settings.json').writeAsString(jsonEncode(settings));
               outputPath = target;
+              await player.setFilePath(target);
               if (ctx.mounted) setLocal(() => working = false);
+              unawaited(player.play().catchError((e) {
+                _showBriefToast('加工音を再生できませんでした: $e', seconds: 3);
+              }));
             } catch (e) {
               if (ctx.mounted) setLocal(() => working = false);
-              _showBriefToast('加工に失敗しました: $e', seconds: 3);
+              _showBriefToast('加工・再生に失敗しました: $e', seconds: 3);
             }
-          }, child: Text(working ? '加工中…' : '加工して試聴')),
+          }, child: Text(working ? '加工中…' : '加工して視聴')),
           FilledButton(onPressed: working || outputPath == null ? null : () => Navigator.pop(ctx, outputPath), child: const Text('この加工音を使う')),
         ],
       )),
@@ -3903,6 +3948,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     await player.dispose();
     if (result == null && outputPath != null) {
       try { await File(outputPath!).delete(); } catch (_) {}
+      try { await File('$outputPath.settings.json').delete(); } catch (_) {}
     }
     return result;
   }
@@ -4175,7 +4221,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       initialDjTouchDurationMs: btn.djTouchDurationMs,
       initialProcessedFilePath: btn.processedFilePath,
       initialUseProcessedAudio: btn.useProcessedAudio,
-      onVoiceProcess: (controller.currentMode != PlayMode.myVoice || btn.isAsset) ? null : () => _showVoiceProcessingDialog(btn.filePath),
+      onVoiceProcess: (controller.currentMode != PlayMode.myVoice || btn.isAsset) ? null : () => _showVoiceProcessingDialog(btn.filePath, initialProcessedPath: btn.processedFilePath),
       onSave: (
         title,
         dopagakiRandom,
@@ -4200,6 +4246,10 @@ class _MuseumHomePageState extends State<MuseumHomePage>
           updateProcessedFile: true,
           processedFilePath: processedFilePath,
         );
+        if (btn.processedFilePath != null && btn.processedFilePath != processedFilePath) {
+          try { await File(btn.processedFilePath!).delete(); } catch (_) {}
+          try { await File('${btn.processedFilePath}.settings.json').delete(); } catch (_) {}
+        }
       },
       onDelete: () async {
         await controller.deleteButton(btn.id);

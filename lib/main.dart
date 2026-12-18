@@ -2432,35 +2432,30 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     final interval = controller.autoIntervalSec;
     final playToEnd = controller.autoTimerPlayToEnd;
 
-    Widget mini({required String label, required IconData icon,
-      required VoidCallback? onPressed, VoidCallback? onLongPress, Color foreground = Colors.white70,
-      Color? background, Color borderColor = Colors.white30}) {
+    Widget timerControl({required IconData icon, required String label, required VoidCallback onPressed, Color color = Colors.white70}) {
       return Expanded(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 1),
-          child: GestureDetector(
-            onLongPress: onLongPress,
-            child: OutlinedButton(
-            style: OutlinedButton.styleFrom(
-              foregroundColor: foreground,
-              backgroundColor: background,
-              side: BorderSide(color: borderColor),
-              padding: const EdgeInsets.symmetric(horizontal: 1, vertical: 2),
-              minimumSize: const Size(0, 38),
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              visualDensity: VisualDensity.compact,
-            ),
+        child: SizedBox(
+          height: 40,
+          child: OutlinedButton(
             onPressed: onPressed,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(icon, size: 12),
-                const SizedBox(height: 1),
-                Text(label, textAlign: TextAlign.center, maxLines: 2,
-                  overflow: TextOverflow.clip,
-                  style: const TextStyle(fontSize: 8, height: 1.0, fontWeight: FontWeight.bold)),
-              ],
+            style: OutlinedButton.styleFrom(
+              foregroundColor: color,
+              side: BorderSide(color: color.withOpacity(0.65)),
+              padding: const EdgeInsets.symmetric(horizontal: 1, vertical: 2),
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(7)),
             ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, size: 13),
+                const SizedBox(width: 2),
+                Flexible(
+                  child: Text(label, textAlign: TextAlign.center, maxLines: 2, softWrap: true, overflow: TextOverflow.clip,
+                    style: const TextStyle(fontSize: 8.5, height: 1.0, fontWeight: FontWeight.bold)),
+                ),
+              ],
             ),
           ),
         ),
@@ -2469,40 +2464,34 @@ class _MuseumHomePageState extends State<MuseumHomePage>
 
     return Row(
       children: [
-        mini(
-          label: playToEnd ? '終了位置\nまで再生' : '自動\n間隔',
+        timerControl(
           icon: playToEnd ? Icons.repeat_on : Icons.timer_outlined,
+          label: playToEnd ? '終了位置\nまで再生' : '自動\n間隔',
+          color: playToEnd ? const Color(0xFFFFD166) : const Color(0xFF00F0FF),
           onPressed: () => unawaited(controller.toggleAutoTimerPlayToEnd()),
-          foreground: playToEnd ? const Color(0xFFFFD166) : Colors.white70,
-          borderColor: playToEnd ? const Color(0xFFFFD166) : Colors.white30,
         ),
-        mini(
-          label: '時間\n${playToEnd ? '—' : '${interval}秒'}',
+        const SizedBox(width: 3),
+        timerControl(
           icon: Icons.schedule,
-          onPressed: playToEnd ? null : () async {
-            final value = await showDialog<int>(
+          label: playToEnd ? '時間\n設定なし' : '$interval秒\n設定',
+          onPressed: () {
+            if (playToEnd) return;
+            showMenu<int>(
               context: context,
-              builder: (ctx) => SimpleDialog(
-                backgroundColor: const Color(0xFF151522),
-                title: const Text('自動間隔'),
-                children: [3, 5, 10, 15, 20, 30, 60, 120].map((v) =>
-                  SimpleDialogOption(
-                    onPressed: () => Navigator.pop(ctx, v),
-                    child: Text('$v秒${v == interval ? '  ✓' : ''}'),
-                  )).toList(),
-              ),
-            );
-            if (value != null) unawaited(controller.setAutoIntervalSec(value));
+              position: const RelativeRect.fromLTRB(100, 100, 100, 100),
+              items: [3, 5, 10, 15, 20, 30, 60, 120]
+                  .map((value) => PopupMenuItem<int>(value: value, child: Text('$value秒')))
+                  .toList(),
+            ).then((value) {
+              if (value != null) unawaited(controller.setAutoIntervalSec(value));
+            });
           },
-          foreground: playToEnd ? Colors.white24 : Colors.white70,
-          borderColor: playToEnd ? Colors.white12 : Colors.white30,
         ),
-        mini(
-          label: pattern == AutoTimerPattern.singleRepeat ? '1曲\nリピート' : _autoTimerPatternLabel(pattern),
+        const SizedBox(width: 3),
+        timerControl(
           icon: _autoTimerPatternIcon(pattern),
+          label: pattern == AutoTimerPattern.random ? 'ラン\nダム' : (pattern == AutoTimerPattern.sequential ? '巡回' : '1曲\nリピート'),
           onPressed: () => unawaited(controller.cycleAutoTimerPattern()),
-          foreground: const Color(0xFF00F0FF),
-          borderColor: const Color(0xFF00F0FF),
         ),
       ],
     );
@@ -4706,7 +4695,13 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                           child: _buildTopHeader(),
                         ),
                         _buildSubControlBar(),
-                        Expanded(child: _buildMainContent()),
+                        Expanded(
+                          child: Column(
+                            children: [
+                              Expanded(child: _buildMainContent()),
+                            ],
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -5060,39 +5055,51 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     }
     final isSelDel = controller.isSelectionDeleteMode;
     final selCount = controller.selectedDeleteCount;
-    final remaining = controller.currentLabel.remainingButtons;
-    final isAuto = controller.currentMode == PlayMode.autoTimer;
+    final isAutoTimer = controller.currentMode == PlayMode.autoTimer;
 
-    Widget mini({required String label, required IconData icon,
-      required VoidCallback? onPressed, VoidCallback? onLongPress, Color foreground = Colors.white,
-      Color background = const Color(0xFF25253A), Color border = Colors.white24}) {
+    Widget compactButton({
+      required Color background,
+      required Color foreground,
+      required IconData icon,
+      required String label,
+      required VoidCallback onPressed,
+      required VoidCallback onLongPress,
+      Color? borderColor,
+      double width = 54,
+    }) {
       return SizedBox(
-        width: 44,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 1),
-          child: GestureDetector(
-            onLongPress: onLongPress,
-            child: OutlinedButton(
-            style: OutlinedButton.styleFrom(
-              foregroundColor: foreground,
-              backgroundColor: background,
-              side: BorderSide(color: border),
-              padding: const EdgeInsets.symmetric(horizontal: 1, vertical: 2),
-              minimumSize: const Size(0, 38),
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              visualDensity: VisualDensity.compact,
-            ),
+        width: width,
+        height: 40,
+        child: GestureDetector(
+          onLongPress: onLongPress,
+          child: OutlinedButton(
             onPressed: onPressed,
-            child: Column(
+            style: OutlinedButton.styleFrom(
+              backgroundColor: background,
+              foregroundColor: foreground,
+              side: BorderSide(color: borderColor ?? background),
+              padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(7)),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(icon, size: 12),
-                const SizedBox(height: 1),
-                Text(label, textAlign: TextAlign.center, maxLines: 2,
-                  overflow: TextOverflow.clip,
-                  style: const TextStyle(fontSize: 8, height: 1.0, fontWeight: FontWeight.bold)),
+                Icon(icon, size: 14),
+                const SizedBox(width: 3),
+                Flexible(
+                  child: Text(
+                    label,
+                    textAlign: TextAlign.center,
+                    maxLines: 2,
+                    softWrap: true,
+                    overflow: TextOverflow.clip,
+                    style: const TextStyle(fontSize: 9.5, height: 1.05, fontWeight: FontWeight.bold),
+                  ),
+                ),
               ],
-            ),
             ),
           ),
         ),
@@ -5100,36 +5107,70 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     }
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 4),
       color: const Color(0xFF0E0E17).withOpacity(0.82),
       child: Row(
         children: [
-          // 共通左側：全モードで同じ位置・幅
-          mini(label: '停\n止', icon: Icons.stop,
-            onLongPress: () => _showControlDescriptionDialog(title: '停止ボタン', description: '現在再生中のすべての音声や自動タイマーの再生を即座に一括停止します。'),
-            background: const Color(0xFFD62839), border: const Color(0xFFD62839),
-            onPressed: () => controller.stopAllPlayback()),
-          mini(label: '背面\n再生', icon: Icons.nights_stay_outlined,
-            onLongPress: () => _showControlDescriptionDialog(title: '背面再生ボタン', description: '再生中の音声や自動タイマーを維持したままアプリをバックグラウンドに移動します。'),
-            foreground: const Color(0xFF00F0FF), border: const Color(0xFF00F0FF),
-            onPressed: () => unawaited(controller.sendAppToBackground())),
-          // 自動タイマー専用3ボタンは共通ボタンの間の空きだけを使用
-          if (isAuto) Expanded(child: _buildAutoTimerBar()) else const Spacer(),
-          // 共通右側：全モードで同じ位置・幅
-          mini(label: isSelDel ? '$selCount件\n削除' : '選択\n削除',
-            icon: Icons.checklist,
-            onLongPress: () => _showControlDescriptionDialog(title: '選択削除ボタン', description: 'タップすると選択削除モードに切り替わります。消したいボタンを複数選択してまとめて削除できます。'),
+          compactButton(
+            width: 43,
+            background: const Color(0xFFD62839),
+            foreground: Colors.white,
+            icon: Icons.stop,
+            label: '停\n止',
+            onPressed: () => controller.stopAllPlayback(),
+            onLongPress: () => _showControlDescriptionDialog(
+              title: '停止ボタン',
+              description: '現在再生中のすべての音声や自動タイマーの再生を即座に一括停止します。',
+            ),
+          ),
+          const SizedBox(width: 3),
+          compactButton(
+            width: 53,
+            background: const Color(0xFF00AFC0),
+            foreground: Colors.white,
+            icon: Icons.nights_stay_outlined,
+            label: '背面\n再生',
+            onPressed: () => unawaited(controller.sendAppToBackground()),
+            onLongPress: () => _showControlDescriptionDialog(
+              title: '背面再生ボタン',
+              description: 'このボタンを押したときだけバックグラウンド待機状態になり、再生中の音声や自動タイマーを維持したまま画面を閉じることができます。復帰時は直前の画面に戻ります。',
+            ),
+          ),
+          if (isAutoTimer) ...[
+            const SizedBox(width: 3),
+            Expanded(
+              child: _buildAutoTimerBar(),
+            ),
+          ] else ...[
+            const Spacer(),
+          ],
+          const SizedBox(width: 3),
+          compactButton(
+            width: 52,
+            background: isSelDel ? Colors.amberAccent : const Color(0xFF2A2A42),
             foreground: isSelDel ? Colors.black : Colors.white,
-            background: isSelDel ? Colors.amberAccent : const Color(0xFF25253A),
-            border: isSelDel ? Colors.amberAccent : Colors.white24,
-            onPressed: _onSelectionDeleteButtonPressed),
-          mini(label: '配置\n残$remaining', icon: Icons.add_box_outlined,
-            onLongPress: () => _showControlDescriptionDialog(title: '配置ボタン', description: '現在のタブの空き枠に新しい音声ボタンを登録します。マイボイスモードではマイク録音画面を開きます。'),
-            background: const Color(0xFFFF2A85), border: const Color(0xFFFF2A85),
-            onPressed: _onPlaceButtonPressed),
-          mini(label: '列', icon: Icons.view_column_outlined,
-            onLongPress: () => _showControlDescriptionDialog(title: '列ボタン', description: '配置済みボタンの列数を変更します。'),
-            onPressed: _showColumnPickerDialog),
+            icon: Icons.delete_outline,
+            label: isSelDel ? '$selCount件\n削除' : '選択\n削除',
+            onPressed: _onSelectionDeleteButtonPressed,
+            onLongPress: () => _showControlDescriptionDialog(
+              title: '選択削除ボタン',
+              description: 'タップすると選択削除モードに切り替わります。消したいボタンを複数タップしてチェックを入れ、もう一度押すとまとめて削除できます。',
+            ),
+          ),
+          const SizedBox(width: 3),
+          const SizedBox(width: 3),
+          compactButton(
+            width: 33,
+            background: const Color(0xFF2A2A42),
+            foreground: Colors.white,
+            icon: Icons.view_column_outlined,
+            label: '列',
+            onPressed: _showColumnPickerDialog,
+            onLongPress: () => _showControlDescriptionDialog(
+              title: '列ボタン',
+              description: '配置済み音声ボタンの列数を2列・3列・4列から選択します。',
+            ),
+          ),
         ],
       ),
     );
@@ -5640,6 +5681,51 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     return _buildStandardButtonsGrid();
   }
 
+  Widget _buildNextPlacementTile() {
+    final remaining = controller.currentLabel.remainingButtons;
+    final isMyVoice = controller.currentMode == PlayMode.myVoice;
+    final canAdd = remaining > 0 || isMyVoice;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: _onPlaceButtonPressed,
+      child: Container(
+        decoration: BoxDecoration(
+          color: const Color(0xFFFF2A85).withOpacity(0.10),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: const Color(0xFFFF2A85).withOpacity(0.9),
+            width: 2,
+          ),
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              canAdd ? Icons.add_circle_outline : Icons.lock_outline,
+              size: 34,
+              color: const Color(0xFFFF5C9E),
+            ),
+            const SizedBox(height: 5),
+            Text(
+              canAdd ? 'ここに配置' : '枠を追加',
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 11,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            if (remaining > 0)
+              Text(
+                '残り$remaining',
+                style: const TextStyle(color: Colors.white70, fontSize: 9),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildSelectionCheckboxBadge(bool checked) {
     return Positioned(
       top: 6,
@@ -5796,8 +5882,9 @@ class _MuseumHomePageState extends State<MuseumHomePage>
           mainAxisSpacing: 10,
           childAspectRatio: cols == 2 ? 1.15 : 0.98,
         ),
-        itemCount: buttons.length,
+        itemCount: buttons.length + 1,
         itemBuilder: (_, idx) {
+          if (idx == buttons.length) return _buildNextPlacementTile();
           final btn = buttons[idx];
           final isPlaying = controller.activeButtonIds.contains(btn.id);
           return Column(
@@ -5838,8 +5925,11 @@ class _MuseumHomePageState extends State<MuseumHomePage>
         mainAxisSpacing: 10,
         childAspectRatio: cols == 2 ? 1.15 : 0.98,
       ),
-      itemCount: buttons.length,
+      itemCount: buttons.length + (isSelDel ? 0 : 1),
       itemBuilder: (_, idx) {
+        if (!isSelDel && idx == buttons.length) {
+          return _buildNextPlacementTile();
+        }
         final btn = buttons[idx];
         final isPlaying = controller.activeButtonIds.contains(btn.id);
         final isChecked = controller.isItemSelectedForDelete(btn.id);

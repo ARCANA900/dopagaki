@@ -82,6 +82,8 @@ class SoundButtonModel {
   String? costumeId;
   String? normalAssetPath;
   String? activeAssetPath;
+  String? processedFilePath;
+  bool useProcessedAudio;
 
   SoundButtonModel({
     required this.id,
@@ -98,7 +100,14 @@ class SoundButtonModel {
     this.costumeId,
     this.normalAssetPath,
     this.activeAssetPath,
+    this.processedFilePath,
+    this.useProcessedAudio = false,
   });
+
+  String get playbackFilePath =>
+      useProcessedAudio && processedFilePath != null && processedFilePath!.isNotEmpty
+          ? processedFilePath!
+          : filePath;
 
   bool get isCostumeLocked => costumeId != null && costumeId!.isNotEmpty;
 
@@ -117,6 +126,8 @@ class SoundButtonModel {
         'costumeId': costumeId,
         'normalAssetPath': normalAssetPath,
         'activeAssetPath': activeAssetPath,
+        'processedFilePath': processedFilePath,
+        'useProcessedAudio': useProcessedAudio,
       };
 
   factory SoundButtonModel.fromJson(Map<String, dynamic> json) {
@@ -144,6 +155,8 @@ class SoundButtonModel {
       costumeId: json['costumeId'] as String?,
       normalAssetPath: json['normalAssetPath'] as String?,
       activeAssetPath: json['activeAssetPath'] as String?,
+      processedFilePath: json['processedFilePath'] as String?,
+      useProcessedAudio: json['useProcessedAudio'] as bool? ?? false,
     );
   }
 }
@@ -1742,6 +1755,9 @@ class MuseumController extends ChangeNotifier {
     required double volume,
     DjButtonPlayType? djPlayType,
     int? djTouchDurationMs,
+    String? processedFilePath,
+    bool? useProcessedAudio,
+    bool updateProcessedFile = false,
   }) {
     for (final list in [_standardLabels, _djLabels, _myVoiceLabels]) {
       for (final lbl in list) {
@@ -1760,6 +1776,14 @@ class MuseumController extends ChangeNotifier {
             }
             if (djTouchDurationMs != null) {
               btn.djTouchDurationMs = djTouchDurationMs.clamp(100, 60000);
+            }
+            if (updateProcessedFile) {
+              btn.processedFilePath = processedFilePath;
+            }
+            if (useProcessedAudio != null) {
+              btn.useProcessedAudio = useProcessedAudio &&
+                  btn.processedFilePath != null &&
+                  btn.processedFilePath!.isNotEmpty;
             }
             notifyListeners();
             unawaited(_saveState());

@@ -2688,6 +2688,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
         builder: (_) => StartupSplashPage(
           controller: controller,
           initialized: true,
+          initializationAttempted: true,
         ),
       ),
     );

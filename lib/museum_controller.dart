@@ -1717,6 +1717,8 @@ class MuseumController extends ChangeNotifier {
     String? costumeId,
     String? normalAssetPath,
     String? activeAssetPath,
+    String? processedFilePath,
+    bool useProcessedAudio = false,
   }) async {
     if (_currentMode == PlayMode.concert) return;
     final lbl = currentLabel;
@@ -1739,6 +1741,9 @@ class MuseumController extends ChangeNotifier {
       costumeId: costumeId,
       normalAssetPath: normalAssetPath,
       activeAssetPath: activeAssetPath,
+      processedFilePath: processedFilePath,
+      useProcessedAudio: useProcessedAudio &&
+          processedFilePath != null && processedFilePath.isNotEmpty,
     );
 
     lbl.buttons.add(newBtn);

@@ -3881,6 +3881,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                             djPlayType: DjButtonPlayType.timed,
                             djTouchDurationMs: max<int>(100, safeEnd - safeStart),
                             processedFilePath: processedPath,
+                            useProcessedAudio: processedPath != null,
                           );
                           recordedPath = null;
                           if (ctx.mounted) Navigator.pop(ctx, true);

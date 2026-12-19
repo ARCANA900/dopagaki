@@ -83,7 +83,7 @@ main_activity = package_path / "MainActivity.kt"
 for old in Path("android/app/src/main/kotlin").rglob("MainActivity.kt"):
     if old.resolve() != main_activity.resolve():
         old.unlink()
-kkotlin = (
+kotlin = (
     "package " + namespace + "\n\n"
     "import com.ryanheise.audioservice.AudioServiceActivity\n"
     "import io.flutter.embedding.engine.FlutterEngine\n"

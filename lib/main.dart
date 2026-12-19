@@ -1702,7 +1702,7 @@ class _StartupSplashPageState extends State<StartupSplashPage>
       debugPrintStack(stackTrace: stackTrace);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('初期化に失敗しました。もう一度お試しください。')),
+          SnackBar(content: Text('初期化に失敗しました。\n$error')),
         );
       }
     }

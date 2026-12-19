@@ -985,43 +985,64 @@ class MuseumController extends ChangeNotifier {
   }
 
   Future<void> _initializeOnce() async {
+    var stage = 'AudioSession設定';
     try {
-      final session = await AudioSession.instance;
-      await session.configure(
-        const AudioSessionConfiguration(
-          avAudioSessionCategory: AVAudioSessionCategory.playback,
-          avAudioSessionCategoryOptions:
-              AVAudioSessionCategoryOptions.mixWithOthers,
-          avAudioSessionMode: AVAudioSessionMode.defaultMode,
-          androidAudioAttributes: AndroidAudioAttributes(
-            contentType: AndroidAudioContentType.music,
-            usage: AndroidAudioUsage.media,
+      try {
+        final session = await AudioSession.instance;
+        await session.configure(
+          const AudioSessionConfiguration(
+            avAudioSessionCategory: AVAudioSessionCategory.playback,
+            avAudioSessionCategoryOptions:
+                AVAudioSessionCategoryOptions.mixWithOthers,
+            avAudioSessionMode: AVAudioSessionMode.defaultMode,
+            androidAudioAttributes: AndroidAudioAttributes(
+              contentType: AndroidAudioContentType.music,
+              usage: AndroidAudioUsage.media,
+            ),
+            androidAudioFocusGainType: AndroidAudioFocusGainType.gain,
           ),
-          androidAudioFocusGainType: AndroidAudioFocusGainType.gain,
-        ),
-      );
-    } catch (_) {}
-
-    _singleCompletionSub ??= _singlePlayer.playerStateStream.listen((state) {
-      if (state.processingState == ProcessingState.completed) {
-        _onSingleTrackCompleted();
+        );
+      } catch (error, stackTrace) {
+        // 既存仕様どおりAudioSession設定失敗だけでは初期化を中断しない。
+        debugPrint('MuseumController: AudioSession設定エラー: $error');
+        debugPrintStack(stackTrace: stackTrace);
       }
-    });
 
-    for (int i = 0; i < _multiPlayers.length; i++) {
-      final player = _multiPlayers[i];
-      _multiCompletionSubs[i] ??= player.playerStateStream.listen((state) {
+      stage = '単発プレイヤー監視登録';
+      _singleCompletionSub ??= _singlePlayer.playerStateStream.listen((state) {
         if (state.processingState == ProcessingState.completed) {
-          _onMultiPlayerCompleted(player);
+          _onSingleTrackCompleted();
         }
       });
-    }
 
-    await _loadState();
-    _ensureTodayPreviewBucket();
-    await _cleanupExpiredConcertTickets();
-    await cleanupEndedConcertTabs();
-    notifyListeners();
+      stage = '同時再生プレイヤー監視登録';
+      for (int i = 0; i < _multiPlayers.length; i++) {
+        final player = _multiPlayers[i];
+        _multiCompletionSubs[i] ??= player.playerStateStream.listen((state) {
+          if (state.processingState == ProcessingState.completed) {
+            _onMultiPlayerCompleted(player);
+          }
+        });
+      }
+
+      stage = '保存データ読み込み';
+      await _loadState();
+      stage = '日次プレビュー情報初期化';
+      _ensureTodayPreviewBucket();
+      stage = '期限切れチケット整理';
+      await _cleanupExpiredConcertTickets();
+      stage = '終了コンサート整理';
+      await cleanupEndedConcertTabs();
+      stage = '状態通知';
+      notifyListeners();
+    } catch (error, stackTrace) {
+      debugPrint('MuseumController初期化失敗 [$stage]: $error');
+      debugPrintStack(stackTrace: stackTrace);
+      Error.throwWithStackTrace(
+        StateError('初期化処理「$stage」で失敗しました: $error'),
+        stackTrace,
+      );
+    }
   }
 
   void _onSingleTrackCompleted() {

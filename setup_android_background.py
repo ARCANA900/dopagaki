@@ -83,19 +83,14 @@ main_activity = package_path / "MainActivity.kt"
 for old in Path("android/app/src/main/kotlin").rglob("MainActivity.kt"):
     if old.resolve() != main_activity.resolve():
         old.unlink()
-kotlin = (
+kkotlin = (
     "package " + namespace + "\n\n"
     "import com.ryanheise.audioservice.AudioServiceActivity\n"
     "import io.flutter.embedding.engine.FlutterEngine\n"
-    "import io.flutter.plugin.common.MethodChannel\n"
+    "import io.flutter.plugin.common.MethodChannel\n\n"
     "class MainActivity : AudioServiceActivity() {\n"
     "    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {\n"
     "        super.configureFlutterEngine(flutterEngine)\n"
-    "        // AudioServiceActivity supplies a cached/shared engine.\n"
-    "        // Explicitly register the app plugins on that engine so\n"
-    "        // SharedPreferences, just_audio, and other plugins have\n"
-    "        // their Android method-channel implementations.\n"
-    "        
     "        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, \"dopagaki/background\")\n"
     "            .setMethodCallHandler { call, result ->\n"
     "                when (call.method) {\n"

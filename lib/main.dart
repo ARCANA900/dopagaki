@@ -1012,9 +1012,10 @@ class GuideRuleListPage extends StatelessWidget {
   }
 }
 
-Future<void> main() async {
+void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  await BackgroundAudioService.instance.init();
+  // 起動画面の表示をバックグラウンド音声サービスの初期化完了に
+  // 待たせない。サービスはバックグラウンド移行時に必要な場合だけ初期化する。
   runApp(const DopagakiMuseumApp());
 }
 
@@ -1616,20 +1617,27 @@ class _StartupSplashPageState extends State<StartupSplashPage>
       if (_bgmPlayer.audioSource == null) {
         await _bgmPlayer.setAsset('assets/audio/app_main_song.mp3');
       }
+      if (!mounted || _shopOpen || _navigated) return;
       await _bgmPlayer.setLoopMode(LoopMode.one);
       await _bgmPlayer.setVolume(_startupBgmVolume);
-      if (!_shopOpen && !_navigated && mounted) {
-        if (!_bgmPlayer.playing) {
-          await _bgmPlayer.play();
-        }
+      if (!mounted || _shopOpen || _navigated) return;
+      if (!_bgmPlayer.playing) {
+        await _bgmPlayer.play();
       }
-    } catch (_) {}
+    } catch (error, stackTrace) {
+      // 失敗を握りつぶさず、端末ログからBGM失敗の原因を追えるようにする。
+      debugPrint('Startup BGM error: $error');
+      debugPrintStack(stackTrace: stackTrace);
+    }
   }
 
   Future<void> _stopSplashBgm() async {
     try {
       await _bgmPlayer.stop();
-    } catch (_) {}
+    } catch (error, stackTrace) {
+      debugPrint('Startup BGM stop error: $error');
+      debugPrintStack(stackTrace: stackTrace);
+    }
   }
 
   @override
@@ -1729,27 +1737,24 @@ class _StartupSplashPageState extends State<StartupSplashPage>
                               ),
                             ),
                           ),
-                          // GIF内のボタン中心に合わせて、透明なタップ領域を独立配置する。
-                          // 旧配置は各領域が画像上のボタンより約40px下にずれていた。
                           Align(
-                            alignment: const Alignment(0, 0.20),
+                            alignment: const Alignment(0, 0.34),
                             child: SizedBox(
-                              width: w * 0.90,
-                              height: gifHeight * 0.10,
+                              width: w * 0.72,
+                              height: gifHeight * 0.13,
                               child: GestureDetector(
-                                behavior: HitTestBehavior.opaque,
+                                behavior: HitTestBehavior.translucent,
                                 onTap: _onLetsPlayTap,
-                                child: const ColoredBox(color: Colors.transparent),
                               ),
                             ),
                           ),
                           Align(
-                            alignment: const Alignment(0, 0.44),
+                            alignment: const Alignment(0, 0.56),
                             child: SizedBox(
-                              width: w * 0.90,
-                              height: gifHeight * 0.10,
+                              width: w * 0.72,
+                              height: gifHeight * 0.13,
                               child: GestureDetector(
-                                behavior: HitTestBehavior.opaque,
+                                behavior: HitTestBehavior.translucent,
                                 onTap: () async {
                                   if (_shopOpen || _navigated || _precautionsOpen) return;
                                   _shopOpen = true;
@@ -1770,19 +1775,17 @@ class _StartupSplashPageState extends State<StartupSplashPage>
                                     await _startSplashBgm();
                                   }
                                 },
-                                child: const ColoredBox(color: Colors.transparent),
                               ),
                             ),
                           ),
                           Align(
-                            alignment: const Alignment(0, 0.66),
+                            alignment: const Alignment(0, 0.78),
                             child: SizedBox(
-                              width: w * 0.90,
-                              height: gifHeight * 0.10,
+                              width: w * 0.72,
+                              height: gifHeight * 0.13,
                               child: GestureDetector(
-                                behavior: HitTestBehavior.opaque,
+                                behavior: HitTestBehavior.translucent,
                                 onTap: _onHowToPlayTap,
-                                child: const ColoredBox(color: Colors.transparent),
                               ),
                             ),
                           ),

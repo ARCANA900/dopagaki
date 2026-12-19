@@ -9,7 +9,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 import 'background_audio_service.dart';
 import 'museum_controller.dart';
-import 'voice_effects.dart';
+import 'voice_effects.dart' deferred as voice_effects;
 
 void showCenterFrontNotice(
   BuildContext context,
@@ -1012,10 +1012,9 @@ class GuideRuleListPage extends StatelessWidget {
   }
 }
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  // 起動画面の表示をバックグラウンド音声サービスの初期化完了に
-  // 待たせない。サービスはバックグラウンド移行時に必要な場合だけ初期化する。
+  await BackgroundAudioService.instance.init();
   runApp(const DopagakiMuseumApp());
 }
 
@@ -1617,27 +1616,20 @@ class _StartupSplashPageState extends State<StartupSplashPage>
       if (_bgmPlayer.audioSource == null) {
         await _bgmPlayer.setAsset('assets/audio/app_main_song.mp3');
       }
-      if (!mounted || _shopOpen || _navigated) return;
       await _bgmPlayer.setLoopMode(LoopMode.one);
       await _bgmPlayer.setVolume(_startupBgmVolume);
-      if (!mounted || _shopOpen || _navigated) return;
-      if (!_bgmPlayer.playing) {
-        await _bgmPlayer.play();
+      if (!_shopOpen && !_navigated && mounted) {
+        if (!_bgmPlayer.playing) {
+          await _bgmPlayer.play();
+        }
       }
-    } catch (error, stackTrace) {
-      // 失敗を握りつぶさず、端末ログからBGM失敗の原因を追えるようにする。
-      debugPrint('Startup BGM error: $error');
-      debugPrintStack(stackTrace: stackTrace);
-    }
+    } catch (_) {}
   }
 
   Future<void> _stopSplashBgm() async {
     try {
       await _bgmPlayer.stop();
-    } catch (error, stackTrace) {
-      debugPrint('Startup BGM stop error: $error');
-      debugPrintStack(stackTrace: stackTrace);
-    }
+    } catch (_) {}
   }
 
   @override
@@ -3943,7 +3935,8 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       setLocal(() => working = true);
       try {
         await player.stop();
-        await VoiceEffects.process(inputPath: originalPath, outputPath: path, settings: settings);
+        await voice_effects.loadLibrary();
+        await voice_effects.VoiceEffects.process(inputPath: originalPath, outputPath: path, settings: settings);
         await player.setFilePath(path);
         final previousPreview = previewPath;
         previewPath = path;
@@ -4128,7 +4121,8 @@ class _MuseumHomePageState extends State<MuseumHomePage>
               setLocal(() => working = true);
               try {
                 await player.stop();
-                await VoiceEffects.process(inputPath: originalPath, outputPath: path, settings: settings);
+                await voice_effects.loadLibrary();
+                await voice_effects.VoiceEffects.process(inputPath: originalPath, outputPath: path, settings: settings);
                 await File('$path.settings.json').writeAsString(jsonEncode(settings));
                 final previous = outputPath;
                 outputPath = path;

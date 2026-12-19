@@ -9,7 +9,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 import 'background_audio_service.dart';
 import 'museum_controller.dart';
-import 'voice_effects.dart' deferred as voice_effects;
+import 'voice_effects.dart';
 
 void showCenterFrontNotice(
   BuildContext context,
@@ -1042,8 +1042,7 @@ class _DopagakiMuseumAppState extends State<DopagakiMuseumApp> {
         setState(() => _initialized = true);
       }
     } catch (error, stackTrace) {
-      debugPrint('App initialization error: $error');
-      debugPrintStack(stackTrace: stackTrace);
+      debugPrint('[Dopagaki startup][controller.init] FAILED: $error\n$stackTrace');
     }
   }
 
@@ -1535,10 +1534,6 @@ class _StartupSplashPageState extends State<StartupSplashPage>
   bool _guideOpen = false;
   bool _precautionsOpen = false;
 
-  // 再生開始待ちと再生中を区別し、BGM再生Futureを画面操作に待たせない。
-  bool _bgmStartInProgress = false;
-  bool _bgmPlayRequested = false;
-
   void _onControllerChanged() {
     if (mounted) setState(() {});
   }
@@ -1548,11 +1543,7 @@ class _StartupSplashPageState extends State<StartupSplashPage>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     widget.controller.addListener(_onControllerChanged);
-    // AudioSession の設定完了前にBGMを開始すると、Controller側の
-    // セッション設定と競合する可能性があるため、初期化完了後に開始する。
-    if (widget.initialized) {
-      unawaited(_startSplashBgm());
-    }
+    unawaited(_startSplashBgm());
     _scheduleFirstLaunchPrecautionsIfNeeded();
   }
 
@@ -1560,7 +1551,6 @@ class _StartupSplashPageState extends State<StartupSplashPage>
   void didUpdateWidget(covariant StartupSplashPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!oldWidget.initialized && widget.initialized) {
-      unawaited(_startSplashBgm());
       _scheduleFirstLaunchPrecautionsIfNeeded();
     }
   }
@@ -1595,14 +1585,14 @@ class _StartupSplashPageState extends State<StartupSplashPage>
     await widget.controller.markFirstLaunchPrecautionsShown();
     _precautionsOpen = false;
     if (!_navigated && !_shopOpen && mounted) {
-      unawaited(_startSplashBgm());
+      await _startSplashBgm();
     }
   }
 
   Future<void> _onMustReadTap() async {
     if (_precautionsOpen || _guideOpen || _shopOpen || _navigated) return;
     _precautionsOpen = true;
-    unawaited(_startSplashBgm());
+    await _startSplashBgm();
     if (!mounted) {
       _precautionsOpen = false;
       return;
@@ -1620,56 +1610,32 @@ class _StartupSplashPageState extends State<StartupSplashPage>
     );
     _precautionsOpen = false;
     if (!_navigated && !_shopOpen && mounted) {
-      unawaited(_startSplashBgm());
+      await _startSplashBgm();
     }
   }
 
   Future<void> _startSplashBgm() async {
-    if (!mounted || _shopOpen || _navigated) return;
-    if (_bgmStartInProgress || _bgmPlayRequested || _bgmPlayer.playing) {
-      return;
-    }
-
-    _bgmStartInProgress = true;
+    if (_shopOpen || _navigated) return;
     try {
       if (_bgmPlayer.audioSource == null) {
         await _bgmPlayer.setAsset('assets/audio/app_main_song.mp3');
       }
-      if (!mounted || _shopOpen || _navigated) return;
-
       await _bgmPlayer.setLoopMode(LoopMode.one);
       await _bgmPlayer.setVolume(_startupBgmVolume);
-      if (!mounted || _shopOpen || _navigated || _bgmPlayer.playing) {
-        return;
+      if (!_shopOpen && !_navigated && mounted) {
+        if (!_bgmPlayer.playing) {
+          await _bgmPlayer.play();
+        }
       }
-
-      // just_audio の play() は再生終了/停止までFutureが完了しない。
-      // 再生開始だけを依頼し、画面遷移やダイアログ表示を待たせない。
-      _bgmPlayRequested = true;
-      unawaited(
-        _bgmPlayer.play().catchError((Object error, StackTrace stackTrace) {
-          _bgmPlayRequested = false;
-          debugPrint('Startup BGM playback error: $error');
-          debugPrintStack(stackTrace: stackTrace);
-        }),
-      );
     } catch (error, stackTrace) {
-      _bgmPlayRequested = false;
-      debugPrint('Startup BGM setup error: $error');
-      debugPrintStack(stackTrace: stackTrace);
-    } finally {
-      _bgmStartInProgress = false;
+      debugPrint('[Dopagaki startup][splash_bgm] FAILED: $error\n$stackTrace');
     }
   }
 
   Future<void> _stopSplashBgm() async {
-    _bgmPlayRequested = false;
     try {
       await _bgmPlayer.stop();
-    } catch (error, stackTrace) {
-      debugPrint('Startup BGM stop error: $error');
-      debugPrintStack(stackTrace: stackTrace);
-    }
+    } catch (_) {}
   }
 
   @override
@@ -1687,31 +1653,33 @@ class _StartupSplashPageState extends State<StartupSplashPage>
   Future<void> _onLetsPlayTap() async {
     if (_navigated || _precautionsOpen) return;
     _navigated = true;
-    try {
-      await widget.controller.init();
-      await _stopSplashBgm();
-      if (!mounted) return;
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute<void>(
-          builder: (_) => MuseumHomePage(controller: widget.controller),
-        ),
-      );
-    } catch (error, stackTrace) {
-      _navigated = false;
-      debugPrint('Start button initialization error: $error');
-      debugPrintStack(stackTrace: stackTrace);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('初期化に失敗しました。\n$error')),
-        );
+    await _stopSplashBgm();
+    if (!widget.initialized) {
+      try {
+        await widget.controller.init();
+      } catch (error, stackTrace) {
+        debugPrint('[Dopagaki startup][lets_play] FAILED: $error\n$stackTrace');
+        _navigated = false;
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('初期化に失敗しました。\n$error')),
+          );
+        }
+        return;
       }
     }
+    if (!mounted) return;
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute<void>(
+        builder: (_) => MuseumHomePage(controller: widget.controller),
+      ),
+    );
   }
 
   Future<void> _onHowToPlayTap() async {
     if (_guideOpen || _shopOpen || _navigated || _precautionsOpen) return;
     _guideOpen = true;
-    unawaited(_startSplashBgm());
+    await _startSplashBgm();
     if (!mounted) {
       _guideOpen = false;
       return;
@@ -1726,7 +1694,7 @@ class _StartupSplashPageState extends State<StartupSplashPage>
     );
     _guideOpen = false;
     if (!_navigated && !_shopOpen && mounted) {
-      unawaited(_startSplashBgm());
+      await _startSplashBgm();
     }
   }
 
@@ -1799,30 +1767,21 @@ class _StartupSplashPageState extends State<StartupSplashPage>
                                 onTap: () async {
                                   if (_shopOpen || _navigated || _precautionsOpen) return;
                                   _shopOpen = true;
-                                  try {
+                                  await _stopSplashBgm();
+                                  if (!widget.initialized) {
                                     await widget.controller.init();
-                                    await _stopSplashBgm();
-                                    if (!mounted) return;
-                                    await showCostumeShopDialog(
-                                      context: context,
-                                      controller: widget.controller,
-                                      silenceOtherAudio: () async {
-                                        await _stopSplashBgm();
-                                      },
-                                    );
-                                  } catch (error, stackTrace) {
-                                    debugPrint('Shop initialization error: $error');
-                                    debugPrintStack(stackTrace: stackTrace);
-                                    if (mounted) {
-                                      ScaffoldMessenger.of(context).showSnackBar(
-                                        const SnackBar(content: Text('ショップの初期化に失敗しました。')),
-                                      );
-                                    }
-                                  } finally {
-                                    _shopOpen = false;
-                                    if (!_navigated && mounted) {
-                                      unawaited(_startSplashBgm());
-                                    }
+                                  }
+                                  if (!mounted) return;
+                                  await showCostumeShopDialog(
+                                    context: context,
+                                    controller: widget.controller,
+                                    silenceOtherAudio: () async {
+                                      await _stopSplashBgm();
+                                    },
+                                  );
+                                  _shopOpen = false;
+                                  if (!_navigated && mounted) {
+                                    await _startSplashBgm();
                                   }
                                 },
                               ),
@@ -3932,21 +3891,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
 
   Future<String?> _showVoiceProcessingDialog(String originalPath, {String? initialProcessedPath}) async {
     final settings = <String, double>{
-      'pitch': 0,
-      'formantPreserve': 1,
-      'bass': 0,
-      'echo': 0,
-      'reverb': 0,
-      'robot': 0,
-      'distortion': 0,
-      'vibrato': 0,
-      'radio': 0,
-      'noiseSuppress': 0,
-      'compressor': 0,
-      'deEsser': 0,
-      'exciter': 0,
-      'doubler': 0,
-      'autoTune': 0,
+      'pitch': 0, 'formant': 0, 'bass': 0, 'echo': 0, 'robot': 0, 'distortion': 0, 'vibrato': 0, 'radio': 0,
     };
     if (initialProcessedPath != null) {
       try {
@@ -3960,263 +3905,67 @@ class _MuseumHomePageState extends State<MuseumHomePage>
         }
       } catch (_) {}
     }
-
     final player = AudioPlayer();
     String? outputPath;
-    String? previewPath;
     bool working = false;
-    bool previewProcessed = true;
     final dir = await getApplicationDocumentsDirectory();
     final outDir = Directory('${dir.path}/my_voice');
     if (!await outDir.exists()) await outDir.create(recursive: true);
-
-    String makeOutputPath(String prefix) =>
-        '${outDir.path}/${prefix}_${DateTime.now().microsecondsSinceEpoch}.wav';
-
-    Future<void> playOriginal() async {
-      await player.stop();
-      await player.setFilePath(originalPath);
-      unawaited(player.play());
-    }
-
-    Future<void> previewCurrentSettings(BuildContext dialogContext, StateSetter setLocal) async {
-      if (working) return;
-      if (!previewProcessed) {
-        try {
-          await playOriginal();
-        } catch (e) {
-          _showBriefToast('元の音声を再生できませんでした: $e', seconds: 3);
-        }
-        return;
-      }
-      final path = makeOutputPath('preview');
-      setLocal(() => working = true);
-      try {
-        await player.stop();
-        await voice_effects.loadLibrary();
-        await voice_effects.VoiceEffects.process(inputPath: originalPath, outputPath: path, settings: settings);
-        await player.setFilePath(path);
-        final previousPreview = previewPath;
-        previewPath = path;
-        if (previousPreview != null && previousPreview != path) {
-          try { await File(previousPreview).delete(); } catch (_) {}
-        }
-        if (dialogContext.mounted) setLocal(() => working = false);
-        unawaited(player.play().catchError((e) {
-          _showBriefToast('音声確認を再生できませんでした: $e', seconds: 3);
-        }));
-      } catch (e) {
-        try { await File(path).delete(); } catch (_) {}
-        if (dialogContext.mounted) setLocal(() => working = false);
-        _showBriefToast('音声確認に失敗しました: $e', seconds: 3);
-      }
-    }
-
+    final target = '${outDir.path}/processed_${DateTime.now().millisecondsSinceEpoch}.wav';
     final result = await showDialog<String>(
       context: context,
       barrierDismissible: false,
-      builder: (ctx) => StatefulBuilder(builder: (ctx, setLocal) {
-        Widget stepper(String key, String label, double min, double max, double step,
-            {String unit = '', int decimals = 0}) {
-          final value = settings[key] ?? 0;
-          return Padding(
-            padding: const EdgeInsets.symmetric(vertical: 3),
-            child: Row(children: [
-              Expanded(child: Text(label, style: const TextStyle(fontSize: 13))),
-              IconButton(
-                visualDensity: VisualDensity.compact,
-                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                padding: EdgeInsets.zero,
-                onPressed: working || value <= min ? null : () => setLocal(() => settings[key] = (value - step).clamp(min, max).toDouble()),
-                icon: const Icon(Icons.remove_circle_outline, size: 20),
-              ),
-              SizedBox(
-                width: 66,
-                child: Text('${value.toStringAsFixed(decimals)}$unit', textAlign: TextAlign.center,
-                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-              ),
-              IconButton(
-                visualDensity: VisualDensity.compact,
-                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                padding: EdgeInsets.zero,
-                onPressed: working || value >= max ? null : () => setLocal(() => settings[key] = (value + step).clamp(min, max).toDouble()),
-                icon: const Icon(Icons.add_circle_outline, size: 20),
-              ),
-            ]),
-          );
-        }
-
-        Widget amountControl(String key, String label, {double defaultValue = 0.5}) {
-          final value = settings[key] ?? 0;
-          final enabled = value > 0;
-          return Column(children: [
-            Row(children: [
-              Expanded(child: Text(label, style: const TextStyle(fontSize: 13))),
-              Switch.adaptive(
-                value: enabled,
-                onChanged: working ? null : (v) => setLocal(() => settings[key] = v ? defaultValue : 0),
-              ),
-            ]),
-            if (enabled) stepper(key, '強さ', 0.1, 1.0, 0.1, decimals: 1),
-          ]);
-        }
-
-        Widget section(String title, IconData icon, List<Widget> children) =>
-            Card(
-              color: const Color(0xFF202033),
-              margin: const EdgeInsets.symmetric(vertical: 4),
-              child: ExpansionTile(
-                dense: true,
-                leading: Icon(icon, color: Colors.cyanAccent, size: 20),
-                title: Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
-                childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-                children: children,
-              ),
-            );
-
-        return PopScope(
-          canPop: !working,
-          child: AlertDialog(
-          backgroundColor: const Color(0xFF151522),
-          title: const Text('音声加工'),
-          content: SizedBox(
-            width: 440,
-            child: SingleChildScrollView(
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                const Text('加工を組み合わせて、自分好みの声に調整できます。元の録音は変更されません。', style: TextStyle(fontSize: 12)),
-                const SizedBox(height: 10),
-                Row(children: [
-                  Expanded(
-                    child: SegmentedButton<bool>(
-                      segments: const [
-                        ButtonSegment<bool>(value: false, label: Text('元の声')),
-                        ButtonSegment<bool>(value: true, label: Text('加工した声')),
-                      ],
-                      selected: {previewProcessed},
-                      onSelectionChanged: working ? null : (v) => setLocal(() => previewProcessed = v.first),
-                      showSelectedIcon: false,
-                      style: const ButtonStyle(visualDensity: VisualDensity.compact),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  FilledButton.tonalIcon(
-                    onPressed: working ? null : () => previewCurrentSettings(ctx, setLocal),
-                    icon: const Icon(Icons.volume_up, size: 18),
-                    label: const Text('音声確認'),
-                  ),
-                ]),
-                const SizedBox(height: 8),
-                section('プリセット', Icons.auto_awesome, [
-                  const Text('選択したプリセットを土台に、ほかの加工も追加できます。', style: TextStyle(fontSize: 11, color: Colors.white70)),
-                  const SizedBox(height: 6),
-                  Wrap(spacing: 6, runSpacing: 6, children: [
-                    ('子ども声', {'pitch': 7.0, 'formantPreserve': 0.0}),
-                    ('低音ボイス', {'pitch': -7.0, 'formantPreserve': 0.0, 'bass': 0.35}),
-                    ('大人声', {'pitch': -3.0, 'formantPreserve': 1.0}),
-                    ('ロボット', {'autoTune': 0.9, 'robot': 0.65, 'vibrato': 0.45}),
-                    ('ラジオ', {'radio': 0.9, 'compressor': 0.35}),
-                    ('電話', {'radio': 1.0}),
-                    ('ホール', {'reverb': 0.75}),
-                    ('エコー', {'echo': 0.75, 'reverb': 0.25}),
-                    ('カラオケ', {'reverb': 0.45, 'echo': 0.25, 'compressor': 0.2}),
-                    ('クリア音声', {'noiseSuppress': 0.7, 'deEsser': 0.35, 'compressor': 0.3}),
-                  ].map((preset) => ActionChip(
-                    label: Text(preset.$1),
-                    onPressed: working ? null : () => setLocal(() {
-                      for (final key in settings.keys) {
-                        settings[key] = key == 'formantPreserve' ? 1 : 0;
-                      }
-                      for (final entry in preset.$2.entries) {
-                        settings[entry.key] = entry.value;
-                      }
-                    }),
-                  )).toList()),
-                ]),
-                section('声質・音程', Icons.record_voice_over, [
-                  stepper('pitch', '音程', -12, 12, 1, unit: '半音', decimals: 0),
-                  Row(children: [
-                    const Expanded(child: Text('声質を維持', style: TextStyle(fontSize: 13))),
-                    Switch.adaptive(
-                      value: settings['formantPreserve']! > 0.5,
-                      onChanged: working ? null : (v) => setLocal(() => settings['formantPreserve'] = v ? 1 : 0),
-                    ),
-                  ]),
-                  stepper('bass', '低音の厚み', 0, 1, 0.1, decimals: 1),
-                ]),
-                section('空間・響き', Icons.surround_sound, [
-                  amountControl('echo', 'エコー', defaultValue: 0.4),
-                  amountControl('reverb', 'リバーブ', defaultValue: 0.4),
-                  amountControl('doubler', 'ダブラー', defaultValue: 0.35),
-                ]),
-                section('特殊加工', Icons.auto_fix_high, [
-                  amountControl('robot', 'ロボット感', defaultValue: 0.5),
-                  amountControl('autoTune', 'オートチューン', defaultValue: 0.6),
-                  amountControl('distortion', '歪み', defaultValue: 0.3),
-                  amountControl('vibrato', 'コーラス・声の厚み', defaultValue: 0.35),
-                ]),
-                section('音質調整', Icons.tune, [
-                  amountControl('radio', 'ラジオ・電話音質', defaultValue: 0.7),
-                  amountControl('noiseSuppress', 'ノイズ低減', defaultValue: 0.6),
-                  amountControl('compressor', '音量のばらつき補正', defaultValue: 0.4),
-                  amountControl('deEsser', '歯擦音の抑制', defaultValue: 0.3),
-                  amountControl('exciter', '高音の明瞭感', defaultValue: 0.25),
-                ]),
-                if (working) const Padding(
-                  padding: EdgeInsets.all(10),
-                  child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                    SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
-                    SizedBox(width: 10), Text('音声を加工しています…'),
-                  ]),
-                ),
-                if (outputPath != null) const Text('加工設定を保存しました。調整後は再度「加工して視聴」を押してください。', style: TextStyle(color: Colors.cyanAccent, fontSize: 11)),
-              ]),
-            ),
-          ),
-          actions: [
-            TextButton(onPressed: working ? null : () => Navigator.pop(ctx), child: const Text('戻る')),
-            FilledButton(onPressed: working ? null : () async {
-              final path = makeOutputPath('processed');
-              setLocal(() => working = true);
-              try {
-                await player.stop();
-                await voice_effects.loadLibrary();
-                await voice_effects.VoiceEffects.process(inputPath: originalPath, outputPath: path, settings: settings);
-                await File('$path.settings.json').writeAsString(jsonEncode(settings));
-                final previous = outputPath;
-                outputPath = path;
-                if (previous != null && previous != path) {
-                  try { await File(previous).delete(); } catch (_) {}
-                  try { await File('$previous.settings.json').delete(); } catch (_) {}
-                }
-                await player.setFilePath(path);
-                if (ctx.mounted) setLocal(() => working = false);
-                unawaited(player.play().catchError((e) {
-                  _showBriefToast('加工音を再生できませんでした: $e', seconds: 3);
-                }));
-              } catch (e) {
-                try { await File(path).delete(); } catch (_) {}
-                try { await File('$path.settings.json').delete(); } catch (_) {}
-                if (ctx.mounted) setLocal(() => working = false);
-                _showBriefToast('加工・再生に失敗しました: $e', seconds: 3);
-              }
-            }, child: Text(working ? '加工中…' : '加工して視聴')),
-            FilledButton(onPressed: working || outputPath == null ? null : () => Navigator.pop(ctx, outputPath), child: const Text('この加工音を使う')),
+      builder: (ctx) => StatefulBuilder(builder: (ctx, setLocal) => AlertDialog(
+        backgroundColor: const Color(0xFF151522),
+        title: const Text('音声加工'),
+        content: SizedBox(width: 420, child: SingleChildScrollView(child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text('ピッチと各エフェクトを組み合わせて加工できます。元の録音は変更されません。'),
+            for (final item in <(String, String, double, double)>[
+              ('pitch', '声の高さ（低音 ⇔ 高音）', -12, 12),
+              ('formant', '声の響き・明るさ調整（簡易）', -1, 1),
+              ('bass', '低音の厚み', 0, 1),
+              ('echo', 'エコー', 0, 1),
+              ('robot', 'ロボット', 0, 1),
+              ('distortion', '歪み', 0, 1),
+              ('vibrato', '音量揺れ（トレモロ）', 0, 1),
+              ('radio', 'ラジオ・電話', 0, 1),
+            ]) ...[
+              const SizedBox(height: 8),
+              Row(children: [Expanded(child: Text(item.$2)), Text(item.$1 == 'pitch' ? '${settings[item.$1]!.toStringAsFixed(1)} semitone' : '${(settings[item.$1]! * 100).round()}%')]),
+              Slider(value: settings[item.$1]!, min: item.$3, max: item.$4, onChanged: working ? null : (v) => setLocal(() => settings[item.$1] = v)),
+            ],
+            if (outputPath != null) const Text('設定は保存済みです。調整後は「加工して視聴」を押すと再加工して再生します。', style: TextStyle(color: Colors.cyanAccent, fontSize: 12)),
           ],
-        ));
-      }),
+        ))),
+        actions: [
+          TextButton(onPressed: working ? null : () => Navigator.pop(ctx), child: const Text('戻る')),
+          FilledButton(onPressed: working ? null : () async {
+            setLocal(() => working = true);
+            try {
+              await player.stop();
+              await VoiceEffects.process(inputPath: originalPath, outputPath: target, settings: settings);
+              await File('$target.settings.json').writeAsString(jsonEncode(settings));
+              outputPath = target;
+              await player.setFilePath(target);
+              if (ctx.mounted) setLocal(() => working = false);
+              unawaited(player.play().catchError((e) {
+                _showBriefToast('加工音を再生できませんでした: $e', seconds: 3);
+              }));
+            } catch (e) {
+              if (ctx.mounted) setLocal(() => working = false);
+              _showBriefToast('加工・再生に失敗しました: $e', seconds: 3);
+            }
+          }, child: Text(working ? '加工中…' : '加工して視聴')),
+          FilledButton(onPressed: working || outputPath == null ? null : () => Navigator.pop(ctx, outputPath), child: const Text('この加工音を使う')),
+        ],
+      )),
     );
-    await player.stop();
     await player.dispose();
-    if (result == null) {
-      if (outputPath != null) {
-        try { await File(outputPath!).delete(); } catch (_) {}
-        try { await File('${outputPath!}.settings.json').delete(); } catch (_) {}
-      }
-      if (previewPath != null) {
-        try { await File(previewPath!).delete(); } catch (_) {}
-      }
-    } else if (previewPath != null) {
-      try { await File(previewPath!).delete(); } catch (_) {}
+    if (result == null && outputPath != null) {
+      try { await File(outputPath!).delete(); } catch (_) {}
+      try { await File('$outputPath.settings.json').delete(); } catch (_) {}
     }
     return result;
   }

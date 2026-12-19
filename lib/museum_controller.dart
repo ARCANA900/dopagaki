@@ -310,8 +310,6 @@ class ConcertPackModel {
 }
 
 class MuseumController extends ChangeNotifier {
-  Future<void>? _initializationFuture;
-
   static const String _storageKey = 'dopagaki_museum_state_v1';
   static const int maxConcurrentMultiPlayers = 5;
   static const int maxDailyCostumePreviews = 3;
@@ -967,25 +965,8 @@ class MuseumController extends ChangeNotifier {
     }
   }
 
-  Future<void> init() {
-    final pending = _initializationFuture;
-    if (pending != null) return pending;
-
-    final completer = Completer<void>();
-    _initializationFuture = completer.future;
-    _initializeOnce().then((_) {
-      completer.complete();
-    }, onError: (Object error, StackTrace stackTrace) {
-      if (identical(_initializationFuture, completer.future)) {
-        _initializationFuture = null;
-      }
-      completer.completeError(error, stackTrace);
-    });
-    return completer.future;
-  }
-
-  Future<void> _initializeOnce() async {
-    var stage = 'AudioSession設定';
+  Future<void> init() async {
+    var initStage = 'audio_session';
     try {
       try {
         final session = await AudioSession.instance;
@@ -1003,19 +984,17 @@ class MuseumController extends ChangeNotifier {
           ),
         );
       } catch (error, stackTrace) {
-        // 既存仕様どおりAudioSession設定失敗だけでは初期化を中断しない。
-        debugPrint('MuseumController: AudioSession設定エラー: $error');
-        debugPrintStack(stackTrace: stackTrace);
+        debugPrint('[Dopagaki init][$initStage] non-fatal: $error\n$stackTrace');
       }
 
-      stage = '単発プレイヤー監視登録';
+      initStage = 'single_player_listener';
       _singleCompletionSub ??= _singlePlayer.playerStateStream.listen((state) {
         if (state.processingState == ProcessingState.completed) {
           _onSingleTrackCompleted();
         }
       });
 
-      stage = '同時再生プレイヤー監視登録';
+      initStage = 'multi_player_listeners';
       for (int i = 0; i < _multiPlayers.length; i++) {
         final player = _multiPlayers[i];
         _multiCompletionSubs[i] ??= player.playerStateStream.listen((state) {
@@ -1025,21 +1004,20 @@ class MuseumController extends ChangeNotifier {
         });
       }
 
-      stage = '保存データ読み込み';
+      initStage = 'load_saved_state';
       await _loadState();
-      stage = '日次プレビュー情報初期化';
+      initStage = 'ensure_preview_bucket';
       _ensureTodayPreviewBucket();
-      stage = '期限切れチケット整理';
+      initStage = 'cleanup_expired_concert_tickets';
       await _cleanupExpiredConcertTickets();
-      stage = '終了コンサート整理';
+      initStage = 'cleanup_ended_concert_tabs';
       await cleanupEndedConcertTabs();
-      stage = '状態通知';
+      initStage = 'notify_listeners';
       notifyListeners();
     } catch (error, stackTrace) {
-      debugPrint('MuseumController初期化失敗 [$stage]: $error');
-      debugPrintStack(stackTrace: stackTrace);
+      debugPrint('[Dopagaki init][$initStage] FAILED: $error\n$stackTrace');
       Error.throwWithStackTrace(
-        StateError('初期化処理「$stage」で失敗しました: $error'),
+        StateError('MuseumController.init failed at [$initStage]: $error'),
         stackTrace,
       );
     }

@@ -1729,24 +1729,27 @@ class _StartupSplashPageState extends State<StartupSplashPage>
                               ),
                             ),
                           ),
+                          // GIF内のボタン中心に合わせて、透明なタップ領域を独立配置する。
+                          // 旧配置は各領域が画像上のボタンより約40px下にずれていた。
                           Align(
-                            alignment: const Alignment(0, 0.34),
+                            alignment: const Alignment(0, 0.20),
                             child: SizedBox(
-                              width: w * 0.72,
-                              height: gifHeight * 0.13,
+                              width: w * 0.90,
+                              height: gifHeight * 0.10,
                               child: GestureDetector(
-                                behavior: HitTestBehavior.translucent,
+                                behavior: HitTestBehavior.opaque,
                                 onTap: _onLetsPlayTap,
+                                child: const ColoredBox(color: Colors.transparent),
                               ),
                             ),
                           ),
                           Align(
-                            alignment: const Alignment(0, 0.56),
+                            alignment: const Alignment(0, 0.44),
                             child: SizedBox(
-                              width: w * 0.72,
-                              height: gifHeight * 0.13,
+                              width: w * 0.90,
+                              height: gifHeight * 0.10,
                               child: GestureDetector(
-                                behavior: HitTestBehavior.translucent,
+                                behavior: HitTestBehavior.opaque,
                                 onTap: () async {
                                   if (_shopOpen || _navigated || _precautionsOpen) return;
                                   _shopOpen = true;
@@ -1767,17 +1770,19 @@ class _StartupSplashPageState extends State<StartupSplashPage>
                                     await _startSplashBgm();
                                   }
                                 },
+                                child: const ColoredBox(color: Colors.transparent),
                               ),
                             ),
                           ),
                           Align(
-                            alignment: const Alignment(0, 0.78),
+                            alignment: const Alignment(0, 0.66),
                             child: SizedBox(
-                              width: w * 0.72,
-                              height: gifHeight * 0.13,
+                              width: w * 0.90,
+                              height: gifHeight * 0.10,
                               child: GestureDetector(
-                                behavior: HitTestBehavior.translucent,
+                                behavior: HitTestBehavior.opaque,
                                 onTap: _onHowToPlayTap,
+                                child: const ColoredBox(color: Colors.transparent),
                               ),
                             ),
                           ),

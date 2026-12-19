@@ -972,6 +972,8 @@ class MuseumController extends ChangeNotifier {
   }
 
   Future<void> _initializeOnce() async {
+    var initStage = 'audio_session';
+    debugPrint('[DOPAGAKI_INIT] START');
     try {
       try {
         final session = await AudioSession.instance;
@@ -990,6 +992,8 @@ class MuseumController extends ChangeNotifier {
         );
       } catch (_) {}
 
+      initStage = 'player_subscriptions';
+      debugPrint('[DOPAGAKI_INIT] player_subscriptions');
       _singleCompletionSub ??= _singlePlayer.playerStateStream.listen((state) {
         if (state.processingState == ProcessingState.completed) {
           _onSingleTrackCompleted();
@@ -1005,13 +1009,26 @@ class MuseumController extends ChangeNotifier {
         });
       }
 
+      initStage = 'load_state';
+      debugPrint('[DOPAGAKI_INIT] load_state:begin');
       await _loadState();
+      debugPrint('[DOPAGAKI_INIT] load_state:success');
+
+      initStage = 'ensure_today_preview_bucket';
       _ensureTodayPreviewBucket();
+
+      initStage = 'cleanup_expired_concert_tickets';
       await _cleanupExpiredConcertTickets();
+
+      initStage = 'cleanup_ended_concert_tabs';
       await cleanupEndedConcertTabs();
+
+      initStage = 'complete';
       _isInitialized = true;
       notifyListeners();
-    } catch (_) {
+    } catch (error, stackTrace) {
+      debugPrint('[DOPAGAKI_INIT] FAILED at $initStage: $error');
+      debugPrintStack(stackTrace: stackTrace);
       _initializationFuture = null;
       rethrow;
     }
@@ -1092,8 +1109,11 @@ class MuseumController extends ChangeNotifier {
   }
 
   Future<void> _loadState() async {
+    debugPrint('[DOPAGAKI_PREFS] getInstance:begin');
     final prefs = await SharedPreferences.getInstance();
+    debugPrint('[DOPAGAKI_PREFS] getInstance:success');
     final raw = prefs.getString(_storageKey);
+    debugPrint('[DOPAGAKI_PREFS] getString: ${raw == null ? 'empty' : 'present'}');
     if (raw != null && raw.isNotEmpty) {
       try {
         final decoded = jsonDecode(raw) as Map<String, dynamic>;
@@ -1271,7 +1291,9 @@ class MuseumController extends ChangeNotifier {
   }
 
   Future<void> _saveState() async {
+    debugPrint('[DOPAGAKI_PREFS] save getInstance:begin');
     final prefs = await SharedPreferences.getInstance();
+    debugPrint('[DOPAGAKI_PREFS] save getInstance:success');
     final payload = {
       'appLanguage': _appLanguage.name,
       'isFullScreen': _isFullScreen,

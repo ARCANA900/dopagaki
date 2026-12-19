@@ -1537,6 +1537,7 @@ class _StartupSplashPageState extends State<StartupSplashPage>
   static const double _startupBgmVolume = 0.25;
 
   final AudioPlayer _bgmPlayer = AudioPlayer();
+  bool _startupBgmErrorShown = false;
   bool _scheduledFirstLaunchCheck = false;
 
   bool _navigated = false;
@@ -1655,8 +1656,17 @@ class _StartupSplashPageState extends State<StartupSplashPage>
         }
       }
     } catch (error, stackTrace) {
-      debugPrint('Startup BGM failed: $error');
+      debugPrint('[DOPAGAKI_BGM] failed: $error');
       debugPrintStack(stackTrace: stackTrace);
+      if (mounted && !_startupBgmErrorShown) {
+        _startupBgmErrorShown = true;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('起動画面BGMの再生に失敗しました: $error'),
+            duration: const Duration(seconds: 8),
+          ),
+        );
+      }
     }
   }
 
@@ -1693,11 +1703,14 @@ class _StartupSplashPageState extends State<StartupSplashPage>
         ),
       );
     } catch (error, stackTrace) {
-      debugPrint('Play navigation initialization failed: $error');
+      debugPrint('[DOPAGAKI_PLAY] initialization failed: $error');
       debugPrintStack(stackTrace: stackTrace);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('初期化に失敗しました。もう一度お試しください。')),
+          SnackBar(
+            content: Text('初期化に失敗しました: $error'),
+            duration: const Duration(seconds: 8),
+          ),
         );
         await _startSplashBgm();
       }
@@ -1815,11 +1828,14 @@ class _StartupSplashPageState extends State<StartupSplashPage>
                                       },
                                     );
                                   } catch (error, stackTrace) {
-                                    debugPrint('SHOP opening failed: $error');
+                                    debugPrint('[DOPAGAKI_SHOP] opening failed: $error');
                                     debugPrintStack(stackTrace: stackTrace);
                                     if (mounted) {
                                       ScaffoldMessenger.of(context).showSnackBar(
-                                        const SnackBar(content: Text('SHOPを開けませんでした。もう一度お試しください。')),
+                                        SnackBar(
+                                          content: Text('SHOPを開けませんでした: $error'),
+                                          duration: const Duration(seconds: 8),
+                                        ),
                                       );
                                     }
                                   } finally {

@@ -1530,6 +1530,10 @@ class _StartupSplashPageState extends State<StartupSplashPage>
   bool _guideOpen = false;
   bool _precautionsOpen = false;
 
+  // 再生開始待ちと再生中を区別し、BGM再生Futureを画面操作に待たせない。
+  bool _bgmStartInProgress = false;
+  bool _bgmPlayRequested = false;
+
   void _onControllerChanged() {
     if (mounted) setState(() {});
   }
@@ -1581,14 +1585,14 @@ class _StartupSplashPageState extends State<StartupSplashPage>
     await widget.controller.markFirstLaunchPrecautionsShown();
     _precautionsOpen = false;
     if (!_navigated && !_shopOpen && mounted) {
-      await _startSplashBgm();
+      unawaited(_startSplashBgm());
     }
   }
 
   Future<void> _onMustReadTap() async {
     if (_precautionsOpen || _guideOpen || _shopOpen || _navigated) return;
     _precautionsOpen = true;
-    await _startSplashBgm();
+    unawaited(_startSplashBgm());
     if (!mounted) {
       _precautionsOpen = false;
       return;
@@ -1606,30 +1610,56 @@ class _StartupSplashPageState extends State<StartupSplashPage>
     );
     _precautionsOpen = false;
     if (!_navigated && !_shopOpen && mounted) {
-      await _startSplashBgm();
+      unawaited(_startSplashBgm());
     }
   }
 
   Future<void> _startSplashBgm() async {
-    if (_shopOpen || _navigated) return;
+    if (!mounted || _shopOpen || _navigated) return;
+    if (_bgmStartInProgress || _bgmPlayRequested || _bgmPlayer.playing) {
+      return;
+    }
+
+    _bgmStartInProgress = true;
     try {
       if (_bgmPlayer.audioSource == null) {
         await _bgmPlayer.setAsset('assets/audio/app_main_song.mp3');
       }
+      if (!mounted || _shopOpen || _navigated) return;
+
       await _bgmPlayer.setLoopMode(LoopMode.one);
       await _bgmPlayer.setVolume(_startupBgmVolume);
-      if (!_shopOpen && !_navigated && mounted) {
-        if (!_bgmPlayer.playing) {
-          await _bgmPlayer.play();
-        }
+      if (!mounted || _shopOpen || _navigated || _bgmPlayer.playing) {
+        return;
       }
-    } catch (_) {}
+
+      // just_audio の play() は再生終了/停止までFutureが完了しない。
+      // 再生開始だけを依頼し、画面遷移やダイアログ表示を待たせない。
+      _bgmPlayRequested = true;
+      unawaited(
+        _bgmPlayer.play().catchError((Object error, StackTrace stackTrace) {
+          _bgmPlayRequested = false;
+          debugPrint('Startup BGM playback error: $error');
+          debugPrintStack(stackTrace: stackTrace);
+        }),
+      );
+    } catch (error, stackTrace) {
+      _bgmPlayRequested = false;
+      debugPrint('Startup BGM setup error: $error');
+      debugPrintStack(stackTrace: stackTrace);
+    } finally {
+      _bgmStartInProgress = false;
+    }
   }
 
   Future<void> _stopSplashBgm() async {
+    _bgmPlayRequested = false;
     try {
       await _bgmPlayer.stop();
-    } catch (_) {}
+    } catch (error, stackTrace) {
+      debugPrint('Startup BGM stop error: $error');
+      debugPrintStack(stackTrace: stackTrace);
+    }
   }
 
   @override
@@ -1662,7 +1692,7 @@ class _StartupSplashPageState extends State<StartupSplashPage>
   Future<void> _onHowToPlayTap() async {
     if (_guideOpen || _shopOpen || _navigated || _precautionsOpen) return;
     _guideOpen = true;
-    await _startSplashBgm();
+    unawaited(_startSplashBgm());
     if (!mounted) {
       _guideOpen = false;
       return;
@@ -1677,7 +1707,7 @@ class _StartupSplashPageState extends State<StartupSplashPage>
     );
     _guideOpen = false;
     if (!_navigated && !_shopOpen && mounted) {
-      await _startSplashBgm();
+      unawaited(_startSplashBgm());
     }
   }
 
@@ -1764,7 +1794,7 @@ class _StartupSplashPageState extends State<StartupSplashPage>
                                   );
                                   _shopOpen = false;
                                   if (!_navigated && mounted) {
-                                    await _startSplashBgm();
+                                    unawaited(_startSplashBgm());
                                   }
                                 },
                               ),

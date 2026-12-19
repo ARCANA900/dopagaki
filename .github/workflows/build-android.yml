@@ -74,10 +74,25 @@ jobs:
 
           a = app.read_text(encoding='utf-8')
           a = re.sub(r'flutter\.compileSdkVersion', '35', a)
-          a = re.sub(r'flutter\.minSdkVersion', '24', a)
           a = re.sub(r'flutter\.targetSdkVersion', '35', a)
           a = re.sub(r'flutter\.ndkVersion', '"27.0.12077973"', a)
+
+          # Handle both Flutter template values and hard-coded min SDK values.
+          # The previous replacement only handled `flutter.minSdkVersion`,
+          # leaving a literal `minSdkVersion 24` unchanged.
+          a, min_sdk_count = re.subn(
+              r'(?m)(^\s*(?:minSdkVersion|minSdk)\s*(?:=\s*)?)(?:flutter\.minSdkVersion|\d+)',
+              r'\g<1>26',
+              a
+          )
+          if min_sdk_count == 0:
+              raise SystemExit('Could not locate minSdkVersion/minSdk in android/app build file')
+
+          if not re.search(r'(?m)^\s*(?:minSdkVersion|minSdk)\s*(?:=\s*)?26\b', a):
+              raise SystemExit('Failed to enforce Android minSdk 26')
+
           app.write_text(a, encoding='utf-8')
+          print(f'Configured Android app minSdkVersion 26 ({min_sdk_count} occurrence(s))')
 
           wrapper = Path('android/gradle/wrapper/gradle-wrapper.properties')
           if not wrapper.exists():
@@ -128,7 +143,7 @@ jobs:
                   "    if (subproject.name == 'record_android') {",
                   '        subproject.ext.flutter = [',
                   '            compileSdkVersion: 35,',
-                  '            minSdkVersion: 24,',
+                  '            minSdkVersion: 26,',
                   '            targetSdkVersion: 35,',
                   '            ndkVersion: "27.0.12077973"',
                   '        ]',

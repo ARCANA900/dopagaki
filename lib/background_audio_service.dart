@@ -14,28 +14,8 @@ class BackgroundAudioService {
 
   AudioHandler? _handler;
   bool _initialized = false;
-  Future<void>? _initializing;
 
   Future<void> init() async {
-    if (_initialized) return;
-    final pending = _initializing;
-    if (pending != null) {
-      await pending;
-      return;
-    }
-
-    final initialization = _initialize();
-    _initializing = initialization;
-    try {
-      await initialization;
-    } finally {
-      if (identical(_initializing, initialization)) {
-        _initializing = null;
-      }
-    }
-  }
-
-  Future<void> _initialize() async {
     if (_initialized) return;
     _handler = await AudioService.init(
       builder: () => _DopagakiKeepAliveHandler(),
@@ -50,10 +30,8 @@ class BackgroundAudioService {
   }
 
   Future<void> enterBackground() async {
-    // 起動時には初期化せず、実際にバックグラウンド移行するときだけ準備する。
-    await init();
-    if (_handler == null) {
-      throw StateError('Background audio service initialization failed.');
+    if (!_initialized || _handler == null) {
+      throw StateError('Background audio service is not initialized.');
     }
     await _handler!.customAction('keepAlive');
     await _platform.invokeMethod<void>('moveTaskToBack');

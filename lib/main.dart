@@ -1036,9 +1036,14 @@ class _DopagakiMuseumAppState extends State<DopagakiMuseumApp> {
   }
 
   Future<void> _initApp() async {
-    await _sharedController.init();
-    if (mounted) {
-      setState(() => _initialized = true);
+    try {
+      await _sharedController.init();
+      if (mounted) {
+        setState(() => _initialized = true);
+      }
+    } catch (error, stackTrace) {
+      debugPrint('App initialization error: $error');
+      debugPrintStack(stackTrace: stackTrace);
     }
   }
 
@@ -1543,7 +1548,11 @@ class _StartupSplashPageState extends State<StartupSplashPage>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     widget.controller.addListener(_onControllerChanged);
-    unawaited(_startSplashBgm());
+    // AudioSession の設定完了前にBGMを開始すると、Controller側の
+    // セッション設定と競合する可能性があるため、初期化完了後に開始する。
+    if (widget.initialized) {
+      unawaited(_startSplashBgm());
+    }
     _scheduleFirstLaunchPrecautionsIfNeeded();
   }
 
@@ -1551,6 +1560,7 @@ class _StartupSplashPageState extends State<StartupSplashPage>
   void didUpdateWidget(covariant StartupSplashPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!oldWidget.initialized && widget.initialized) {
+      unawaited(_startSplashBgm());
       _scheduleFirstLaunchPrecautionsIfNeeded();
     }
   }
@@ -1677,16 +1687,25 @@ class _StartupSplashPageState extends State<StartupSplashPage>
   Future<void> _onLetsPlayTap() async {
     if (_navigated || _precautionsOpen) return;
     _navigated = true;
-    await _stopSplashBgm();
-    if (!widget.initialized) {
+    try {
       await widget.controller.init();
+      await _stopSplashBgm();
+      if (!mounted) return;
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute<void>(
+          builder: (_) => MuseumHomePage(controller: widget.controller),
+        ),
+      );
+    } catch (error, stackTrace) {
+      _navigated = false;
+      debugPrint('Start button initialization error: $error');
+      debugPrintStack(stackTrace: stackTrace);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('初期化に失敗しました。もう一度お試しください。')),
+        );
+      }
     }
-    if (!mounted) return;
-    Navigator.of(context).pushReplacement(
-      MaterialPageRoute<void>(
-        builder: (_) => MuseumHomePage(controller: widget.controller),
-      ),
-    );
   }
 
   Future<void> _onHowToPlayTap() async {
@@ -1780,21 +1799,30 @@ class _StartupSplashPageState extends State<StartupSplashPage>
                                 onTap: () async {
                                   if (_shopOpen || _navigated || _precautionsOpen) return;
                                   _shopOpen = true;
-                                  await _stopSplashBgm();
-                                  if (!widget.initialized) {
+                                  try {
                                     await widget.controller.init();
-                                  }
-                                  if (!mounted) return;
-                                  await showCostumeShopDialog(
-                                    context: context,
-                                    controller: widget.controller,
-                                    silenceOtherAudio: () async {
-                                      await _stopSplashBgm();
-                                    },
-                                  );
-                                  _shopOpen = false;
-                                  if (!_navigated && mounted) {
-                                    unawaited(_startSplashBgm());
+                                    await _stopSplashBgm();
+                                    if (!mounted) return;
+                                    await showCostumeShopDialog(
+                                      context: context,
+                                      controller: widget.controller,
+                                      silenceOtherAudio: () async {
+                                        await _stopSplashBgm();
+                                      },
+                                    );
+                                  } catch (error, stackTrace) {
+                                    debugPrint('Shop initialization error: $error');
+                                    debugPrintStack(stackTrace: stackTrace);
+                                    if (mounted) {
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        const SnackBar(content: Text('ショップの初期化に失敗しました。')),
+                                      );
+                                    }
+                                  } finally {
+                                    _shopOpen = false;
+                                    if (!_navigated && mounted) {
+                                      unawaited(_startSplashBgm());
+                                    }
                                   }
                                 },
                               ),

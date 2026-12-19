@@ -310,6 +310,8 @@ class ConcertPackModel {
 }
 
 class MuseumController extends ChangeNotifier {
+  Future<void>? _initializationFuture;
+
   static const String _storageKey = 'dopagaki_museum_state_v1';
   static const int maxConcurrentMultiPlayers = 5;
   static const int maxDailyCostumePreviews = 3;
@@ -965,7 +967,24 @@ class MuseumController extends ChangeNotifier {
     }
   }
 
-  Future<void> init() async {
+  Future<void> init() {
+    final pending = _initializationFuture;
+    if (pending != null) return pending;
+
+    final completer = Completer<void>();
+    _initializationFuture = completer.future;
+    _initializeOnce().then((_) {
+      completer.complete();
+    }, onError: (Object error, StackTrace stackTrace) {
+      if (identical(_initializationFuture, completer.future)) {
+        _initializationFuture = null;
+      }
+      completer.completeError(error, stackTrace);
+    });
+    return completer.future;
+  }
+
+  Future<void> _initializeOnce() async {
     try {
       final session = await AudioSession.instance;
       await session.configure(

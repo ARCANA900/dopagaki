@@ -84,32 +84,31 @@ for old in Path("android/app/src/main/kotlin").rglob("MainActivity.kt"):
     if old.resolve() != main_activity.resolve():
         old.unlink()
 
-kotlin = (
-    "package " + namespace + "\n\n"
-    "import com.ryanheise.audioservice.AudioServiceActivity\n"
-    "import io.flutter.embedding.engine.FlutterEngine\n"
-    "import io.flutter.plugin.common.MethodChannel\n"
-    "import io.flutter.plugins.GeneratedPluginRegistrant\n\n"
-    "class MainActivity : AudioServiceActivity() {\n"
-    "    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {\n"
-    "        super.configureFlutterEngine(flutterEngine)\n"
-    "        // AudioServiceActivity supplies a cached/shared engine.\n"
-    "        // Explicitly register the app plugins on that engine so\n"
-    "        // SharedPreferences, just_audio, and other plugins have\n"
-    "        // their Android method-channel implementations.\n"
-    "        try {
-            GeneratedPluginRegistrant.registerWith(flutterEngine)
-        } catch (_: Throwable) {
-        }\n"
-    "        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, \"dopagaki/background\")\n"
-    "            .setMethodCallHandler { call, result ->\n"
-    "                when (call.method) {\n"
-    "                    \"moveTaskToBack\" -> result.success(moveTaskToBack(true))\n"
-    "                    else -> result.notImplemented()\n"
-    "                }\n"
-    "            }\n"
-    "    }\n"
-    "}\n"
-)
+kotlin_lines = [
+    f"package {namespace}",
+    "",
+    "import com.ryanheise.audioservice.AudioServiceActivity",
+    "import io.flutter.embedding.engine.FlutterEngine",
+    "import io.flutter.plugin.common.MethodChannel",
+    "import io.flutter.plugins.GeneratedPluginRegistrant",
+    "",
+    "class MainActivity : AudioServiceActivity() {",
+    "    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {",
+    "        super.configureFlutterEngine(flutterEngine)",
+    "        try {",
+    "            GeneratedPluginRegistrant.registerWith(flutterEngine)",
+    "        } catch (_: Throwable) {",
+    "        }",
+    "        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, \"dopagaki/background\")",
+    "            .setMethodCallHandler { call, result ->",
+    "                when (call.method) {",
+    "                    \"moveTaskToBack\" -> result.success(moveTaskToBack(true))",
+    "                    else -> result.notImplemented()",
+    "                }",
+    "            }",
+    "    }",
+    "}",
+]
+kotlin = "\n".join(kotlin_lines) + "\n"
 main_activity.write_text(kotlin, encoding="utf-8")
 print("Configured MainActivity for namespace:", namespace)

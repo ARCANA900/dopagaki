@@ -152,19 +152,21 @@ jobs:
           text = app.read_text(encoding='utf-8')
           if 'proguard-rules.pro' not in text:
               if app.suffix == '.kts':
-                  text = re.sub(
-                      r'(signingConfig\s*=\s*signingConfigs\.getByName\("debug"\))',
+                  text, count = re.subn(
+                      r'(signingConfig\s*=\s*signingConfigs\.(?:getByName\("debug"\)|debug))',
                       r'\1\n            proguardFiles(\n                getDefaultProguardFile("proguard-android-optimize.txt"),\n                "proguard-rules.pro"\n            )',
                       text,
                       count=1
                   )
               else:
-                  text = re.sub(
-                      r'(signingConfig\s+signingConfigs\.debug)',
+                  text, count = re.subn(
+                      r'(signingConfig\s*(?:=\s*)?signingConfigs\.debug)',
                       r'\1\n            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"',
                       text,
                       count=1
                   )
+              if count == 0:
+                  raise SystemExit('Could not inject proguardFiles into android/app build file')
               app.write_text(text, encoding='utf-8')
           print('Configured ProGuard rules for release build')
           PY

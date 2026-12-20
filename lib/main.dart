@@ -1013,7 +1013,12 @@ class GuideRuleListPage extends StatelessWidget {
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await BackgroundAudioService.instance.init();
+  try {
+    await BackgroundAudioService.instance.init();
+  } catch (error, stackTrace) {
+    debugPrint('BackgroundAudioService init failed: $error');
+    debugPrintStack(stackTrace: stackTrace);
+  }
   runApp(const DopagakiMuseumApp());
 }
 

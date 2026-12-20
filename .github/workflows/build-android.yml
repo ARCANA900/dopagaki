@@ -209,6 +209,14 @@ jobs:
       - name: Inspect Android build config and MainActivity
         shell: bash
         run: |
+          echo "=== .flutter-plugins-dependencies ==="
+          if [ -f .flutter-plugins-dependencies ]; then
+            cat .flutter-plugins-dependencies
+          else
+            echo "MISSING: .flutter-plugins-dependencies"
+          fi
+          echo "=== GeneratedPluginRegistrant files ==="
+          find android -name "*PluginRegistrant*" -print
           echo "=== android/app/build.gradle(.kts) ==="
           for f in android/app/build.gradle android/app/build.gradle.kts; do
             if [ -f "$f" ]; then

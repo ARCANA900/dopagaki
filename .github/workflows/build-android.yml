@@ -116,11 +116,11 @@ jobs:
             "build-tools;35.0.0" \
             "ndk;27.0.12077973"
 
-      - name: Configure background audio
-        run: python3 setup_android_background.py
-
       - name: Get dependencies
         run: flutter pub get
+
+      - name: Configure background audio
+        run: python3 setup_android_background.py
 
       - name: Provide Flutter SDK values to record_android
         shell: bash

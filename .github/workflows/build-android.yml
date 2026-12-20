@@ -1,4 +1,3 @@
-
 name: Build Dopagaki Museum APK
 
 on:
@@ -121,6 +120,54 @@ jobs:
 
       - name: Configure background audio
         run: python3 setup_android_background.py
+
+      - name: Configure ProGuard rules for release build
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          proguard = Path('android/app/proguard-rules.pro')
+          rules = '\n'.join([
+              '# Keep Flutter plugins and generated registrant',
+              '-keep class io.flutter.plugins.** { *; }',
+              '-keep class io.flutter.plugin.common.** { *; }',
+              '-keep class com.ryanheise.** { *; }',
+              '-keep class com.llfbandit.record.** { *; }',
+              '-keep class shared_preferences.** { *; }',
+              '-keep class dev.flutter.** { *; }',
+              ''
+          ])
+          proguard.write_text(rules, encoding='utf-8')
+
+          app_candidates = [
+              Path('android/app/build.gradle'),
+              Path('android/app/build.gradle.kts')
+          ]
+          app = next((p for p in app_candidates if p.exists()), None)
+          if app is None:
+              raise SystemExit('android/app/build.gradle(.kts) not found')
+
+          text = app.read_text(encoding='utf-8')
+          if 'proguard-rules.pro' not in text:
+              if app.suffix == '.kts':
+                  text = re.sub(
+                      r'(signingConfig\s*=\s*signingConfigs\.getByName\("debug"\))',
+                      r'\1\n            proguardFiles(\n                getDefaultProguardFile("proguard-android-optimize.txt"),\n                "proguard-rules.pro"\n            )',
+                      text,
+                      count=1
+                  )
+              else:
+                  text = re.sub(
+                      r'(signingConfig\s+signingConfigs\.debug)',
+                      r'\1\n            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"',
+                      text,
+                      count=1
+                  )
+              app.write_text(text, encoding='utf-8')
+          print('Configured ProGuard rules for release build')
+          PY
 
       - name: Provide Flutter SDK values to record_android
         shell: bash

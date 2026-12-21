@@ -1,3 +1,4 @@
+
 name: Build Dopagaki Museum APK
 
 on:
@@ -73,25 +74,10 @@ jobs:
 
           a = app.read_text(encoding='utf-8')
           a = re.sub(r'flutter\.compileSdkVersion', '35', a)
+          a = re.sub(r'flutter\.minSdkVersion', '24', a)
           a = re.sub(r'flutter\.targetSdkVersion', '35', a)
           a = re.sub(r'flutter\.ndkVersion', '"27.0.12077973"', a)
-
-          # Handle both Flutter template values and hard-coded min SDK values.
-          # The previous replacement only handled `flutter.minSdkVersion`,
-          # leaving a literal `minSdkVersion 24` unchanged.
-          a, min_sdk_count = re.subn(
-              r'(?m)(^\s*(?:minSdkVersion|minSdk)\s*(?:=\s*)?)(?:flutter\.minSdkVersion|\d+)',
-              r'\g<1>26',
-              a
-          )
-          if min_sdk_count == 0:
-              raise SystemExit('Could not locate minSdkVersion/minSdk in android/app build file')
-
-          if not re.search(r'(?m)^\s*(?:minSdkVersion|minSdk)\s*(?:=\s*)?26\b', a):
-              raise SystemExit('Failed to enforce Android minSdk 26')
-
           app.write_text(a, encoding='utf-8')
-          print(f'Configured Android app minSdkVersion 26 ({min_sdk_count} occurrence(s))')
 
           wrapper = Path('android/gradle/wrapper/gradle-wrapper.properties')
           if not wrapper.exists():
@@ -115,62 +101,11 @@ jobs:
             "build-tools;35.0.0" \
             "ndk;27.0.12077973"
 
-      - name: Get dependencies
-        run: flutter pub get
-
       - name: Configure background audio
         run: python3 setup_android_background.py
 
-      - name: Configure ProGuard rules for release build
-        shell: bash
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          import re
-
-          proguard = Path('android/app/proguard-rules.pro')
-          rules = '\n'.join([
-              '# Keep Flutter plugins and generated registrant',
-              '-keep class io.flutter.plugins.** { *; }',
-              '-keep class io.flutter.plugin.common.** { *; }',
-              '-keep class io.flutter.embedding.engine.plugins.** { *; }',
-              '-keep class com.ryanheise.** { *; }',
-              '-keep class com.llfbandit.record.** { *; }',
-              '-keep class shared_preferences.** { *; }',
-              '-keep class dev.flutter.** { *; }',
-              ''
-          ])
-          proguard.write_text(rules, encoding='utf-8')
-
-          app_candidates = [
-              Path('android/app/build.gradle'),
-              Path('android/app/build.gradle.kts')
-          ]
-          app = next((p for p in app_candidates if p.exists()), None)
-          if app is None:
-              raise SystemExit('android/app/build.gradle(.kts) not found')
-
-          text = app.read_text(encoding='utf-8')
-          if 'proguard-rules.pro' not in text:
-              if app.suffix == '.kts':
-                  text, count = re.subn(
-                      r'(signingConfig\s*=\s*signingConfigs\.(?:getByName\("debug"\)|debug))',
-                      r'\1\n            proguardFiles(\n                getDefaultProguardFile("proguard-android-optimize.txt"),\n                "proguard-rules.pro"\n            )',
-                      text,
-                      count=1
-                  )
-              else:
-                  text, count = re.subn(
-                      r'(signingConfig\s*(?:=\s*)?signingConfigs\.debug)',
-                      r'\1\n            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"',
-                      text,
-                      count=1
-                  )
-              if count == 0:
-                  raise SystemExit('Could not inject proguardFiles into android/app build file')
-              app.write_text(text, encoding='utf-8')
-          print('Configured ProGuard rules for release build')
-          PY
+      - name: Get dependencies
+        run: flutter pub get
 
       - name: Provide Flutter SDK values to record_android
         shell: bash
@@ -193,7 +128,7 @@ jobs:
                   "    if (subproject.name == 'record_android') {",
                   '        subproject.ext.flutter = [',
                   '            compileSdkVersion: 35,',
-                  '            minSdkVersion: 26,',
+                  '            minSdkVersion: 24,',
                   '            targetSdkVersion: 35,',
                   '            ndkVersion: "27.0.12077973"',
                   '        ]',
@@ -206,27 +141,6 @@ jobs:
 
           print('Configured record_android Flutter SDK compatibility values')
           PY
-
-      - name: Inspect Android build config and MainActivity
-        shell: bash
-        run: |
-          echo "=== .flutter-plugins-dependencies ==="
-          if [ -f .flutter-plugins-dependencies ]; then
-            cat .flutter-plugins-dependencies
-          else
-            echo "MISSING: .flutter-plugins-dependencies"
-          fi
-          echo "=== GeneratedPluginRegistrant files ==="
-          find android -name "*PluginRegistrant*" -print
-          echo "=== android/app/build.gradle(.kts) ==="
-          for f in android/app/build.gradle android/app/build.gradle.kts; do
-            if [ -f "$f" ]; then
-              echo "--- $f ---"
-              cat "$f"
-            fi
-          done
-          echo "=== MainActivity files ==="
-          find android/app/src -name "MainActivity.*" -exec sh -c 'echo "--- {} ---"; cat "{}"' \;
 
       - name: Build release APK
         run: flutter build apk --release

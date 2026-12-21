@@ -84,26 +84,23 @@ for old in Path("android/app/src/main/kotlin").rglob("MainActivity.kt"):
     if old.resolve() != main_activity.resolve():
         old.unlink()
 
-kotlin = "\n".join([
-    f"package {namespace}",
-    "",
-    "import com.ryanheise.audioservice.AudioServiceActivity",
-    "import io.flutter.embedding.engine.FlutterEngine",
-    "import io.flutter.plugin.common.MethodChannel",
-    "",
-    "class MainActivity : AudioServiceActivity() {",
-    "    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {",
-    "        super.configureFlutterEngine(flutterEngine)",
-    "        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, \"dopagaki/background\")",
-    "            .setMethodCallHandler { call, result ->",
-    "                when (call.method) {",
-    "                    \"moveTaskToBack\" -> result.success(moveTaskToBack(true))",
-    "                    else -> result.notImplemented()",
-    "                }",
-    "            }",
-    "    }",
-    "}",
-    "",
-])
+kotlin = (
+    "package " + namespace + "\n\n"
+    "import com.ryanheise.audioservice.AudioServiceActivity\n"
+    "import io.flutter.embedding.engine.FlutterEngine\n"
+    "import io.flutter.plugin.common.MethodChannel\n\n"
+    "class MainActivity : AudioServiceActivity() {\n"
+    "    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {\n"
+    "        super.configureFlutterEngine(flutterEngine)\n"
+    "        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, \"dopagaki/background\")\n"
+    "            .setMethodCallHandler { call, result ->\n"
+    "                when (call.method) {\n"
+    "                    \"moveTaskToBack\" -> result.success(moveTaskToBack(true))\n"
+    "                    else -> result.notImplemented()\n"
+    "                }\n"
+    "            }\n"
+    "    }\n"
+    "}\n"
+)
 main_activity.write_text(kotlin, encoding="utf-8")
 print("Configured MainActivity for namespace:", namespace)

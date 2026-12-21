@@ -2433,9 +2433,12 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     final interval = controller.autoIntervalSec;
     final playToEnd = controller.autoTimerPlayToEnd;
 
-    Widget timerControl({required IconData icon, required String label, required VoidCallback onPressed, Color color = Colors.white70}) {
+    Widget timerControl({required IconData icon, required String label, required VoidCallback onPressed, required VoidCallback onLongPress, Color color = Colors.white70, int flex = 1}) {
       return Expanded(
-        child: SizedBox(
+        flex: flex,
+        child: GestureDetector(
+          onLongPress: onLongPress,
+          child: SizedBox(
           height: 40,
           child: OutlinedButton(
             onPressed: onPressed,
@@ -2459,6 +2462,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
               ],
             ),
           ),
+          ),
         ),
       );
     }
@@ -2466,17 +2470,22 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     return Row(
       children: [
         timerControl(
+          flex: playToEnd ? 2 : 1,
           icon: playToEnd ? Icons.repeat_on : Icons.timer_outlined,
           label: playToEnd ? '終了位置\nまで再生' : '自動\n間隔',
           color: playToEnd ? const Color(0xFFFFD166) : const Color(0xFF00F0FF),
           onPressed: () => unawaited(controller.toggleAutoTimerPlayToEnd()),
+          onLongPress: () => _showControlDescriptionDialog(
+            title: playToEnd ? '終了位置まで再生' : '自動間隔',
+            description: playToEnd ? 'ONにすると、各ボタンを開始位置から終了位置まで再生します。' : '設定した秒数ごとに自動で次の音声を再生します。タップで終了位置まで再生に切り替えられます。',
+          ),
         ),
+        if (!playToEnd) ...[
         const SizedBox(width: 3),
         timerControl(
           icon: Icons.schedule,
-          label: playToEnd ? '時間\n設定なし' : '$interval秒\n設定',
+          label: '$interval秒\n設定',
           onPressed: () {
-            if (playToEnd) return;
             showMenu<int>(
               context: context,
               position: const RelativeRect.fromLTRB(100, 100, 100, 100),
@@ -2487,12 +2496,21 @@ class _MuseumHomePageState extends State<MuseumHomePage>
               if (value != null) unawaited(controller.setAutoIntervalSec(value));
             });
           },
+          onLongPress: () => _showControlDescriptionDialog(
+            title: '自動間隔の時間設定',
+            description: '自動再生する間隔を3秒から120秒まで選べます。',
+          ),
         ),
+        ],
         const SizedBox(width: 3),
         timerControl(
           icon: _autoTimerPatternIcon(pattern),
           label: pattern == AutoTimerPattern.random ? 'ラン\nダム' : (pattern == AutoTimerPattern.sequential ? '巡回' : '1曲\nリピート'),
           onPressed: () => unawaited(controller.cycleAutoTimerPattern()),
+          onLongPress: () => _showControlDescriptionDialog(
+            title: _autoTimerPatternLabel(pattern),
+            description: _autoTimerPatternDescription(pattern),
+          ),
         ),
       ],
     );
@@ -2715,142 +2733,31 @@ class _MuseumHomePageState extends State<MuseumHomePage>
   }
 
   Future<void> _showAppGuideDialog() async {
-    if (!await _handleSelectionDeleteOnScreenSwitch()) {
-      return;
-    }
+    if (!await _handleSelectionDeleteOnScreenSwitch()) return;
     final lang = controller.appLanguage;
-    final rules = localizedGuideRules(lang);
     GuideRuleItem? selectedRule;
-
     await showDialog<void>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (sCtx, setLocal) => AlertDialog(
-          backgroundColor: const Color(0xFF151522),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
-            side: const BorderSide(color: Color(0xFF00F0FF), width: 1.2),
-          ),
-          title: Row(
-            children: [
-              const Icon(Icons.album, color: Color(0xFF00F0FF), size: 22),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  selectedRule == null
-                      ? MuseumController.tr(lang, 'guide_list_title')
-                      : selectedRule!.title,
-                  style: const TextStyle(
-                    fontSize: 15.5,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-              TextButton.icon(
-                onPressed: () async {
-                  Navigator.pop(ctx);
-                  await _returnToTitleScreen();
-                },
-                icon: const Icon(Icons.home, size: 16, color: Color(0xFFFF2A85)),
-                label: Text(
-                  MuseumController.tr(lang, 'back_to_title'),
-                  style: const TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.bold,
-                    color: Color(0xFFFF2A85),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          content: SizedBox(
-            width: double.maxFinite,
-            child: selectedRule == null
-                ? ListView.separated(
-                    shrinkWrap: true,
-                    itemCount: rules.length,
-                    separatorBuilder: (_, __) => const Divider(
-                      height: 8,
-                      color: Colors.white12,
-                    ),
-                    itemBuilder: (_, idx) {
-                      final rule = rules[idx];
-                      return ListTile(
-                        dense: true,
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 4,
-                          vertical: 2,
-                        ),
-                        title: Text(
-                          rule.title,
-                          style: const TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.bold,
-                            color: Color(0xFF00F0FF),
-                          ),
-                        ),
-                        subtitle: Text(
-                          rule.summary,
-                          style: const TextStyle(
-                            fontSize: 11.5,
-                            color: Colors.white70,
-                          ),
-                        ),
-                        trailing: const Icon(
-                          Icons.chevron_right,
-                          color: Colors.white54,
-                          size: 18,
-                        ),
-                        onTap: () => setLocal(() => selectedRule = rule),
-                      );
-                    },
-                  )
-                : SingleChildScrollView(
-                    child: Text(
-                      selectedRule!.body,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        height: 1.6,
-                        color: Colors.white70,
-                      ),
-                    ),
-                  ),
-          ),
-          actionsAlignment: MainAxisAlignment.spaceBetween,
-          actions: [
-            if (selectedRule != null)
-              TextButton.icon(
-                onPressed: () => setLocal(() => selectedRule = null),
-                icon: const Icon(Icons.arrow_back, size: 16),
-                label: Text(MuseumController.tr(lang, 'back_to_list')),
-              )
-            else
-              TextButton.icon(
-                onPressed: () {
-                  Navigator.pop(ctx);
-                  Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => GuideRuleListPage(language: lang),
-                    ),
-                  );
-                },
-                icon: const Icon(Icons.menu_book, size: 16),
-                label: Text(MuseumController.tr(lang, 'guide_detail')),
-              ),
-            FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: const Color(0xFF00F0FF),
-                foregroundColor: Colors.black,
-              ),
-              onPressed: () => Navigator.pop(ctx),
-              child: Text(
-                MuseumController.tr(lang, 'close'),
-                style: const TextStyle(fontWeight: FontWeight.bold),
-              ),
-            ),
-          ],
-        ),
-      ),
+      builder: (ctx) => StatefulBuilder(builder: (sCtx, setLocal) => AlertDialog(
+        backgroundColor: const Color(0xFF151522),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: const BorderSide(color: Color(0xFF00F0FF), width: 1.2)),
+        title: Text(selectedRule == null ? '基本的な遊び方' : selectedRule!.title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+        content: SizedBox(width: double.maxFinite, child: selectedRule == null
+          ? const Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('・ここに配置で好きな音声を展示', style: TextStyle(fontSize: 13, height: 1.8)),
+              Text('・長押しで各説明が表示されます', style: TextStyle(fontSize: 13, height: 1.8)),
+              Text('・ダブルタップでタブやボタンの名称変更', style: TextStyle(fontSize: 13, height: 1.8)),
+            ])
+          : SingleChildScrollView(child: Text(selectedRule!.body, style: const TextStyle(fontSize: 13, height: 1.6, color: Colors.white70)))),
+        actions: selectedRule == null ? [
+          TextButton.icon(onPressed: () { Navigator.pop(ctx); Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => GuideRuleListPage(language: lang))); }, icon: const Icon(Icons.menu_book, size: 16), label: const Text('詳細ガイド')),
+          TextButton.icon(onPressed: () async { Navigator.pop(ctx); await _returnToTitleScreen(); }, icon: const Icon(Icons.home, size: 16), label: const Text('タイトルへ')),
+          FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('閉じる')),
+        ] : [
+          TextButton(onPressed: () => setLocal(() => selectedRule = null), child: const Text('戻る')),
+          FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('閉じる')),
+        ],
+      )),
     );
   }
 
@@ -3445,8 +3352,8 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                     title: const Text('指定時間再生'),
                     subtitle: Text(
                       isTimed
-                          ? 'ON: タッチで指定時間再生（既定値）'
-                          : 'OFF: 押している間（長押し）再生',
+                          ? 'ON：設定時間だけ再生'
+                          : 'OFF：押している間だけ再生',
                     ),
                     value: isTimed,
                     onChanged: (v) {
@@ -3874,7 +3781,8 @@ class _MuseumHomePageState extends State<MuseumHomePage>
 
   Future<String?> _showVoiceProcessingDialog(String originalPath, {String? initialProcessedPath}) async {
     final settings = <String, double>{
-      'pitch': 0, 'formant': 0, 'bass': 0, 'echo': 0, 'robot': 0, 'distortion': 0, 'vibrato': 0, 'radio': 0,
+      'pitch': 0, 'formant': 0, 'bass': 0, 'echo': 0,
+      'robot': 0, 'distortion': 0, 'vibrato': 0, 'radio': 0,
     };
     if (initialProcessedPath != null) {
       try {
@@ -3891,102 +3799,128 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     final player = AudioPlayer();
     String? outputPath;
     bool working = false;
-    bool settingsChanged = false;
+    bool settingsChanged = true;
+    int selectedTab = 0;
     final dir = await getApplicationDocumentsDirectory();
     final outDir = Directory('${dir.path}/my_voice');
     if (!await outDir.exists()) await outDir.create(recursive: true);
     final target = '${outDir.path}/processed_${DateTime.now().millisecondsSinceEpoch}.wav';
+
+    Future<bool> makeProcessed(StateSetter setLocal) async {
+      if (working) return false;
+      setLocal(() => working = true);
+      try {
+        await player.stop();
+        await VoiceEffects.process(inputPath: originalPath, outputPath: target, settings: settings);
+        await File('$target.settings.json').writeAsString(jsonEncode(settings));
+        outputPath = target;
+        settingsChanged = false;
+        await player.setFilePath(target);
+        setLocal(() => working = false);
+        return true;
+      } catch (e) {
+        setLocal(() => working = false);
+        _showBriefToast('加工に失敗しました: $e', seconds: 3);
+        return false;
+      }
+    }
+
     final result = await showDialog<String>(
       context: context,
       barrierDismissible: false,
-      builder: (ctx) => StatefulBuilder(builder: (ctx, setLocal) => AlertDialog(
-        backgroundColor: const Color(0xFF151522),
-        title: const Text('音声加工'),
-        content: SizedBox(width: 420, child: SingleChildScrollView(child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text('数値の＋／－で効果を調整できます。元の録音は変更されません。'),
-            const SizedBox(height: 10),
-            OutlinedButton.icon(
-              onPressed: working ? null : () async {
-                try {
-                  await player.stop();
-                  await player.setFilePath(originalPath);
-                  await player.play();
-                } catch (e) {
-                  _showBriefToast('元の声を再生できませんでした: $e', seconds: 3);
-                }
-              },
-              icon: const Icon(Icons.hearing),
-              label: const Text('元の声を視聴'),
-            ),
-            for (final item in <(String, String, double, double, double)>[
-              ('pitch', '声の高さ（低音 ⇔ 高音）', -12, 12, 0.5),
-              ('formant', '声の響き・明るさ調整', -1, 1, 0.05),
-              ('bass', '低音の厚み', 0, 1, 0.05),
-              ('echo', 'エコー', 0, 1, 0.05),
-              ('robot', 'ロボット', 0, 1, 0.05),
-              ('distortion', '歪み', 0, 1, 0.05),
-              ('vibrato', '音量揺れ（トレモロ）', 0, 1, 0.05),
-              ('radio', 'ラジオ・電話', 0, 1, 0.05),
-            ]) ...[
-              const SizedBox(height: 10),
-              Row(children: [
-                Expanded(child: Text(item.$2)),
-                IconButton(
-                  tooltip: '弱くする',
-                  visualDensity: VisualDensity.compact,
-                  onPressed: working || settings[item.$1]! <= item.$3 ? null : () => setLocal(() {
-                    settings[item.$1] = (settings[item.$1]! - item.$5).clamp(item.$3, item.$4).toDouble();
-                    settingsChanged = true;
-                  }),
-                  icon: const Icon(Icons.remove_circle_outline),
-                ),
-                SizedBox(
-                  width: 72,
-                  child: Text(
-                    item.$1 == 'pitch' ? '${settings[item.$1]!.toStringAsFixed(1)} st' : '${(settings[item.$1]! * 100).round()}%',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                ),
-                IconButton(
-                  tooltip: '強くする',
-                  visualDensity: VisualDensity.compact,
-                  onPressed: working || settings[item.$1]! >= item.$4 ? null : () => setLocal(() {
-                    settings[item.$1] = (settings[item.$1]! + item.$5).clamp(item.$3, item.$4).toDouble();
-                    settingsChanged = true;
-                  }),
-                  icon: const Icon(Icons.add_circle_outline),
-                ),
-              ]),
-            ],
-            if (outputPath != null) const Text('加工音を試聴済みです。数値を変更した場合は「加工して視聴」で再加工してください。', style: TextStyle(color: Colors.cyanAccent, fontSize: 12)),
+      builder: (ctx) => StatefulBuilder(builder: (ctx, setLocal) {
+        final groups = <List<(String, String, double, double, double)>>[
+          [
+            ('pitch', '声の高さ', -12, 12, 0.5),
+            ('formant', '声の響き', -1, 1, 0.05),
+            ('bass', '低音の厚み', 0, 1, 0.05),
+            ('echo', 'エコー', 0, 1, 0.05),
           ],
-        ))),
-        actions: [
-          TextButton(onPressed: working ? null : () => Navigator.pop(ctx), child: const Text('戻る')),
-          FilledButton(onPressed: working ? null : () async {
-            setLocal(() => working = true);
-            try {
-              await player.stop();
-              await VoiceEffects.process(inputPath: originalPath, outputPath: target, settings: settings);
-              await File('$target.settings.json').writeAsString(jsonEncode(settings));
-              outputPath = target;
-              settingsChanged = false;
-              await player.setFilePath(target);
-              if (ctx.mounted) setLocal(() => working = false);
-              unawaited(player.play().catchError((e) {
-                _showBriefToast('加工音を再生できませんでした: $e', seconds: 3);
-              }));
-            } catch (e) {
-              if (ctx.mounted) setLocal(() => working = false);
-              _showBriefToast('加工・再生に失敗しました: $e', seconds: 3);
-            }
-          }, child: Text(working ? '加工中…' : '加工して視聴')),
-          FilledButton(onPressed: working || outputPath == null || settingsChanged ? null : () => Navigator.pop(ctx, outputPath), child: const Text('この加工音を使う')),
-        ],
-      )),
+          [
+            ('robot', 'ロボット', 0, 1, 0.05),
+            ('distortion', '歪み', 0, 1, 0.05),
+            ('vibrato', 'トレモロ', 0, 1, 0.05),
+            ('radio', 'ラジオ', 0, 1, 0.05),
+          ],
+        ];
+        final presets = <String, Map<String, double>>{
+          '子供': {'pitch': 7, 'formant': 0.55, 'bass': 0.05, 'echo': 0, 'robot': 0, 'distortion': 0, 'vibrato': 0, 'radio': 0},
+          '幽霊': {'pitch': 2, 'formant': -0.35, 'bass': 0.1, 'echo': 0.65, 'robot': 0.15, 'distortion': 0, 'vibrato': 0.2, 'radio': 0},
+          'ロボット': {'pitch': 0, 'formant': 0, 'bass': 0, 'echo': 0, 'robot': 0.9, 'distortion': 0.2, 'vibrato': 0, 'radio': 0},
+          'ラジオ': {'pitch': 0, 'formant': 0, 'bass': 0, 'echo': 0.05, 'robot': 0, 'distortion': 0.1, 'vibrato': 0, 'radio': 0.9},
+        };
+        Widget effectGroup(int groupIndex) {
+          return Column(children: groups[groupIndex].map((item) {
+            final key = item.$1;
+            final value = settings[key]!;
+            final isPitch = key == 'pitch';
+            final display = isPitch ? value.toStringAsFixed(1) : (value * 100).round().toString();
+            final minText = isPitch ? item.$3.toStringAsFixed(1) : (item.$3 * 100).round().toString();
+            final maxText = isPitch ? item.$4.toStringAsFixed(1) : (item.$4 * 100).round().toString();
+            return Padding(
+              padding: const EdgeInsets.symmetric(vertical: 5),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(item.$2, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                Row(children: [
+                  IconButton(visualDensity: VisualDensity.compact, onPressed: working || value <= item.$3 ? null : () => setLocal(() { settings[key] = (value - item.$5).clamp(item.$3, item.$4).toDouble(); settingsChanged = true; }), icon: const Icon(Icons.remove_circle_outline)),
+                  SizedBox(width: 76, child: TextFormField(
+                    key: ValueKey('$key-$value'),
+                    initialValue: display,
+                    textAlign: TextAlign.center,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
+                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                    decoration: const InputDecoration(isDense: true, contentPadding: EdgeInsets.symmetric(vertical: 5, horizontal: 3), border: OutlineInputBorder()),
+                    onFieldSubmitted: (raw) {
+                      final parsed = double.tryParse(raw.trim());
+                      if (parsed == null) return;
+                      final next = (isPitch ? parsed : parsed / 100).clamp(item.$3, item.$4).toDouble();
+                      setLocal(() { settings[key] = next; settingsChanged = true; });
+                    },
+                  )),
+                  IconButton(visualDensity: VisualDensity.compact, onPressed: working || value >= item.$4 ? null : () => setLocal(() { settings[key] = (value + item.$5).clamp(item.$3, item.$4).toDouble(); settingsChanged = true; }), icon: const Icon(Icons.add_circle_outline)),
+                  const Spacer(),
+                  Text('${isPitch ? 'st' : '%'}  $minText～$maxText', style: const TextStyle(fontSize: 10, color: Colors.white54)),
+                ]),
+              ]),
+            );
+          }).toList());
+        }
+        return AlertDialog(
+          backgroundColor: const Color(0xFF151522),
+          title: const Text('音声加工'),
+          content: SizedBox(width: 430, child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Row(children: [
+              Expanded(child: OutlinedButton.icon(onPressed: working ? null : () async { try { await player.stop(); await player.setFilePath(originalPath); await player.play(); } catch (e) { _showBriefToast('元の声を再生できませんでした: $e', seconds: 3); } }, icon: const Icon(Icons.hearing), label: const Text('元の声を視聴'))),
+              const SizedBox(width: 8),
+              Expanded(child: OutlinedButton.icon(onPressed: working ? null : () async { final ok = await makeProcessed(setLocal); if (ok) { unawaited(player.play().catchError((e) => _showBriefToast('加工音を再生できませんでした: $e', seconds: 3))); } }, icon: const Icon(Icons.graphic_eq), label: Text(working ? '加工中…' : '加工して視聴'))),
+            ]),
+            const SizedBox(height: 10),
+            Row(children: [
+              for (int i = 0; i < 3; i++) Expanded(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 2), child: ChoiceChip(label: SizedBox(width: double.infinity, child: Text(['基本', '特殊', 'プリセット'][i], textAlign: TextAlign.center, style: const TextStyle(fontSize: 12))), selected: selectedTab == i, onSelected: working ? null : (_) => setLocal(() => selectedTab = i)))),
+            ]),
+            const SizedBox(height: 6),
+            if (selectedTab == 0) effectGroup(0),
+            if (selectedTab == 1) effectGroup(1),
+            if (selectedTab == 2) Wrap(spacing: 8, runSpacing: 8, children: presets.entries.map((entry) => FilledButton.tonal(onPressed: working ? null : () => setLocal(() { settings.addAll(entry.value); settingsChanged = true; }), child: Text(entry.key))).toList()),
+            if (outputPath != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(settingsChanged ? '設定が変更されています。適用時に加工します。' : '加工音を試聴できます。', style: const TextStyle(color: Colors.cyanAccent, fontSize: 11))),
+          ]))),
+          actions: [
+            SizedBox(
+              width: double.infinity,
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(onPressed: working ? null : () async {
+                    final ok = outputPath != null && !settingsChanged ? true : await makeProcessed(setLocal);
+                    if (ok && ctx.mounted) Navigator.pop(ctx, outputPath);
+                  }, child: const Text('この加工音を使う')),
+                ),
+                TextButton(onPressed: working ? null : () => Navigator.pop(ctx), child: const Text('キャンセル')),
+              ]),
+            ),
+          ],
+        );
+      }),
     );
     await player.dispose();
     if (result == null && outputPath != null) {
@@ -4439,11 +4373,11 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                         ),
                         child: SwitchListTile(
                           contentPadding: EdgeInsets.zero,
-                          title: const Text('指定時間再生（長押しで説明）'),
+                          title: const Text('指定時間再生'),
                           subtitle: Text(
                             isTimedPlay
-                                ? 'ON: タッチ後に指定時間ぶん独立再生'
-                                : 'OFF: 押している間（ホールド）再生',
+                                ? 'ON：設定時間だけ再生'
+                                : 'OFF：押している間だけ再生',
                           ),
                           value: isTimedPlay,
                           onChanged: (v) {
@@ -4454,7 +4388,8 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                       if (isTimedPlay) ...[
                         const SizedBox(height: 8),
                         Text(
-                          'タッチ後再生時間: ${djTouchSec.toStringAsFixed(1)}秒（最大 ${timedMaxSec.toStringAsFixed(1)}秒）',
+                          '再生時間：${djTouchSec.toStringAsFixed(1)}秒 / 最大 ${timedMaxSec.toStringAsFixed(1)}秒',
+                          style: const TextStyle(fontSize: 12),
                         ),
                         Slider(
                           min: timedMinSec,
@@ -4502,10 +4437,12 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                             '開始: ${s.toStringAsFixed(1)}秒  〜  終了: ${e.toStringAsFixed(1)}秒',
                         onChanged: (s, e, thumb) {
                           setLocal(() {
+                            final oldMax = max<double>(0.1, endSec - startSec);
+                            final wasAtMaximum = (djTouchSec - oldMax).abs() < 0.11;
                             startSec = s;
                             endSec = e;
                             final nextMax = max<double>(0.1, e - s);
-                            if (djTouchSec > nextMax) {
+                            if (wasAtMaximum || djTouchSec > nextMax) {
                               djTouchSec = nextMax;
                             }
                           });

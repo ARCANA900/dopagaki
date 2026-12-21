@@ -4933,7 +4933,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                     }
                     if (mode == PlayMode.concert) {
                       await controller.setPlayMode(PlayMode.concert);
-                      await controller.cleanupEndedConcertTabs();
+                      unawaited(controller.refreshRemoteConcertList());
                       return;
                     }
                     await controller.setPlayMode(mode);
@@ -5560,7 +5560,244 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     }
   }
 
+  Widget _buildConcertMediaImage(
+    String? path, {
+    BoxFit fit = BoxFit.contain,
+  }) {
+    if (path == null || path.isEmpty) return const SizedBox.shrink();
+    if (path.startsWith('assets/')) {
+      return Image.asset(
+        path,
+        fit: fit,
+        gaplessPlayback: true,
+        errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+      );
+    }
+    return Image.file(
+      File(path),
+      fit: fit,
+      gaplessPlayback: true,
+      errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+    );
+  }
+
+  Future<void> _confirmAndDownloadConcertZip(String zipFileName) async {
+    final title = MuseumController.zipToConcertTitle(zipFileName);
+    if (controller.validConcertTicketCount <= 0) {
+      _showBriefToast('チケットが足りません。広告から入手してください。', seconds: 2);
+      return;
+    }
+    final sizeBytes = await controller.fetchConcertZipSizeBytes(zipFileName);
+    if (!mounted) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => PopScope(
+        canPop: false,
+        child: AlertDialog(
+          backgroundColor: const Color(0xFF151522),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+            side: const BorderSide(color: Color(0xFFFFD54F), width: 1.4),
+          ),
+          title: Text(
+            '$title のダウンロード確認',
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+          ),
+          content: Text(
+            '消費チケット: 1枚\n'
+            'DL容量: ${sizeBytes > 0 ? _formatBytes(sizeBytes) : "取得中（DL時に確定）"}\n\n'
+            '${MuseumController.concertExpirationNotice}',
+            style: const TextStyle(fontSize: 13, height: 1.5),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('キャンセル'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFFFF2A85),
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('DLして展開'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    _showBriefToast('$title をダウンロード中…', seconds: 2);
+    final ok = await controller.downloadAndUnpackZipConcert(zipFileName);
+    if (!ok) {
+      if (mounted) {
+        _showBriefToast(
+          controller.concertErrorMessage ?? 'ダウンロードに失敗しました',
+          seconds: 3,
+        );
+      }
+      return;
+    }
+    await controller.consumeOneConcertTicket();
+    if (mounted) {
+      _showBriefToast('$title タブを展開しました', seconds: 2);
+    }
+  }
+
   Widget _buildConcertModeContent() {
+    if (controller.isTicketBoothSelected) {
+      final tickets = controller.validConcertTicketCount;
+      final expiry = controller.nearestConcertTicketExpiry;
+      final zips = controller.remoteZipNames;
+
+      return ListView(
+        padding: const EdgeInsets.all(14),
+        children: [
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: const Color(0xFF151522),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: const Color(0xFF00F0FF).withOpacity(0.5),
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '所持チケット: $tickets枚（入場時1枚消費・期限3日）',
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFF00F0FF),
+                  ),
+                ),
+                if (expiry != null) ...[
+                  const SizedBox(height: 3),
+                  Text(
+                    '最短期限: ${expiry.month}/${expiry.day} ${expiry.hour.toString().padLeft(2, '0')}:${expiry.minute.toString().padLeft(2, '0')}',
+                    style: const TextStyle(fontSize: 11, color: Colors.white60),
+                  ),
+                ],
+                const SizedBox(height: 8),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: const Color(0xFFFF2A85),
+                      foregroundColor: Colors.white,
+                    ),
+                    onPressed: () async {
+                      await _runSimulated30SecAdDialog(
+                        onCompleted: () async {
+                          await controller.grantConcertTicketFromAd();
+                          if (mounted) {
+                            _showBriefToast('チケットを1枚入手しました（期限3日）', seconds: 2);
+                          }
+                        },
+                      );
+                    },
+                    icon: const Icon(Icons.ondemand_video, size: 17),
+                    label: const Text(
+                      'チケット取得（広告で+1枚）',
+                      style: TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              const Text(
+                '開催中のコンサート',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.white,
+                ),
+              ),
+              const Spacer(),
+              IconButton(
+                onPressed: controller.isLoadingRemoteConcerts
+                    ? null
+                    : () => unawaited(controller.refreshRemoteConcertList()),
+                icon: const Icon(Icons.refresh, color: Color(0xFF00F0FF)),
+                tooltip: '一覧を更新',
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          if (controller.isLoadingRemoteConcerts)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 24),
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else if (controller.concertErrorMessage != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              child: Text(
+                controller.concertErrorMessage!,
+                style: const TextStyle(color: Colors.redAccent, fontSize: 12.5),
+              ),
+            )
+          else if (zips.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 14),
+              child: Text(
+                '開催中のコンサートはありません。',
+                style: TextStyle(color: Colors.white60, fontSize: 13),
+              ),
+            )
+          else
+            ...zips.map((zipName) {
+              final title = MuseumController.zipToConcertTitle(zipName);
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: TextButton(
+                  style: TextButton.styleFrom(
+                    alignment: Alignment.centerLeft,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 13,
+                    ),
+                    backgroundColor: const Color(0xFF151522),
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                      side: const BorderSide(color: Colors.white24),
+                    ),
+                  ),
+                  onPressed: () => _confirmAndDownloadConcertZip(zipName),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          title,
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                      const Icon(
+                        Icons.chevron_right,
+                        color: Color(0xFF00F0FF),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }),
+        ],
+      );
+    }
+
     final stagePath = controller.activeConcertStageGifPath;
     final buttons = controller.currentLabel.buttons;
     final maxStageHeight = max<double>(
@@ -5570,34 +5807,10 @@ class _MuseumHomePageState extends State<MuseumHomePage>
 
     return Column(
       children: [
-        // Below tab bar: top-right always-visible toggle switch; ON shows stage GIF
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
           child: Row(
             children: [
-              GestureDetector(
-                onLongPress: () => _showControlDescriptionDialog(
-                  title: 'チケット売り場',
-                  description:
-                      '広告を視聴して有効期限3日のコンサートチケットを入手したり、開催中のコンサートを選んで入場・ダウンロードできます。',
-                ),
-                child: TextButton.icon(
-                  style: TextButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                    minimumSize: const Size(0, 28),
-                  ),
-                  onPressed: _openConcertTicketBoothAndSelectDialog,
-                  icon: const Icon(Icons.confirmation_number, size: 15, color: Color(0xFFFF2A85)),
-                  label: Text(
-                    'チケット売り場（残${controller.validConcertTicketCount}枚）',
-                    style: const TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white,
-                    ),
-                  ),
-                ),
-              ),
               const Spacer(),
               GestureDetector(
                 onLongPress: () => _showControlDescriptionDialog(
@@ -5610,7 +5823,11 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                   children: [
                     const Text(
                       '映像',
-                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.white70),
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.white70,
+                      ),
                     ),
                     Transform.scale(
                       scale: 0.8,
@@ -5634,28 +5851,25 @@ class _MuseumHomePageState extends State<MuseumHomePage>
             decoration: BoxDecoration(
               color: Colors.black.withOpacity(0.45),
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: const Color(0xFF00F0FF).withOpacity(0.45)),
+              border: Border.all(
+                color: const Color(0xFF00F0FF).withOpacity(0.45),
+              ),
             ),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(12),
-              child: Image.asset(
+              child: _buildConcertMediaImage(
                 stagePath,
                 fit: BoxFit.contain,
-                gaplessPlayback: true,
-                errorBuilder: (_, __, ___) => const SizedBox.shrink(),
               ),
             ),
           ),
         const SizedBox(height: 6),
         Expanded(
           child: buttons.isEmpty
-              ? Center(
-                  child: TextButton(
-                    onPressed: _openConcertTicketBoothAndSelectDialog,
-                    child: const Text(
-                      'チケット売り場からコンサートを選択してください',
-                      style: TextStyle(color: Color(0xFF00F0FF), fontWeight: FontWeight.bold),
-                    ),
+              ? const Center(
+                  child: Text(
+                    'このコンサートに音声ボタンがありません。',
+                    style: TextStyle(color: Colors.white60),
                   ),
                 )
               : GridView.builder(
@@ -5676,11 +5890,11 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                         Expanded(
                           child: GestureDetector(
                             onTap: () => controller.onConcertButtonTapped(btn),
-                            child: _buildButtonPadGraphic(
-                              isPlaying: isOn,
-                              isHighlighted: isOn,
-                              normalAssetPath: btn.normalAssetPath ?? 'concert_normal.png',
-                              activeAssetPath: btn.activeAssetPath ?? 'concert_active.gif',
+                            child: _buildConcertMediaImage(
+                              isOn
+                                  ? (btn.activeAssetPath ?? 'concert_active.gif')
+                                  : (btn.normalAssetPath ?? 'concert_normal.png'),
+                              fit: BoxFit.contain,
                             ),
                           ),
                         ),

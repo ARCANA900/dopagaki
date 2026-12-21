@@ -5009,8 +5009,18 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                     itemBuilder: (_, idx) {
                       final tab = controller.visibleTabs[idx];
                       final isCurrent = tab.id == activeTabId;
-                      final displayName =
+                      final baseTabName =
                           MuseumController.formatTabDisplayName(tab.name);
+                      String displayName = baseTabName;
+                      if (controller.currentMode == PlayMode.concert &&
+                          tab.id != MuseumController.ticketBoothTabId) {
+                        final pack = controller.concertPackById(tab.id);
+                        if (pack != null && pack.sessionExpiresAtEpochMs != null) {
+                          final nowMs = DateTime.now().millisecondsSinceEpoch;
+                          final hm = pack.remainingSessionHmTextAt(nowMs);
+                          displayName = '$baseTabName(残り$hm)';
+                        }
+                      }
                       return GestureDetector(
                         onTap: () async {
                           if (!await _handleSelectionDeleteOnScreenSwitch()) {
@@ -5517,7 +5527,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       );
       if (confirmed != true || !mounted) return;
 
-bool ok = await controller.downloadAndUnpackZipConcert(pack.zipFileName);
+      bool ok = await controller.downloadAndUnpackZipConcert(pack.zipFileName);
       while (!ok && mounted) {
         final retry = await showDialog<bool>(
           context: context,
@@ -5583,8 +5593,9 @@ bool ok = await controller.downloadAndUnpackZipConcert(pack.zipFileName);
 
   Future<void> _confirmAndDownloadConcertZip(String zipFileName) async {
     final title = MuseumController.zipToConcertTitle(zipFileName);
-    if (controller.validConcertTicketCount <= 0) {
-      _showBriefToast('チケットが足りません。広告から入手してください。', seconds: 2);
+    final cost = MuseumController.parseTicketCostFromName(zipFileName);
+    if (controller.validConcertTicketCount < cost) {
+      _showBriefToast('チケットが足りません（必要: $cost枚）。広告から入手してください。', seconds: 2);
       return;
     }
     final sizeBytes = await controller.fetchConcertZipSizeBytes(zipFileName);
@@ -5606,8 +5617,8 @@ bool ok = await controller.downloadAndUnpackZipConcert(pack.zipFileName);
             style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
           ),
           content: Text(
-            '消費チケット: 1枚\n'
-            'DL容量: ${sizeBytes > 0 ? _formatBytes(sizeBytes) : "取得中（DL時に確定）"}\n\n'
+            '消費チケット: $cost枚\n'
+            'DL容量: ${sizeBytes > 0 ? _formatBytes(sizeBytes) : "確認中"}\n\n'
             '${MuseumController.concertExpirationNotice}',
             style: const TextStyle(fontSize: 13, height: 1.5),
           ),
@@ -5641,9 +5652,16 @@ bool ok = await controller.downloadAndUnpackZipConcert(pack.zipFileName);
       }
       return;
     }
-    await controller.consumeOneConcertTicket();
+    final consumed = await controller.consumeConcertTickets(cost);
+    if (!consumed) {
+      if (mounted) _showBriefToast('チケット消費に失敗しました', seconds: 2);
+      return;
+    }
+    final concertId =
+        'concert_${zipFileName.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_')}';
+    await controller.activateConcertSession(concertId, days: 3);
     if (mounted) {
-      _showBriefToast('$title タブを展開しました', seconds: 2);
+      _showBriefToast('$title タブを展開しました（期限3日）', seconds: 2);
     }
   }
 
@@ -5669,7 +5687,7 @@ bool ok = await controller.downloadAndUnpackZipConcert(pack.zipFileName);
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '所持チケット: $tickets枚（入場時1枚消費・期限3日）',
+                  '所持チケット: $tickets枚(入場時に消費。入場後の期限は3日)',
                   style: const TextStyle(
                     fontSize: 13.5,
                     fontWeight: FontWeight.bold,
@@ -5703,7 +5721,7 @@ bool ok = await controller.downloadAndUnpackZipConcert(pack.zipFileName);
                     },
                     icon: const Icon(Icons.ondemand_video, size: 17),
                     label: const Text(
-                      'チケット取得（広告で+1枚）',
+                      'チケット1枚取得(30秒広告が流れます)',
                       style: TextStyle(fontWeight: FontWeight.bold),
                     ),
                   ),
@@ -5757,6 +5775,11 @@ bool ok = await controller.downloadAndUnpackZipConcert(pack.zipFileName);
           else
             ...zips.map((zipName) {
               final title = MuseumController.zipToConcertTitle(zipName);
+              final cost = MuseumController.parseTicketCostFromName(zipName);
+              final sizeBytes = controller.remoteZipSizeBytes(zipName);
+              final alreadyEntered = controller.isConcertAlreadyEntered(zipName);
+              final progress = controller.concertDownloadProgress(zipName);
+              final isDownloading = progress > 0 && progress < 1.0;
               return Padding(
                 padding: const EdgeInsets.only(bottom: 8),
                 child: TextButton(
@@ -5764,31 +5787,55 @@ bool ok = await controller.downloadAndUnpackZipConcert(pack.zipFileName);
                     alignment: Alignment.centerLeft,
                     padding: const EdgeInsets.symmetric(
                       horizontal: 14,
-                      vertical: 13,
+                      vertical: 12,
                     ),
                     backgroundColor: const Color(0xFF151522),
                     foregroundColor: Colors.white,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(10),
-                      side: const BorderSide(color: Colors.white24),
+                      side: BorderSide(
+                        color: alreadyEntered
+                            ? const Color(0xFF00F0FF).withOpacity(0.5)
+                            : Colors.white24,
+                      ),
                     ),
                   ),
-                  onPressed: () => _confirmAndDownloadConcertZip(zipName),
+                  onPressed: (alreadyEntered || isDownloading)
+                      ? null
+                      : () => _confirmAndDownloadConcertZip(zipName),
                   child: Row(
                     children: [
                       Expanded(
-                        child: Text(
-                          title,
-                          style: const TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.bold,
-                          ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              alreadyEntered ? '$title (入場中)' : title,
+                              style: const TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              isDownloading
+                                  ? 'ダウンロード中${(progress * 100).round()}%'
+                                  : 'チケット$cost枚消費  ${sizeBytes > 0 ? _formatBytes(sizeBytes) : "容量確認中"}',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: isDownloading
+                                    ? const Color(0xFFFFD54F)
+                                    : const Color(0xFF00F0FF),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                      const Icon(
-                        Icons.chevron_right,
-                        color: Color(0xFF00F0FF),
-                      ),
+                      if (!alreadyEntered)
+                        const Icon(
+                          Icons.chevron_right,
+                          color: Color(0xFF00F0FF),
+                        ),
                     ],
                   ),
                 ),
@@ -5798,6 +5845,9 @@ bool ok = await controller.downloadAndUnpackZipConcert(pack.zipFileName);
       );
     }
 
+    final activePack = controller.concertPackById(controller.currentLabel.id);
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final isExpired = activePack != null && activePack.isSessionExpiredAt(nowMs);
     final stagePath = controller.activeConcertStageGifPath;
     final buttons = controller.currentLabel.buttons;
     final maxStageHeight = max<double>(
@@ -5807,6 +5857,67 @@ bool ok = await controller.downloadAndUnpackZipConcert(pack.zipFileName);
 
     return Column(
       children: [
+        if (isExpired && activePack != null)
+          Container(
+            width: double.infinity,
+            margin: const EdgeInsets.fromLTRB(10, 8, 10, 4),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: const Color(0xFF281522),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: const Color(0xFFFF2A85), width: 1.5),
+            ),
+            child: Column(
+              children: [
+                Text(
+                  '${MuseumController.formatTabDisplayName(activePack.tabName)} の入場期限（3日）が切れました',
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.white,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Colors.redAccent,
+                          side: const BorderSide(color: Colors.redAccent),
+                        ),
+                        onPressed: () => unawaited(
+                          controller.deleteConcertPackAndTab(activePack.concertId),
+                        ),
+                        child: const Text('削除（ZIP消去）'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: FilledButton(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: const Color(0xFF00F0FF),
+                          foregroundColor: Colors.black,
+                        ),
+                        onPressed: () async {
+                          final ok = await controller.consumeConcertTickets(activePack.ticketCost);
+                          if (!ok) {
+                            _showBriefToast('チケットが足りません（必要: ${activePack.ticketCost}枚）', seconds: 2);
+                            return;
+                          }
+                          await controller.activateConcertSession(activePack.concertId, days: 3);
+                          if (mounted) {
+                            _showBriefToast('3日間延長しました', seconds: 2);
+                          }
+                        },
+                        child: Text('更新（${activePack.ticketCost}枚で3日延長）'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
           child: Row(

@@ -248,6 +248,8 @@ class ConcertPackModel {
   final int fileSizeBytes;
   int downloadedBytes;
   bool isCompleted;
+  int ticketCost;
+  int? sessionExpiresAtEpochMs;
   final String mainImageAsset;
   final List<String> stageGifAssets;
   final String buttonNormalAsset;
@@ -261,12 +263,31 @@ class ConcertPackModel {
     required this.fileSizeBytes,
     this.downloadedBytes = 0,
     this.isCompleted = false,
+    this.ticketCost = 1,
+    this.sessionExpiresAtEpochMs,
     required this.mainImageAsset,
     required this.stageGifAssets,
     required this.buttonNormalAsset,
     required this.buttonActiveAsset,
     required this.buttons,
   });
+
+  bool isSessionExpiredAt(int nowMs) {
+    final exp = sessionExpiresAtEpochMs;
+    if (exp == null) return false;
+    return exp <= nowMs;
+  }
+
+  String remainingSessionHmTextAt(int nowMs) {
+    final exp = sessionExpiresAtEpochMs;
+    if (exp == null) return '00:00';
+    final diffMs = exp - nowMs;
+    if (diffMs <= 0) return '00:00';
+    final totalMinutes = diffMs ~/ 60000;
+    final hours = totalMinutes ~/ 60;
+    final minutes = totalMinutes % 60;
+    return '${hours.toString().padLeft(2, '0')}:${minutes.toString().padLeft(2, '0')}';
+  }
 
   double get progressRatio {
     if (isCompleted) return 1.0;
@@ -281,6 +302,8 @@ class ConcertPackModel {
         'fileSizeBytes': fileSizeBytes,
         'downloadedBytes': downloadedBytes,
         'isCompleted': isCompleted,
+        'ticketCost': ticketCost,
+        'sessionExpiresAtEpochMs': sessionExpiresAtEpochMs,
         'mainImageAsset': mainImageAsset,
         'stageGifAssets': stageGifAssets,
         'buttonNormalAsset': buttonNormalAsset,
@@ -289,13 +312,19 @@ class ConcertPackModel {
       };
 
   factory ConcertPackModel.fromJson(Map<String, dynamic> json) {
+    final rawTabName = json['tabName'] as String;
+    final rawZipName = json['zipFileName'] as String;
+    final parsedCost = json['ticketCost'] as int? ??
+        MuseumController.parseTicketCostFromName('$rawZipName $rawTabName');
     return ConcertPackModel(
       concertId: json['concertId'] as String,
-      tabName: json['tabName'] as String,
-      zipFileName: json['zipFileName'] as String,
+      tabName: rawTabName,
+      zipFileName: rawZipName,
       fileSizeBytes: json['fileSizeBytes'] as int? ?? 1024 * 1024,
       downloadedBytes: json['downloadedBytes'] as int? ?? 0,
       isCompleted: json['isCompleted'] as bool? ?? false,
+      ticketCost: parsedCost > 0 ? parsedCost : 1,
+      sessionExpiresAtEpochMs: json['sessionExpiresAtEpochMs'] as int?,
       mainImageAsset: json['mainImageAsset'] as String? ?? 'concert_main.png',
       stageGifAssets: (json['stageGifAssets'] as List<dynamic>? ?? [])
           .map((e) => e as String)
@@ -316,6 +345,17 @@ class MuseumController extends ChangeNotifier {
   static const int maxConcurrentMultiPlayers = 5;
   static const int maxDailyCostumePreviews = 3;
   static const int maxButtonsPerLabel = 20;
+
+  static int parseTicketCostFromName(String rawName) {
+    final match = RegExp(r'#(\d+)#').firstMatch(rawName);
+    if (match == null) return 1;
+    final parsed = int.tryParse(match.group(1) ?? '') ?? 1;
+    return parsed > 0 ? parsed : 1;
+  }
+
+  static String stripTicketCostTags(String rawName) {
+    return rawName.replaceAll(RegExp(r'#\d+#'), '').trim();
+  }
 
   static const String concertExpirationNotice =
       'コンサートは期間限定の為、開催の終了次第、今回のデータは消去されます。コンサート毎に追加パッチをダウンロードする必要があります。(※)購入した着せ替えは残ります。';
@@ -586,6 +626,8 @@ class MuseumController extends ChangeNotifier {
   final List<String> _concertTabOrder = [];
   final List<String> _remoteZipNames = [];
   final Map<String, int> _remoteZipSizes = {};
+  final Map<String, double> _concertDownloadProgress = {};
+  double concertDownloadProgress(String zipName) => _concertDownloadProgress[zipName] ?? 0.0;
   bool _isLoadingRemoteConcerts = false;
   String? _concertErrorMessage;
   String? _activeConcertId;
@@ -775,7 +817,9 @@ class MuseumController extends ChangeNotifier {
   static String zipToConcertTitle(String zipName) {
     final base = zipName.split('/').last;
     final dot = base.lastIndexOf('.');
-    return dot > 0 ? base.substring(0, dot) : base;
+    final raw = dot > 0 ? base.substring(0, dot) : base;
+    final cleaned = stripTicketCostTags(raw);
+    return cleaned.isEmpty ? raw : cleaned;
   }
 
   Map<String, String> get _workerHeaders => const {
@@ -1372,17 +1416,25 @@ class MuseumController extends ChangeNotifier {
     await _saveState();
   }
 
-  Future<bool> consumeOneConcertTicket() async {
+  Future<bool> consumeConcertTickets(int count) async {
+    final need = max<int>(1, count);
     await _cleanupExpiredConcertTickets();
     final now = DateTime.now().millisecondsSinceEpoch;
     _concertTickets.sort((a, b) => a.expiresAtEpochMs.compareTo(b.expiresAtEpochMs));
-    final idx = _concertTickets.indexWhere((t) => t.isValidAt(now));
-    if (idx < 0) return false;
-    _concertTickets.removeAt(idx);
+    final validIndices = <int>[];
+    for (int i = 0; i < _concertTickets.length && validIndices.length < need; i++) {
+      if (_concertTickets[i].isValidAt(now)) validIndices.add(i);
+    }
+    if (validIndices.length < need) return false;
+    for (final idx in validIndices.reversed) {
+      _concertTickets.removeAt(idx);
+    }
     notifyListeners();
     await _saveState();
     return true;
   }
+
+  Future<bool> consumeOneConcertTicket() => consumeConcertTickets(1);
 
   Future<void> refreshRemoteConcertList() async {
     _isLoadingRemoteConcerts = true;
@@ -1404,6 +1456,11 @@ class MuseumController extends ChangeNotifier {
       _remoteZipNames
         ..clear()
         ..addAll(rawFiles);
+      for (final zipName in rawFiles) {
+        if (!_remoteZipSizes.containsKey(zipName) || (_remoteZipSizes[zipName] ?? 0) <= 0) {
+          unawaited(fetchConcertZipSizeBytes(zipName).then((_) => notifyListeners()));
+        }
+      }
       await cleanupEndedConcertTabs();
     } catch (e) {
       _concertErrorMessage = '通信エラー: $e';
@@ -1471,6 +1528,8 @@ class MuseumController extends ChangeNotifier {
         'concert_${zipFileName.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_')}';
     final tabName = zipToConcertTitle(zipFileName);
     _concertErrorMessage = null;
+    _concertDownloadProgress[zipFileName] = 0.05;
+    notifyListeners();
     try {
       final uri = Uri.parse('$_workerBaseUrl/download').replace(
         queryParameters: {'file': zipFileName},
@@ -1478,6 +1537,10 @@ class MuseumController extends ChangeNotifier {
       final res = await http
           .get(uri, headers: _workerHeaders)
           .timeout(const Duration(minutes: 2));
+      if (res.statusCode == 200 && res.bodyBytes.isNotEmpty) {
+        _concertDownloadProgress[zipFileName] = 0.7;
+        notifyListeners();
+      }
       if (res.statusCode != 200 || res.bodyBytes.isEmpty) {
         _concertErrorMessage = 'DL失敗 (${res.statusCode})';
         notifyListeners();
@@ -1529,12 +1592,16 @@ class MuseumController extends ChangeNotifier {
       stageGifs.sort();
       audioFiles.sort();
 
-      final buttons = List.generate(audioFiles.length, (i) {
-        final path = audioFiles[i];
-        final title = path.split('/').last.replaceAll(RegExp(r'\.[^.]+$'), '');
+      final ticketCost = parseTicketCostFromName(zipFileName);
+      final limitedAudioFiles = audioFiles.take(20).toList();
+      final buttons = List.generate(limitedAudioFiles.length, (i) {
+        final path = limitedAudioFiles[i];
+        final baseNoExt = path.split('/').last.replaceAll(RegExp(r'\.[^.]+$'), '');
+        final hashMatch = RegExp(r'#([^#]+)#').firstMatch(baseNoExt);
+        final title = (hashMatch != null ? hashMatch.group(1)! : baseNoExt).trim();
         return SoundButtonModel(
           id: '${concertId}_btn_$i',
-          title: title,
+          title: title.isEmpty ? baseNoExt : title,
           filePath: path,
           isAsset: false,
           volume: 1.0,
@@ -1543,6 +1610,7 @@ class MuseumController extends ChangeNotifier {
         );
       });
 
+      final existingPack = _concertPacks[concertId];
       final pack = ConcertPackModel(
         concertId: concertId,
         tabName: tabName,
@@ -1550,8 +1618,10 @@ class MuseumController extends ChangeNotifier {
         fileSizeBytes: res.bodyBytes.length,
         downloadedBytes: res.bodyBytes.length,
         isCompleted: true,
+        ticketCost: ticketCost,
+        sessionExpiresAtEpochMs: existingPack?.sessionExpiresAtEpochMs,
         mainImageAsset: mainImage ?? 'concert_main.png',
-        stageGifAssets: stageGifs,
+        stageGifAssets: stageGifs.take(10).toList(),
         buttonNormalAsset: btnNormal ?? 'concert_normal.png',
         buttonActiveAsset: btnActive ?? 'concert_active.gif',
         buttons: buttons,
@@ -1562,6 +1632,7 @@ class MuseumController extends ChangeNotifier {
       _concertTabOrder.add(concertId);
       _activeConcertId = concertId;
       _concertStageIndex = 0;
+      _concertDownloadProgress[zipFileName] = 1.0;
       notifyListeners();
       await _saveState();
       return true;
@@ -1570,6 +1641,55 @@ class MuseumController extends ChangeNotifier {
       notifyListeners();
       return false;
     }
+  }
+
+  ConcertPackModel? concertPackById(String concertId) => _concertPacks[concertId];
+
+  ConcertPackModel? concertPackByZipName(String zipFileName) {
+    for (final pack in _concertPacks.values) {
+      if (pack.zipFileName == zipFileName) return pack;
+    }
+    return null;
+  }
+
+  bool isConcertAlreadyEntered(String zipFileName) {
+    final pack = concertPackByZipName(zipFileName);
+    if (pack == null || !pack.isCompleted) return false;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    return !pack.isSessionExpiredAt(now);
+  }
+
+  Future<void> activateConcertSession(String concertId, {int days = 3}) async {
+    final pack = _concertPacks[concertId];
+    if (pack == null) return;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    pack.sessionExpiresAtEpochMs = now + days * 24 * 60 * 60 * 1000;
+    _activeConcertId = concertId;
+    _concertStageIndex = 0;
+    await stopAllPlayback();
+    notifyListeners();
+    await _saveState();
+  }
+
+  Future<void> deleteConcertPackAndTab(String concertId) async {
+    final pack = _concertPacks.remove(concertId);
+    _concertTabOrder.remove(concertId);
+    _concertOnButtonIds.removeWhere((btnId) => btnId.startsWith(concertId));
+    if (pack != null) {
+      _concertDownloadProgress.remove(pack.zipFileName);
+    }
+    final dir = await _concertExtractDir(concertId);
+    if (await dir.exists()) {
+      try {
+        await dir.delete(recursive: true);
+      } catch (_) {}
+    }
+    if (_activeConcertId == concertId) {
+      _activeConcertId = ticketBoothTabId;
+    }
+    await stopAllPlayback();
+    notifyListeners();
+    await _saveState();
   }
 
   Future<void> selectConcertTab(String concertId) async {

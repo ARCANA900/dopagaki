@@ -1877,7 +1877,15 @@ class MuseumController extends ChangeNotifier {
       if (seekMs > 0) {
         await _previewPlayer.seek(Duration(milliseconds: seekMs));
       }
-      await _previewPlayer.play();
+      // just_audio の play() Future は再生終了まで完了しないため、
+      // ここで await すると呼び出し元の画面更新が試聴終了後になってしまう。
+      // 再生開始だけを行い、終了・失敗は下の監視処理で扱う。
+      unawaited(
+        _previewPlayer.play().catchError((Object error) {
+          _previewingItemId = null;
+          notifyListeners();
+        }),
+      );
 
       if (durationMs != null && durationMs > 0) {
         final timer = Timer(Duration(milliseconds: durationMs), () {

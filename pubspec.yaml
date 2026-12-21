@@ -18,6 +18,8 @@ dependencies:
   audio_session: ^0.1.21
   path_provider: ^2.1.5
   record: 6.1.2
+  http: ^1.2.2
+  archive: ^3.6.1
 
 dev_dependencies:
   flutter_test:

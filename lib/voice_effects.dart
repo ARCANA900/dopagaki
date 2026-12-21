@@ -1,130 +1,171 @@
 import 'dart:io';
-import 'package:flutter_audio_fx/flutter_audio_fx.dart';
+import 'dart:math' as math;
+import 'dart:typed_data';
 
-/// Offline WAV processing using the Rust DSP engine.
-/// The source recording is never modified; the processed result is a separate WAV.
+/// Offline PCM16 WAV voice processing. Keeps the original recording untouched.
 class VoiceEffects {
   static Future<void> process({
     required String inputPath,
     required String outputPath,
     required Map<String, double> settings,
   }) async {
-    if (!await File(inputPath).exists()) {
-      throw FileSystemException('録音ファイルが見つかりません', inputPath);
+    final bytes = await File(inputPath).readAsBytes();
+    if (bytes.length < 44 ||
+        String.fromCharCodes(bytes.sublist(0, 4)) != 'RIFF' ||
+        String.fromCharCodes(bytes.sublist(8, 12)) != 'WAVE') {
+      throw const FormatException('WAV形式ではありません');
+    }
+    final bd = ByteData.sublistView(bytes);
+    var channels = 0;
+    var sampleRate = 0;
+    var bits = 0;
+    var dataOffset = -1;
+    var dataLength = 0;
+    var format = 0;
+    var offset = 12;
+    while (offset + 8 <= bytes.length) {
+      final id = String.fromCharCodes(bytes.sublist(offset, offset + 4));
+      final size = bd.getUint32(offset + 4, Endian.little);
+      final start = offset + 8;
+      if (start + size > bytes.length) break;
+      if (id == 'fmt ' && size >= 16) {
+        format = bd.getUint16(start, Endian.little);
+        channels = bd.getUint16(start + 2, Endian.little);
+        sampleRate = bd.getUint32(start + 4, Endian.little);
+        bits = bd.getUint16(start + 14, Endian.little);
+      } else if (id == 'data') {
+        dataOffset = start;
+        dataLength = size;
+        break;
+      }
+      offset = start + size + (size.isOdd ? 1 : 0);
+    }
+    if (format != 1 || bits != 16 || channels < 1 || sampleRate < 8000 || dataOffset < 0) {
+      throw const FormatException('16bit PCM WAVのみ対応しています');
+    }
+    final count = dataLength ~/ 2;
+    final samples = List<double>.generate(count,
+        (i) => bd.getInt16(dataOffset + i * 2, Endian.little) / 32768.0,
+        growable: false);
+    final frameCount = count ~/ channels;
+    double clamp(double v) => v.clamp(-1.0, 1.0).toDouble();
+    double tanh(double v) {
+      final e = math.exp(2 * v);
+      return (e - 1) / (e + 1);
     }
 
-    final chain = <AudioEffect>[];
-    final pitch = (settings['pitch'] ?? 0).clamp(-12.0, 12.0).toDouble();
-    if (pitch.abs() >= 0.01) {
-      chain.add(PitchShift(
-        semitones: pitch,
-        formantPreserve: (settings['formantPreserve'] ?? 1) >= 0.5,
-      ));
+    // Pitch shift with two cross-faded delay taps. Duration remains unchanged.
+    final semitones = (settings['pitch'] ?? 0).clamp(-12.0, 12.0).toDouble();
+    if (semitones.abs() > 0.05 && frameCount > 2) {
+      final ratio = math.pow(2.0, semitones / 12.0).toDouble();
+      final maxDelay = math.max(64, (sampleRate * 0.12).round()).toInt();
+      final ring = List<List<double>>.generate(channels, (_) => List<double>.filled(maxDelay + 2, 0));
+      final phaseStep = (ratio - 1).abs() / maxDelay;
+      var phase = 0.0;
+      for (var frame = 0; frame < frameCount; frame++) {
+        final p1 = phase;
+        final p2 = (phase + 0.5) % 1.0;
+        final w1 = 0.5 - 0.5 * math.cos(2 * math.pi * phase);
+        final w2 = 1.0 - w1;
+        for (var ch = 0; ch < channels; ch++) {
+          final i = frame * channels + ch;
+          final input = samples[i];
+          final buf = ring[ch];
+          final write = frame % buf.length;
+          buf[write] = input;
+          double readTap(double p) {
+            final delay = ratio >= 1
+                ? 1.0 + (1.0 - p) * maxDelay
+                : 1.0 + p * maxDelay;
+            var pos = write - delay;
+            while (pos < 0) pos += buf.length;
+            final lo = pos.floor() % buf.length;
+            final hi = (lo + 1) % buf.length;
+            final frac = pos - pos.floor();
+            return buf[lo] * (1 - frac) + buf[hi] * frac;
+          }
+          samples[i] = clamp(readTap(p1) * w1 + readTap(p2) * w2);
+        }
+        phase += phaseStep;
+        if (phase >= 1) phase -= phase.floorToDouble();
+      }
     }
 
-    final autoTune = (settings['autoTune'] ?? 0).clamp(0.0, 1.0).toDouble();
-    final robot = (settings['robot'] ?? 0).clamp(0.0, 1.0).toDouble();
-    final tuneAmount = autoTune > robot ? autoTune : robot;
-    if (tuneAmount > 0.001) {
-      chain.add(AutoTune(
-        key: MusicalKey.C,
-        scale: MusicalScale.chromatic,
-        correctionSpeed: robot > 0.001 ? 0.0 : (1.0 - tuneAmount).clamp(0.0, 1.0).toDouble(),
-        humanize: robot > 0.001 ? 0.0 : 0.04 * (1.0 - tuneAmount),
-      ));
-    }
-
+    // Formant/timbre approximation: spectral tilt. This is not LPC formant
+    // relocation, but it makes high-pitch presets brighter and low presets warmer.
+    final formant = (settings['formant'] ?? 0).clamp(-1.0, 1.0).toDouble();
     final bass = (settings['bass'] ?? 0).clamp(0.0, 1.0).toDouble();
-    final radio = (settings['radio'] ?? 0).clamp(0.0, 1.0).toDouble();
-    if (bass > 0.001 || radio > 0.001) {
-      chain.add(Equalizer(bands: [
-        EqBand(freq: 120, gainDb: bass * 9 - radio * 8, q: 0.8),
-        EqBand(freq: 320, gainDb: -radio * 5, q: 1.0),
-        EqBand(freq: 1800, gainDb: radio * 2, q: 1.0),
-        EqBand(freq: 4200, gainDb: -radio * 8, q: 0.9),
-        EqBand(freq: 7500, gainDb: -radio * 12, q: 0.8),
-      ]));
-    }
-
-    final noise = (settings['noiseSuppress'] ?? 0).clamp(0.0, 1.0).toDouble();
-    if (noise > 0.001) chain.add(NoiseSuppress(strength: noise));
-
-    final deEsser = (settings['deEsser'] ?? 0).clamp(0.0, 1.0).toDouble();
-    if (deEsser > 0.001) {
-      chain.add(DeEsser(amount: deEsser, frequencyHz: 5800, thresholdDb: -32));
-    }
-
-    final compressor = (settings['compressor'] ?? 0).clamp(0.0, 1.0).toDouble();
-    if (compressor > 0.001) {
-      chain.add(Compressor(
-        thresholdDb: -24 - compressor * 12,
-        ratio: 1 + compressor * 5,
-        attackMs: 12,
-        releaseMs: 120,
-        makeupGainDb: compressor * 3,
-      ));
+    if (formant.abs() > 0.001 || bass > 0.001) {
+      final lowState = List<double>.filled(channels, 0);
+      final alpha = 2 * math.pi * 900 / (sampleRate + 2 * math.pi * 900);
+      for (var frame = 0; frame < frameCount; frame++) {
+        for (var ch = 0; ch < channels; ch++) {
+          final i = frame * channels + ch;
+          final x = samples[i];
+          lowState[ch] += alpha * (x - lowState[ch]);
+          final high = x - lowState[ch];
+          samples[i] = clamp(x + high * formant * 1.6 + lowState[ch] * bass * 0.8);
+        }
+      }
     }
 
     final echo = (settings['echo'] ?? 0).clamp(0.0, 1.0).toDouble();
-    if (echo > 0.001) {
-      chain.add(DelayEffect(
-        timeMs: 230,
-        feedback: 0.12 + echo * 0.55,
-        mix: echo * 0.55,
-      ));
+    if (echo > 0) {
+      final delay = math.max(1, (sampleRate * 0.22).round() * channels).toInt();
+      final feedback = 0.18 + echo * 0.48;
+      for (var i = delay; i < count; i++) {
+        samples[i] = clamp(samples[i] + samples[i - delay] * feedback);
+      }
     }
-
-    final reverb = (settings['reverb'] ?? 0).clamp(0.0, 1.0).toDouble();
-    if (reverb > 0.001) {
-      chain.add(Reverb(
-        roomSize: 0.25 + reverb * 0.7,
-        damping: 0.45,
-        mix: reverb * 0.55,
-        preDelayMs: 12 + reverb * 35,
-      ));
-    }
-
-    final doubler = (settings['doubler'] ?? 0).clamp(0.0, 1.0).toDouble();
-    if (doubler > 0.001) chain.add(Doubler(mix: doubler * 0.6, spread: 0.2 + doubler * 0.8));
-
-    final chorus = (settings['vibrato'] ?? 0).clamp(0.0, 1.0).toDouble();
-    if (chorus > 0.001) chain.add(Chorus(rateHz: 1.2, depth: chorus, mix: chorus * 0.55));
-
-    if (robot > 0.001) {
-      chain.add(Chorus(rateHz: 5.5, depth: robot, mix: robot * 0.7));
-    }
-
+    final robot = (settings['robot'] ?? 0).clamp(0.0, 1.0).toDouble();
     final distortion = (settings['distortion'] ?? 0).clamp(0.0, 1.0).toDouble();
-    if (distortion > 0.001 || robot > 0.001) {
-      chain.add(Distortion(
-        drive: (distortion * 0.7 + robot * 0.35).clamp(0.0, 1.0).toDouble(),
-        tone: 0.65,
-        mix: (distortion * 0.6 + robot * 0.25).clamp(0.0, 0.85).toDouble(),
-        distType: DistortionType.softClip,
-      ));
+    final vibrato = (settings['vibrato'] ?? 0).clamp(0.0, 1.0).toDouble();
+    final radio = (settings['radio'] ?? 0).clamp(0.0, 1.0).toDouble();
+    final radioLowState = List<double>.filled(channels, 0);
+    final radioHighState = List<double>.filled(channels, 0);
+    final radioLowAlpha = 2 * math.pi * 3400 / (sampleRate + 2 * math.pi * 3400);
+    final radioHighAlpha = 2 * math.pi * 300 / (sampleRate + 2 * math.pi * 300);
+    for (var frame = 0; frame < frameCount; frame++) {
+      final robotWave = math.sin(2 * math.pi * 42 * frame / sampleRate);
+      final mod = robot > 0 ? (1 - robot) + robot * robotWave : 1.0;
+      final vib = vibrato > 0 ? 1.0 + vibrato * 0.22 * math.sin(2 * math.pi * 5 * frame / sampleRate) : 1.0;
+      for (var ch = 0; ch < channels; ch++) {
+        final i = frame * channels + ch;
+        var v = samples[i] * mod * vib;
+        if (radio > 0) {
+          radioLowState[ch] += radioLowAlpha * (v - radioLowState[ch]);
+          radioHighState[ch] += radioHighAlpha * (v - radioHighState[ch]);
+          final bandLimited = radioLowState[ch] - radioHighState[ch];
+          v = v * (1 - radio) + bandLimited * radio;
+        }
+        if (distortion > 0) {
+          final drive = 1 + distortion * 18;
+          v = tanh(v * drive) / tanh(drive);
+        }
+        if (radio > 0) {
+          final q = (v * 18).round() / 18.0;
+          v = v * (1 - radio) + q * radio;
+        }
+        samples[i] = clamp(v);
+      }
     }
 
-    final exciter = (settings['exciter'] ?? 0).clamp(0.0, 1.0).toDouble();
-    if (exciter > 0.001) chain.add(Exciter(frequencyHz: 3200, drive: exciter, mix: exciter * 0.5));
-
-    // Prevent peaks from clipping after several effects are combined.
-    chain.add(Limiter(ceilingDb: -1.0));
-
-    final engine = AudioFxEngine();
-    var initialized = false;
-    try {
-      await engine.init();
-      initialized = true;
-      engine.setChain(chain);
-      await engine.processFile(inputPath: inputPath, outputPath: outputPath);
-      final output = File(outputPath);
-      if (!await output.exists() || await output.length() <= 44) {
-        throw const FormatException('加工後のWAVを作成できませんでした');
-      }
-    } finally {
-      if (initialized) {
-        try { await engine.stop(); } catch (_) {}
-      }
+    final outDataLength = count * 2;
+    final out = Uint8List(44 + outDataLength);
+    final o = ByteData.sublistView(out);
+    void putText(int at, String text) {
+      for (var i = 0; i < text.length; i++) { out[at + i] = text.codeUnitAt(i); }
     }
+    putText(0, 'RIFF'); o.setUint32(4, 36 + outDataLength, Endian.little);
+    putText(8, 'WAVE'); putText(12, 'fmt ');
+    o.setUint32(16, 16, Endian.little); o.setUint16(20, 1, Endian.little);
+    o.setUint16(22, channels, Endian.little); o.setUint32(24, sampleRate, Endian.little);
+    o.setUint32(28, sampleRate * channels * 2, Endian.little);
+    o.setUint16(32, channels * 2, Endian.little); o.setUint16(34, 16, Endian.little);
+    putText(36, 'data'); o.setUint32(40, outDataLength, Endian.little);
+    for (var i = 0; i < count; i++) {
+      o.setInt16(44 + i * 2, (clamp(samples[i]) * 32767).round(), Endian.little);
+    }
+    await File(outputPath).writeAsBytes(out, flush: true);
   }
 }

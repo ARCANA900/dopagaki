@@ -3891,6 +3891,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     final player = AudioPlayer();
     String? outputPath;
     bool working = false;
+    bool settingsChanged = false;
     final dir = await getApplicationDocumentsDirectory();
     final outDir = Directory('${dir.path}/my_voice');
     if (!await outDir.exists()) await outDir.create(recursive: true);
@@ -3904,22 +3905,63 @@ class _MuseumHomePageState extends State<MuseumHomePage>
         content: SizedBox(width: 420, child: SingleChildScrollView(child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text('ピッチと各エフェクトを組み合わせて加工できます。元の録音は変更されません。'),
-            for (final item in <(String, String, double, double)>[
-              ('pitch', '声の高さ（低音 ⇔ 高音）', -12, 12),
-              ('formant', '声の響き・明るさ調整（簡易）', -1, 1),
-              ('bass', '低音の厚み', 0, 1),
-              ('echo', 'エコー', 0, 1),
-              ('robot', 'ロボット', 0, 1),
-              ('distortion', '歪み', 0, 1),
-              ('vibrato', '音量揺れ（トレモロ）', 0, 1),
-              ('radio', 'ラジオ・電話', 0, 1),
+            const Text('数値の＋／－で効果を調整できます。元の録音は変更されません。'),
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              onPressed: working ? null : () async {
+                try {
+                  await player.stop();
+                  await player.setFilePath(originalPath);
+                  await player.play();
+                } catch (e) {
+                  _showBriefToast('元の声を再生できませんでした: $e', seconds: 3);
+                }
+              },
+              icon: const Icon(Icons.hearing),
+              label: const Text('元の声を視聴'),
+            ),
+            for (final item in <(String, String, double, double, double)>[
+              ('pitch', '声の高さ（低音 ⇔ 高音）', -12, 12, 0.5),
+              ('formant', '声の響き・明るさ調整', -1, 1, 0.05),
+              ('bass', '低音の厚み', 0, 1, 0.05),
+              ('echo', 'エコー', 0, 1, 0.05),
+              ('robot', 'ロボット', 0, 1, 0.05),
+              ('distortion', '歪み', 0, 1, 0.05),
+              ('vibrato', '音量揺れ（トレモロ）', 0, 1, 0.05),
+              ('radio', 'ラジオ・電話', 0, 1, 0.05),
             ]) ...[
-              const SizedBox(height: 8),
-              Row(children: [Expanded(child: Text(item.$2)), Text(item.$1 == 'pitch' ? '${settings[item.$1]!.toStringAsFixed(1)} semitone' : '${(settings[item.$1]! * 100).round()}%')]),
-              Slider(value: settings[item.$1]!, min: item.$3, max: item.$4, onChanged: working ? null : (v) => setLocal(() => settings[item.$1] = v)),
+              const SizedBox(height: 10),
+              Row(children: [
+                Expanded(child: Text(item.$2)),
+                IconButton(
+                  tooltip: '弱くする',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: working || settings[item.$1]! <= item.$3 ? null : () => setLocal(() {
+                    settings[item.$1] = (settings[item.$1]! - item.$5).clamp(item.$3, item.$4).toDouble();
+                    settingsChanged = true;
+                  }),
+                  icon: const Icon(Icons.remove_circle_outline),
+                ),
+                SizedBox(
+                  width: 72,
+                  child: Text(
+                    item.$1 == 'pitch' ? '${settings[item.$1]!.toStringAsFixed(1)} st' : '${(settings[item.$1]! * 100).round()}%',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                ),
+                IconButton(
+                  tooltip: '強くする',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: working || settings[item.$1]! >= item.$4 ? null : () => setLocal(() {
+                    settings[item.$1] = (settings[item.$1]! + item.$5).clamp(item.$3, item.$4).toDouble();
+                    settingsChanged = true;
+                  }),
+                  icon: const Icon(Icons.add_circle_outline),
+                ),
+              ]),
             ],
-            if (outputPath != null) const Text('設定は保存済みです。調整後は「加工して視聴」を押すと再加工して再生します。', style: TextStyle(color: Colors.cyanAccent, fontSize: 12)),
+            if (outputPath != null) const Text('加工音を試聴済みです。数値を変更した場合は「加工して視聴」で再加工してください。', style: TextStyle(color: Colors.cyanAccent, fontSize: 12)),
           ],
         ))),
         actions: [
@@ -3931,6 +3973,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
               await VoiceEffects.process(inputPath: originalPath, outputPath: target, settings: settings);
               await File('$target.settings.json').writeAsString(jsonEncode(settings));
               outputPath = target;
+              settingsChanged = false;
               await player.setFilePath(target);
               if (ctx.mounted) setLocal(() => working = false);
               unawaited(player.play().catchError((e) {
@@ -3941,7 +3984,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
               _showBriefToast('加工・再生に失敗しました: $e', seconds: 3);
             }
           }, child: Text(working ? '加工中…' : '加工して視聴')),
-          FilledButton(onPressed: working || outputPath == null ? null : () => Navigator.pop(ctx, outputPath), child: const Text('この加工音を使う')),
+          FilledButton(onPressed: working || outputPath == null || settingsChanged ? null : () => Navigator.pop(ctx, outputPath), child: const Text('この加工音を使う')),
         ],
       )),
     );
@@ -4379,9 +4422,9 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                         )),
                         const SizedBox(width: 8),
                         Column(mainAxisSize: MainAxisSize.min, children: [
-                          const Text('加工音'),
+                          const Text('再生音声'),
                           Switch(value: useProcessedAudio, onChanged: processedFilePath == null ? null : (v) => setLocal(() => useProcessedAudio = v)),
-                          Text(useProcessedAudio ? 'ON' : 'OFF', style: const TextStyle(fontSize: 11)),
+                          Text(useProcessedAudio ? '加工後' : '元の声', style: const TextStyle(fontSize: 11)),
                         ]),
                       ]),
                       Text(processedFilePath == null ? '元音声で再生' : (useProcessedAudio ? '加工音で再生' : '元音声で再生'), style: const TextStyle(fontSize: 12, color: Colors.cyanAccent)),

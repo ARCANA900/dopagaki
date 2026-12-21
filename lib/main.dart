@@ -5517,7 +5517,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       );
       if (confirmed != true || !mounted) return;
 
-      bool ok = await controller.downloadAndUnpackConcertPack(pack.concertId);
+bool ok = await controller.downloadAndUnpackZipConcert(pack.zipFileName);
       while (!ok && mounted) {
         final retry = await showDialog<bool>(
           context: context,
@@ -5545,7 +5545,8 @@ class _MuseumHomePageState extends State<MuseumHomePage>
           ),
         );
         if (retry != true || !mounted) return;
-        ok = await controller.downloadAndUnpackConcertPack(pack.concertId);
+        ok = await controller.downloadAndUnpackZipConcert(pack.zipFileName);
+```[span_3](start_span)[span_3](end_span)
       }
     }
 

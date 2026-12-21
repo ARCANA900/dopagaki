@@ -12,6 +12,7 @@ if "xmlns:tools=" not in text:
     )
 
 for permission in [
+    "android.permission.INTERNET",
     "android.permission.WAKE_LOCK",
     "android.permission.FOREGROUND_SERVICE",
     "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",

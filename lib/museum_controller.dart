@@ -1449,6 +1449,28 @@ class MuseumController extends ChangeNotifier {
 
   Future<bool> consumeOneConcertTicket() => consumeConcertTickets(1);
 
+  Future<bool> reserveConcertTickets(String zipFileName, int count) async {
+    return reserveTicketsForDownload(count);
+  }
+
+  Future<void> refundReservedConcertTickets(String zipFileName) async {
+    if (_reservedTickets <= 0) return;
+    final refundCount = _reservedTickets;
+    _reservedTickets = 0;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    const threeDaysMs = 3 * 24 * 60 * 60 * 1000;
+    for (int i = 0; i < refundCount; i++) {
+      _concertTickets.add(ConcertTicketEntry(id: 'refund_${now}_$i', expiresAtEpochMs: now + threeDaysMs));
+    }
+    _concertDownloadProgress.remove(zipFileName);
+    notifyListeners();
+    await _saveState();
+  }
+
+  Future<void> commitConcertTickets(String zipFileName) async {
+    await commitReservedTickets();
+  }
+
   Future<bool> reserveTicketsForDownload(int count) async {
     final ok = await consumeConcertTickets(count);
     if (!ok) return false;
@@ -1709,12 +1731,15 @@ class MuseumController extends ChangeNotifier {
     return !pack.isSessionExpiredAt(now);
   }
 
-  Future<void> activateConcertSession(String concertId, {int days = 3}) async {
+  Future<void> activateConcertSession(String concertId, {int days = 3, int? hours}) async {
     final pack = _concertPacks[concertId];
     if (pack == null) return;
     final now = DateTime.now().millisecondsSinceEpoch;
     await commitReservedTickets();
-    pack.sessionExpiresAtEpochMs = now + 72 * 60 * 60 * 1000;
+    final durationMs = hours != null
+        ? hours * 60 * 60 * 1000
+        : days * 24 * 60 * 60 * 1000;
+    pack.sessionExpiresAtEpochMs = now + durationMs;
     _activeConcertId = concertId;
     _concertStageIndex = 0;
     await stopAllPlayback();

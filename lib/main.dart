@@ -5306,7 +5306,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                                   onCompleted: () async {
                                     await controller.grantConcertTicketFromAd();
                                     if (mounted) {
-                                      _showBriefToast('チケットを1枚入手しました（期限3日）', seconds: 2);
+                                      _showBriefToast('チケットを1枚入手しました（期限なし）', seconds: 2);
                                     }
                                   },
                                 );
@@ -5642,26 +5642,28 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     if (confirmed != true || !mounted) return;
 
     _showBriefToast('$title をダウンロード中…', seconds: 2);
+    final reserved = await controller.reserveConcertTickets(zipFileName, cost);
+    if (!reserved) {
+      if (mounted) {
+        _showBriefToast('チケットが足りません（必要: $cost枚）', seconds: 2);
+      }
+      return;
+    }
     final ok = await controller.downloadAndUnpackZipConcert(zipFileName);
     if (!ok) {
       if (mounted) {
         _showBriefToast(
-          controller.concertErrorMessage ?? 'ダウンロードに失敗しました',
+          controller.concertErrorMessage ?? 'ダウンロードに失敗しました（チケット返却済）',
           seconds: 3,
         );
       }
       return;
     }
-    final consumed = await controller.consumeConcertTickets(cost);
-    if (!consumed) {
-      if (mounted) _showBriefToast('チケット消費に失敗しました', seconds: 2);
-      return;
-    }
     final concertId =
         'concert_${zipFileName.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_')}';
-    await controller.activateConcertSession(concertId, days: 3);
+    await controller.activateConcertSession(concertId, hours: 72);
     if (mounted) {
-      _showBriefToast('$title タブを展開しました（期限3日）', seconds: 2);
+      _showBriefToast('$title に入場しました（72時間カウント開始）', seconds: 2);
     }
   }
 
@@ -5687,7 +5689,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '所持チケット: $tickets枚(入場時に消費。入場後の期限は3日)',
+                  '所持チケット: $tickets枚（期限なし・入場後72時間）',
                   style: const TextStyle(
                     fontSize: 13.5,
                     fontWeight: FontWeight.bold,
@@ -5905,7 +5907,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                             _showBriefToast('チケットが足りません（必要: ${activePack.ticketCost}枚）', seconds: 2);
                             return;
                           }
-                          await controller.activateConcertSession(activePack.concertId, days: 3);
+                          await controller.activateConcertSession(activePack.concertId, hours: 72);
                           if (mounted) {
                             _showBriefToast('3日間延長しました', seconds: 2);
                           }

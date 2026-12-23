@@ -292,7 +292,7 @@ class ConcertPackModel {
   double get progressRatio {
     if (isCompleted) return 1.0;
     if (fileSizeBytes <= 0) return 0.0;
-    return (downloadedBytes / fileSizeBytes).clamp(0.0, 1.0);
+    return (downloadedBytes / fileSizeBytes).clamp(0.0, 1.0).toDouble();
   }
 
   Map<String, dynamic> toJson() => {
@@ -320,7 +320,10 @@ class ConcertPackModel {
       concertId: json['concertId'] as String,
       tabName: rawTabName,
       zipFileName: rawZipName,
-      fileSizeBytes: json['fileSizeBytes'] as int? ?? 1024 * 1024,
+      fileSizeBytes: json['fileSizeBytes'] as int? ??
+          (MuseumController.parseSizeBytesFromName(rawZipName) > 0
+              ? MuseumController.parseSizeBytesFromName(rawZipName)
+              : 1024 * 1024),
       downloadedBytes: json['downloadedBytes'] as int? ?? 0,
       isCompleted: json['isCompleted'] as bool? ?? false,
       ticketCost: parsedCost > 0 ? parsedCost : 1,
@@ -353,8 +356,21 @@ class MuseumController extends ChangeNotifier {
     return parsed > 0 ? parsed : 1;
   }
 
+  /// ZIP名の「（71.6）」または「(71.6MB)」を容量(MB)として解釈する。
+  static int parseSizeBytesFromName(String rawName) {
+    final match = RegExp(r'[（(]\s*(\d+(?:[.,]\d+)?)\s*(?:MB)?\s*[）)]', caseSensitive: false)
+        .firstMatch(rawName);
+    if (match == null) return 0;
+    final mb = double.tryParse((match.group(1) ?? '').replaceAll(',', '.'));
+    if (mb == null || mb <= 0) return 0;
+    return (mb * 1024 * 1024).round();
+  }
+
   static String stripTicketCostTags(String rawName) {
-    return rawName.replaceAll(RegExp(r'#\d+#'), '').trim();
+    return rawName
+        .replaceAll(RegExp(r'#\d+#'), '')
+        .replaceAll(RegExp(r'[（(]\s*\d+(?:[.,]\d+)?\s*(?:MB)?\s*[）)]', caseSensitive: false), '')
+        .trim();
   }
 
   static const String concertExpirationNotice =
@@ -628,7 +644,11 @@ class MuseumController extends ChangeNotifier {
   final List<String> _remoteZipNames = [];
   final Map<String, int> _remoteZipSizes = {};
   final Map<String, double> _concertDownloadProgress = {};
+  final Map<String, int> _concertDownloadBytes = {};
   double concertDownloadProgress(String zipName) => _concertDownloadProgress[zipName] ?? 0.0;
+  int concertDownloadBytes(String zipName) => _concertDownloadBytes[zipName] ?? 0;
+  int concertDisplaySizeBytes(String zipName) =>
+      parseSizeBytesFromName(zipName) > 0 ? parseSizeBytesFromName(zipName) : remoteZipSizeBytes(zipName);
   bool _isLoadingRemoteConcerts = false;
   bool _hasFetchedRemoteConcertList = false;
   String? _concertErrorMessage;
@@ -1126,7 +1146,8 @@ class MuseumController extends ChangeNotifier {
     }
     if (generation != _singlePlaybackGeneration) return;
     final changed = _activeButtonIds.remove(buttonId);
-    if (changed) notifyListeners();
+    final concertChanged = _concertOnButtonIds.remove(buttonId);
+    if (changed || concertChanged) notifyListeners();
 
     if (_currentMode == PlayMode.autoTimer &&
         _autoTimerStartedByUser &&
@@ -1148,7 +1169,9 @@ class MuseumController extends ChangeNotifier {
       _multiPlayerByButtonId.remove(buttonId);
     }
     _multiStopTimers.remove(buttonId)?.cancel();
-    if (_activeButtonIds.remove(buttonId)) notifyListeners();
+    final changed = _activeButtonIds.remove(buttonId);
+    final concertChanged = _concertOnButtonIds.remove(buttonId);
+    if (changed || concertChanged) notifyListeners();
   }
 
   Future<void> _stopMultiButton(String buttonId) async {
@@ -1157,6 +1180,7 @@ class MuseumController extends ChangeNotifier {
     _multiStopTimers.remove(buttonId)?.cancel();
     final player = _multiPlayerByButtonId.remove(buttonId);
     _activeButtonIds.remove(buttonId);
+    _concertOnButtonIds.remove(buttonId);
     notifyListeners();
     if (player != null) {
       try {
@@ -1462,7 +1486,6 @@ class MuseumController extends ChangeNotifier {
     for (int i = 0; i < refundCount; i++) {
       _concertTickets.add(ConcertTicketEntry(id: 'refund_${now}_$i', expiresAtEpochMs: now + threeDaysMs));
     }
-    _concertDownloadProgress.remove(zipFileName);
     notifyListeners();
     await _saveState();
   }
@@ -1505,7 +1528,10 @@ class MuseumController extends ChangeNotifier {
         ..clear()
         ..addAll(rawFiles);
       for (final zipName in rawFiles) {
-        if (!_remoteZipSizes.containsKey(zipName) || (_remoteZipSizes[zipName] ?? 0) <= 0) {
+        final taggedSize = parseSizeBytesFromName(zipName);
+        if (taggedSize > 0) {
+          _remoteZipSizes[zipName] = taggedSize;
+        } else if (!_remoteZipSizes.containsKey(zipName) || (_remoteZipSizes[zipName] ?? 0) <= 0) {
           unawaited(fetchConcertZipSizeBytes(zipName).then((_) => notifyListeners()));
         }
       }
@@ -1520,6 +1546,11 @@ class MuseumController extends ChangeNotifier {
   }
 
   Future<int> fetchConcertZipSizeBytes(String zipFileName) async {
+    final taggedSize = parseSizeBytesFromName(zipFileName);
+    if (taggedSize > 0) {
+      _remoteZipSizes[zipFileName] = taggedSize;
+      return taggedSize;
+    }
     final cached = _remoteZipSizes[zipFileName];
     if (cached != null && cached > 0) return cached;
     try {
@@ -1578,42 +1609,95 @@ class MuseumController extends ChangeNotifier {
         'concert_${zipFileName.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_')}';
     final tabName = zipToConcertTitle(zipFileName);
     _concertErrorMessage = null;
-    _concertDownloadProgress[zipFileName] = 0.05;
-    notifyListeners();
+    final taggedSize = parseSizeBytesFromName(zipFileName);
+    if (taggedSize > 0) _remoteZipSizes[zipFileName] = taggedSize;
+
+    final baseDir = await getApplicationDocumentsDirectory();
+    final downloadDir = Directory('${baseDir.path}/concert_downloads');
+    await downloadDir.create(recursive: true);
+    final safeZipName = zipFileName.split('/').last.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
+    final partFile = File('${downloadDir.path}/$safeZipName.part');
+    final finalZipFile = File('${downloadDir.path}/$safeZipName');
+
     try {
+      var existingBytes = await partFile.exists() ? await partFile.length() : 0;
+      _concertDownloadBytes[zipFileName] = existingBytes;
+      _concertDownloadProgress[zipFileName] = taggedSize > 0
+          ? (existingBytes / taggedSize).clamp(0.0, 0.999).toDouble()
+          : 0.0;
+      notifyListeners();
       final uri = Uri.parse('$_workerBaseUrl/download').replace(
         queryParameters: {'file': zipFileName},
       );
-      final res = await http
-          .get(uri, headers: _workerHeaders)
-          .timeout(const Duration(minutes: 2));
-      if (res.statusCode == 200 && res.bodyBytes.isNotEmpty) {
-        _concertDownloadProgress[zipFileName] = 0.7;
-        notifyListeners();
-      }
-      if (res.statusCode != 200 || res.bodyBytes.isEmpty) {
-        _concertDownloadProgress.remove(zipFileName);
-        if (_reservedTickets > 0) {
-          final refundCount = _reservedTickets;
-          _reservedTickets = 0;
-          final now = DateTime.now().millisecondsSinceEpoch;
-          const threeDaysMs = 3 * 24 * 60 * 60 * 1000;
-          for (int i = 0; i < refundCount; i++) {
-            _concertTickets.add(ConcertTicketEntry(id: 'refund_${now}_$i', expiresAtEpochMs: now + threeDaysMs));
-          }
+      final client = http.Client();
+      http.StreamedResponse response;
+      try {
+        final request = http.Request('GET', uri)..headers.addAll(_workerHeaders);
+        if (existingBytes > 0) {
+          request.headers['Range'] = 'bytes=$existingBytes-';
         }
-        _concertErrorMessage = 'DL失敗 (${res.statusCode})';
-        notifyListeners();
-        await _saveState();
-        return false;
+        response = await client.send(request).timeout(const Duration(minutes: 3));
+
+        // Range非対応サーバーが200を返した場合は、重複追記せず先頭から保存し直す。
+        if (existingBytes > 0 && response.statusCode == 200) {
+          await partFile.writeAsBytes(const <int>[], flush: true);
+          existingBytes = 0;
+        } else if (response.statusCode != 200 && response.statusCode != 206) {
+          throw HttpException('ダウンロード失敗 (${response.statusCode})');
+        }
+
+        final contentRange = response.headers['content-range'];
+        int totalBytes = taggedSize;
+        if (contentRange != null) {
+          final m = RegExp(r'/([0-9]+)$').firstMatch(contentRange);
+          if (m != null) totalBytes = int.tryParse(m.group(1)!) ?? totalBytes;
+        }
+        if (totalBytes <= 0) {
+          final contentLength = int.tryParse(response.headers['content-length'] ?? '') ?? 0;
+          totalBytes = contentLength > 0 ? contentLength + existingBytes : 0;
+        }
+        if (totalBytes > 0) _remoteZipSizes[zipFileName] = totalBytes;
+
+        final raf = await partFile.open(mode: FileMode.append);
+        try {
+          var downloaded = existingBytes;
+          _concertDownloadBytes[zipFileName] = downloaded;
+          _concertDownloadProgress[zipFileName] = totalBytes > 0
+              ? (downloaded / totalBytes).clamp(0.0, 0.999).toDouble()
+              : 0.0;
+          notifyListeners();
+          await for (final chunk in response.stream.timeout(
+            const Duration(minutes: 2),
+            onTimeout: (sink) => sink.addError(TimeoutException('通信が2分間停止しました')),
+          )) {
+            await raf.writeFrom(chunk);
+            downloaded += chunk.length;
+            _concertDownloadBytes[zipFileName] = downloaded;
+            _concertDownloadProgress[zipFileName] = totalBytes > 0
+                ? (downloaded / totalBytes).clamp(0.0, 0.999).toDouble()
+                : 0.0;
+            notifyListeners();
+          }
+          await raf.flush();
+        } finally {
+          await raf.close();
+        }
+      } finally {
+        client.close();
       }
 
-      _remoteZipSizes[zipFileName] = res.bodyBytes.length;
-      final archive = ZipDecoder().decodeBytes(res.bodyBytes);
-      final extractDir = await _concertExtractDir(concertId);
-      if (await extractDir.exists()) {
-        await extractDir.delete(recursive: true);
+      final downloadedBytes = await partFile.length();
+      final expectedBytes = taggedSize > 0 ? taggedSize : (_remoteZipSizes[zipFileName] ?? 0);
+      if (downloadedBytes <= 0 || (expectedBytes > 0 && downloadedBytes < expectedBytes)) {
+        throw HttpException('ダウンロードが未完了です ($downloadedBytes / $expectedBytes bytes)');
       }
+      if (await finalZipFile.exists()) await finalZipFile.delete();
+      await partFile.rename(finalZipFile.path);
+
+      final zipBytes = await finalZipFile.readAsBytes();
+      final archive = ZipDecoder().decodeBytes(zipBytes);
+      final extractDir = await _concertExtractDir(concertId);
+      if (await extractDir.exists()) await extractDir.delete(recursive: true);
       await extractDir.create(recursive: true);
 
       final extractedFiles = <String>[];
@@ -1631,28 +1715,24 @@ class MuseumController extends ChangeNotifier {
       String? btnNormal;
       String? btnActive;
       final audioFiles = <String>[];
-
-      for (final p in extractedFiles) {
-        final lower = p.toLowerCase();
+      for (final path in extractedFiles) {
+        final lower = path.toLowerCase();
         final base = lower.split('/').last;
-        if (lower.endsWith('.mp3') ||
-            lower.endsWith('.wav') ||
-            lower.endsWith('.m4a') ||
-            lower.endsWith('.ogg')) {
-          audioFiles.add(p);
+        if (lower.endsWith('.mp3') || lower.endsWith('.wav') ||
+            lower.endsWith('.m4a') || lower.endsWith('.ogg')) {
+          audioFiles.add(path);
         } else if (base == 'concert_main.png' || base == 'concert_main.jpg') {
-          mainImage = p;
+          mainImage = path;
         } else if (base.startsWith('concert_stage') && base.endsWith('.gif')) {
-          stageGifs.add(p);
+          stageGifs.add(path);
         } else if (base == 'concert_normal.png' || base == 'concert_normal.jpg') {
-          btnNormal = p;
+          btnNormal = path;
         } else if (base == 'concert_active.gif') {
-          btnActive = p;
+          btnActive = path;
         }
       }
       stageGifs.sort();
       audioFiles.sort();
-
       final ticketCost = parseTicketCostFromName(zipFileName);
       final limitedAudioFiles = audioFiles.take(20).toList();
       final buttons = List.generate(limitedAudioFiles.length, (i) {
@@ -1661,54 +1741,42 @@ class MuseumController extends ChangeNotifier {
         final hashMatch = RegExp(r'#([^#]+)#').firstMatch(baseNoExt);
         final title = (hashMatch != null ? hashMatch.group(1)! : baseNoExt).trim();
         return SoundButtonModel(
-          id: '${concertId}_btn_$i',
-          title: title.isEmpty ? baseNoExt : title,
-          filePath: path,
-          isAsset: false,
-          volume: 1.0,
+          id: '${concertId}_btn_$i', title: title.isEmpty ? baseNoExt : title,
+          filePath: path, isAsset: false, volume: 1.0,
           normalAssetPath: btnNormal ?? 'concert_normal.png',
           activeAssetPath: btnActive ?? 'concert_active.gif',
         );
       });
-
       final existingPack = _concertPacks[concertId];
-      final pack = ConcertPackModel(
-        concertId: concertId,
-        tabName: tabName,
-        zipFileName: zipFileName,
-        fileSizeBytes: res.bodyBytes.length,
-        downloadedBytes: res.bodyBytes.length,
-        isCompleted: true,
-        ticketCost: ticketCost,
+      _concertPacks[concertId] = ConcertPackModel(
+        concertId: concertId, tabName: tabName, zipFileName: zipFileName,
+        fileSizeBytes: downloadedBytes, downloadedBytes: downloadedBytes,
+        isCompleted: true, ticketCost: ticketCost,
         sessionExpiresAtEpochMs: existingPack?.sessionExpiresAtEpochMs,
         mainImageAsset: mainImage ?? 'concert_main.png',
         stageGifAssets: stageGifs.take(10).toList(),
         buttonNormalAsset: btnNormal ?? 'concert_normal.png',
-        buttonActiveAsset: btnActive ?? 'concert_active.gif',
-        buttons: buttons,
+        buttonActiveAsset: btnActive ?? 'concert_active.gif', buttons: buttons,
       );
-
-      _concertPacks[concertId] = pack;
       _concertTabOrder.remove(concertId);
       _concertTabOrder.add(concertId);
       _activeConcertId = concertId;
       _concertStageIndex = 0;
+      _concertDownloadBytes[zipFileName] = downloadedBytes;
       _concertDownloadProgress[zipFileName] = 1.0;
+      _remoteZipSizes[zipFileName] = downloadedBytes;
       notifyListeners();
       await _saveState();
       return true;
     } catch (e) {
-      _concertDownloadProgress.remove(zipFileName);
-      if (_reservedTickets > 0) {
-        final refundCount = _reservedTickets;
-        _reservedTickets = 0;
-        final now = DateTime.now().millisecondsSinceEpoch;
-        const threeDaysMs = 3 * 24 * 60 * 60 * 1000;
-        for (int i = 0; i < refundCount; i++) {
-          _concertTickets.add(ConcertTicketEntry(id: 'refund_${now}_$i', expiresAtEpochMs: now + threeDaysMs));
-        }
-      }
-      _concertErrorMessage = '解凍・展開エラー: $e';
+      // .partを保持し、次回はHTTP Rangeで続きから再開する。
+      final partialBytes = await partFile.exists() ? await partFile.length() : 0;
+      _concertDownloadBytes[zipFileName] = partialBytes;
+      final totalBytes = taggedSize > 0 ? taggedSize : (_remoteZipSizes[zipFileName] ?? 0);
+      _concertDownloadProgress[zipFileName] = totalBytes > 0
+          ? (partialBytes / totalBytes).clamp(0.0, 0.999).toDouble()
+          : 0.0;
+      _concertErrorMessage = 'ダウンロードを中断しました。保存済みデータから再開できます: $e';
       notifyListeners();
       await _saveState();
       return false;
@@ -2479,7 +2547,9 @@ class MuseumController extends ChangeNotifier {
         _singleActiveButtonId = null;
         _singleStopTimer?.cancel();
         _singleStopTimer = null;
-        if (_activeButtonIds.remove(buttonId)) notifyListeners();
+        _activeButtonIds.remove(buttonId);
+        _concertOnButtonIds.remove(buttonId);
+        notifyListeners();
       }
     }
   }
@@ -2546,7 +2616,9 @@ class MuseumController extends ChangeNotifier {
         if (_multiButtonIdByPlayer[target] == buttonId) {
           _multiButtonIdByPlayer.remove(target);
         }
-        if (_activeButtonIds.remove(buttonId)) notifyListeners();
+        _activeButtonIds.remove(buttonId);
+        _concertOnButtonIds.remove(buttonId);
+        notifyListeners();
       }
     }
   }

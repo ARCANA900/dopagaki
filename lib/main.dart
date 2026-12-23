@@ -5635,6 +5635,9 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     );
   }
 
+  String _formatMegabytes(int bytes) =>
+      '${(bytes / (1024 * 1024)).toStringAsFixed(2)} MB';
+
   String _formatBytes(int bytes) {
     if (bytes <= 0) return '0 B';
     if (bytes < 1024) return '$bytes B';
@@ -5934,7 +5937,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       );
       if (confirmed != true || !mounted) return;
 
-      bool ok = await controller.downloadAndUnpackZipConcert(pack.zipFileName);
+      bool ok = await _downloadConcertWithProgress(pack.zipFileName);
       while (!ok && mounted) {
         final retry = await showDialog<bool>(
           context: context,
@@ -5944,7 +5947,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
             child: AlertDialog(
               backgroundColor: const Color(0xFF151522),
               title: Text(_tx('ダウンロード中断')),
-              content: Text(_tx('通信が不安定なため完了できませんでした（進捗: ${(controller.concertPacks[pack.concertId]?.progressRatio ?? 0) * 100 ~/ 1}%）。完了済み分を残して続きから再開できます。'),
+              content: Text(_tx('通信が不安定なため完了できませんでした（進捗: ${(controller.concertPacks[pack.concertId]?.progressRatio ?? 0) * 100 ~/ 1}%）。保存済みデータから再開を試みます（サーバー側の対応が必要です）。'),
                 style: const TextStyle(fontSize: 13, height: 1.5),
               ),
               actions: [
@@ -5961,7 +5964,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
           ),
         );
         if (retry != true || !mounted) return;
-        ok = await controller.downloadAndUnpackZipConcert(pack.zipFileName);
+        ok = await _downloadConcertWithProgress(pack.zipFileName);
       }
     }
 
@@ -5997,6 +6000,45 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     );
   }
 
+  Future<bool> _downloadConcertWithProgress(String zipFileName) async {
+    final downloadFuture = controller.downloadAndUnpackZipConcert(zipFileName);
+    if (!mounted) return downloadFuture;
+    final dialogFuture = showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => AnimatedBuilder(
+        animation: controller,
+        builder: (context, _) {
+          final received = controller.concertDownloadBytes(zipFileName);
+          final total = controller.concertDisplaySizeBytes(zipFileName);
+          final ratio = total > 0 ? (received / total).clamp(0.0, 1.0).toDouble() : 0.0;
+          return AlertDialog(
+            backgroundColor: const Color(0xFF151522),
+            title: Text(_tx('コンサートデータをダウンロード中')),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(total > 0
+                    ? '${_formatMegabytes(received)} / ${_formatMegabytes(total)}'
+                    : '${_formatMegabytes(received)} ダウンロード済み'),
+                const SizedBox(height: 12),
+                LinearProgressIndicator(value: total > 0 ? ratio : null),
+                const SizedBox(height: 8),
+                Text(_tx('サーバーが対応している場合、保存済みデータの続きから再開します。'),
+                    style: const TextStyle(fontSize: 11, color: Colors.white60)),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+    final ok = await downloadFuture;
+    if (mounted) Navigator.of(context, rootNavigator: true).pop();
+    await dialogFuture;
+    return ok;
+  }
+
   Future<void> _confirmAndDownloadConcertZip(String zipFileName) async {
     final title = MuseumController.zipToConcertTitle(zipFileName);
     final cost = MuseumController.parseTicketCostFromName(zipFileName);
@@ -6021,7 +6063,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
           title: Text(_tx('$title のダウンロード確認'),
             style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
           ),
-          content: Text(localizeUiText(controller.appLanguage, '消費チケット: $cost枚\nDL容量: ${sizeBytes > 0 ? _formatBytes(sizeBytes) : "確認中"}\n\n${MuseumController.concertExpirationNotice}'),
+          content: Text(localizeUiText(controller.appLanguage, '消費チケット: $cost枚\nDL容量: ${sizeBytes > 0 ? _formatBytes(sizeBytes) : "ダウンロード時に表示"}\n\n${MuseumController.concertExpirationNotice}'),
             style: const TextStyle(fontSize: 13, height: 1.5),
           ),
           actions: [
@@ -6051,8 +6093,9 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       }
       return;
     }
-    final ok = await controller.downloadAndUnpackZipConcert(zipFileName);
+    final ok = await _downloadConcertWithProgress(zipFileName);
     if (!ok) {
+      await controller.refundReservedConcertTickets(zipFileName);
       if (mounted) {
         _showBriefToast(
           controller.concertErrorMessage ?? 'ダウンロードに失敗しました（チケット返却済）',
@@ -6061,6 +6104,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       }
       return;
     }
+    await controller.commitConcertTickets(zipFileName);
     final concertId =
         'concert_${zipFileName.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_')}';
     await controller.activateConcertSession(concertId, hours: 72);
@@ -6175,10 +6219,11 @@ class _MuseumHomePageState extends State<MuseumHomePage>
             ...zips.map((zipName) {
               final title = MuseumController.zipToConcertTitle(zipName);
               final cost = MuseumController.parseTicketCostFromName(zipName);
-              final sizeBytes = controller.remoteZipSizeBytes(zipName);
+              final sizeBytes = controller.concertDisplaySizeBytes(zipName);
               final alreadyEntered = controller.isConcertAlreadyEntered(zipName);
               final progress = controller.concertDownloadProgress(zipName);
-              final isDownloading = progress > 0 && progress < 1.0;
+              final downloadedBytes = controller.concertDownloadBytes(zipName);
+              final isDownloading = downloadedBytes > 0 && progress < 1.0;
               return Padding(
                 padding: const EdgeInsets.only(bottom: 8),
                 child: TextButton(
@@ -6218,8 +6263,8 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                             const SizedBox(height: 2),
                             Text(
                               isDownloading
-                                  ? 'ダウンロード中${(progress * 100).round()}%'
-                                  : 'チケット$cost枚消費  ${sizeBytes > 0 ? _formatBytes(sizeBytes) : "容量確認中"}',
+                                  ? 'ダウンロード中 ${_formatMegabytes(downloadedBytes)} / ${sizeBytes > 0 ? _formatMegabytes(sizeBytes) : "容量取得中"}'
+                                  : 'チケット$cost枚消費  ${sizeBytes > 0 ? _formatBytes(sizeBytes) : "容量はダウンロード時に表示"}',
                               style: TextStyle(
                                 fontSize: 11.5,
                                 color: isDownloading

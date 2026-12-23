@@ -6,7 +6,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:path_provider/path_provider.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:record/record.dart';
 import 'background_audio_service.dart';
 import 'museum_controller.dart';
@@ -3472,6 +3471,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     Timer? seekPreviewTimer;
     Timer? recordingTicker;
     final recordingClock = Stopwatch();
+    bool allowRecordingDialogPop = false;
 
     void scheduleVoicePreview(double fromSec, double toSec) {
       final path = recordedPath;
@@ -3514,8 +3514,25 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       recordingTicker?.cancel();
     }
 
+    Future<bool> confirmDiscardTake(String action) async {
+      if (recordedPath == null && processedPath == null) return true;
+      final answer = await showDialog<bool>(context: context, builder: (c) => AlertDialog(
+        title: const Text('録音データの削除確認'),
+        content: Text('$actionすると、現在の録音音声と加工音が削除されます。よろしいですか？'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('戻る')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('削除して続行')),
+        ],
+      ));
+      return answer == true;
+    }
+
     Future<void> startTake(StateSetter setLocal) async {
       if (isBusy || isRecording) return;
+      if (recordedPath != null || processedPath != null) {
+        final confirmed = await confirmDiscardTake('再録音');
+        if (!confirmed) return;
+      }
       isBusy = true;
       try {
         await controller.stopAllPlayback();
@@ -3593,7 +3610,27 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       context: context,
       barrierDismissible: false,
       builder: (ctx) => PopScope(
-        canPop: false,
+        canPop: allowRecordingDialogPop,
+        onPopInvokedWithResult: (didPop, result) async {
+          if (didPop || allowRecordingDialogPop || isBusy) return;
+          if (isRecording) {
+            try {
+              final stoppedPath = await recorder.stop();
+              recordedPath = stoppedPath ?? recordedPath;
+            } catch (_) {}
+            isRecording = false;
+            recordingClock.stop();
+            recordingTicker?.cancel();
+            recordingTicker = null;
+          }
+          final confirmed = await confirmDiscardTake('戻る');
+          if (!confirmed) return;
+          seekPreviewTimer?.cancel();
+          await controller.stopPreviewPlayback();
+          await removeTake();
+          allowRecordingDialogPop = true;
+          if (ctx.mounted) Navigator.pop(ctx, false);
+        },
         child: StatefulBuilder(
           builder: (sCtx, setLocal) {
             final maxSec = max<double>(0.1, durationMs / 1000.0);
@@ -3616,12 +3653,14 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                         const SizedBox(height: 12),
                         OutlinedButton.icon(
                           icon: const Icon(Icons.play_arrow),
-                          label: const Text('録音した音声を最初から最後まで聴く'),
+                          label: const Text('範囲内再生（開始位置〜終了位置）'),
                           onPressed: isRecording || isBusy ? null : () async {
                             seekPreviewTimer?.cancel();
                             await controller.previewAudio(
-                              filePath: recordedPath!, isAsset: false, seekMs: 0,
-                              volume: 1.0, durationMs: durationMs,
+                              filePath: recordedPath!, isAsset: false,
+                              seekMs: (startSec * 1000).round(),
+                              volume: 1.0,
+                              durationMs: max<int>(100, ((endSec - startSec) * 1000).round()),
                             );
                           },
                         ),
@@ -3723,9 +3762,16 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                             recordingTicker?.cancel();
                             recordingTicker = null;
                           }
+                          if (isRecording) {
+                            _showBriefToast('先に録音を停止してください。', seconds: 2);
+                            return;
+                          }
+                          final confirmed = await confirmDiscardTake('キャンセル');
+                          if (!confirmed) return;
                           seekPreviewTimer?.cancel();
                           await controller.stopPreviewPlayback();
                           await removeTake();
+                          allowRecordingDialogPop = true;
                           if (ctx.mounted) Navigator.pop(ctx, false);
                         },
                   child: const Text('キャンセル'),
@@ -3757,6 +3803,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                             useProcessedAudio: processedPath != null,
                           );
                           recordedPath = null;
+                          allowRecordingDialogPop = true;
                           if (ctx.mounted) Navigator.pop(ctx, true);
                         },
                   child: const Text('保存'),
@@ -3781,52 +3828,51 @@ class _MuseumHomePageState extends State<MuseumHomePage>
   }
 
   Future<String?> _showVoiceProcessingDialog(String originalPath, {String? initialProcessedPath}) async {
-    const keys = <String>[
-      'pitch', 'brightness', 'vocal_tract', 'bass', 'echo',
-      'robot_depth', 'robot_mix', 'distortion', 'tremolo', 'radio',
-      'chorus', 'reverb', 'megaphone', 'bitcrush',
-    ];
-    final settings = <String, double>{for (final key in keys) key: 0};
-    // Load current settings, accepting the legacy eight-key sidecar format.
+    const defaults = <String, double>{
+      'pitch': 0, 'brightness': 0, 'resonance': 0, 'bass': 0, 'echo': 0,
+      'robot': 0, 'robotMix': 0, 'distortion': 0, 'tremolo': 0, 'radio': 0,
+      'chorus': 0, 'reverb': 0, 'megaphone': 0, 'bitcrush': 0,
+    };
+    final settings = Map<String, double>.from(defaults);
     if (initialProcessedPath != null) {
       try {
         final sidecar = File('$initialProcessedPath.settings.json');
         if (await sidecar.exists()) {
           final saved = jsonDecode(await sidecar.readAsString()) as Map<String, dynamic>;
-          for (final key in keys) {
+          for (final key in settings.keys) {
             final value = saved[key];
             if (value is num) settings[key] = value.toDouble();
           }
-          if (saved['brightness'] == null && saved['formant'] is num) {
+          // Backward compatibility with the former combined formant/radio controls.
+          if (saved['formant'] is num) {
             settings['brightness'] = (saved['formant'] as num).toDouble();
+            settings['resonance'] = (saved['formant'] as num).toDouble() * 0.5;
           }
-          if (saved['robot_depth'] == null && saved['robot'] is num) {
-            settings['robot_depth'] = (saved['robot'] as num).toDouble();
-            settings['robot_mix'] = (saved['robot'] as num) > 0 ? 1 : 0;
-          }
-          if (saved['tremolo'] == null && saved['vibrato'] is num) {
-            settings['tremolo'] = (saved['vibrato'] as num).toDouble();
+          if (saved['vibrato'] is num) settings['tremolo'] = (saved['vibrato'] as num).toDouble();
+          if (saved['bitcrush'] == null && saved['radio'] is num) {
+            settings['bitcrush'] = (saved['radio'] as num).toDouble();
           }
         }
       } catch (_) {}
     }
-
-    final prefs = await SharedPreferences.getInstance();
-    const userPresetKey = 'voice_effect_user_preset_v2';
-    Map<String, dynamic>? savedPreset;
-    try {
-      final raw = prefs.getString(userPresetKey);
-      if (raw != null) savedPreset = jsonDecode(raw) as Map<String, dynamic>;
-    } catch (_) {}
     final player = AudioPlayer();
     String? outputPath;
     bool working = false;
     bool settingsChanged = true;
     int selectedTab = 0;
+    String? selectedPreset;
+    String? savedPresetName;
     final dir = await getApplicationDocumentsDirectory();
     final outDir = Directory('${dir.path}/my_voice');
     if (!await outDir.exists()) await outDir.create(recursive: true);
     final target = '${outDir.path}/processed_${DateTime.now().millisecondsSinceEpoch}.wav';
+    final userPresetFile = File('${outDir.path}/voice_preset_2.json');
+    try {
+      if (await userPresetFile.exists()) {
+        final data = jsonDecode(await userPresetFile.readAsString()) as Map<String, dynamic>;
+        savedPresetName = data['name'] as String?;
+      }
+    } catch (_) {}
 
     Future<bool> makeProcessed(StateSetter setLocal) async {
       if (working) return false;
@@ -3847,114 +3893,204 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       }
     }
 
+    final presets = <String, Map<String, double>>{
+      // Original four presets retained and migrated to all fourteen controls.
+      '子供': {'pitch': 7, 'brightness': .48, 'resonance': .35, 'bass': .05},
+      '幽霊': {'pitch': 2, 'brightness': -.30, 'resonance': -.25, 'echo': .65, 'robot': .15, 'tremolo': .20, 'reverb': .35},
+      'ロボット': {'robot': .90, 'robotMix': .85, 'distortion': .20, 'bitcrush': .12},
+      'ラジオ': {'radio': .90, 'bitcrush': .15, 'megaphone': .10},
+      '女性': {'pitch': 3.5, 'brightness': .32, 'resonance': .24, 'bass': .08, 'chorus': .12, 'reverb': .08},
+      '男性': {'pitch': -2, 'brightness': -.08, 'resonance': .12, 'bass': .38, 'reverb': .05},
+      '老人': {'pitch': -3, 'brightness': -.18, 'resonance': -.12, 'bass': .18, 'tremolo': .22, 'reverb': .12},
+      'アニメ': {'pitch': 5.5, 'brightness': .62, 'resonance': .42, 'bass': .04, 'chorus': .24},
+      'モンスター': {'pitch': -5, 'brightness': -.42, 'resonance': -.36, 'bass': .62, 'distortion': .24, 'reverb': .28},
+    };
+    for (final preset in presets.values) {
+      for (final key in defaults.keys) { preset.putIfAbsent(key, () => 0); }
+    }
+
+    final groups = <List<(String, String, double, double, bool)>>[
+      [
+        ('pitch', '声の高さ', -12, 12, true),
+        ('brightness', '声の明るさ・硬さ', -1, 1, false),
+        ('resonance', '声道・響きの輪郭', -1, 1, false),
+        ('bass', '低音の厚み', 0, 1, false),
+        ('echo', 'エコー', 0, 1, false),
+      ],
+      [
+        ('robot', 'ロボット変調の深さ', 0, 1, false),
+        ('robotMix', 'ロボット原音ミックス', 0, 1, false),
+        ('distortion', '歪み', 0, 1, false),
+        ('tremolo', 'トレモロ', 0, 1, false),
+        ('radio', 'ラジオ帯域', 0, 1, false),
+      ],
+      [
+        ('chorus', 'コーラス', 0, 1, false),
+        ('reverb', 'リバーブ', 0, 1, false),
+        ('megaphone', '電話・メガホン', 0, 1, false),
+        ('bitcrush', 'ビットクラッシュ', 0, 1, false),
+      ],
+    ];
+
     final result = await showDialog<String>(
       context: context,
       barrierDismissible: false,
       builder: (ctx) => StatefulBuilder(builder: (ctx, setLocal) {
-        final groups = <List<(String, String, double, double, double)>>[
-          [
-            ('pitch', '声の高さ', -12, 12, 0.5),
-            ('brightness', '声の明るさ・硬さ', -1, 1, 0.05),
-            ('vocal_tract', '声道・響きの輪郭', -1, 1, 0.05),
-            ('bass', '低音の厚み', 0, 1, 0.05),
-            ('echo', 'エコー', 0, 1, 0.05),
-          ],
-          [
-            ('robot_depth', 'ロボット変調の深さ', 0, 1, 0.05),
-            ('robot_mix', 'ロボット原音ミックス', 0, 1, 0.05),
-            ('distortion', '歪み', 0, 1, 0.05),
-            ('tremolo', 'トレモロ（音量変調）', 0, 1, 0.05),
-            ('radio', 'ラジオ帯域', 0, 1, 0.05),
-          ],
-          [
-            ('chorus', 'コーラス', 0, 1, 0.05),
-            ('reverb', 'リバーブ', 0, 1, 0.05),
-            ('megaphone', '電話・メガホン', 0, 1, 0.05),
-            ('bitcrush', 'ビットクラッシュ', 0, 1, 0.05),
-          ],
-        ];
-        final presets = <String, Map<String, double>>{
-          '子供': {'pitch': 7, 'brightness': .55, 'vocal_tract': .35, 'bass': .05},
-          '幽霊': {'pitch': 2, 'brightness': -.35, 'vocal_tract': -.45, 'echo': .65, 'reverb': .7, 'tremolo': .2},
-          'ロボット': {'robot_depth': .9, 'robot_mix': .95, 'distortion': .2, 'bitcrush': .12},
-          'ラジオ': {'radio': .9, 'megaphone': .25, 'bitcrush': .1},
-          '小動物': {'pitch': 5, 'brightness': .7, 'vocal_tract': .55, 'chorus': .2},
-          '深海': {'pitch': -5, 'brightness': -.25, 'vocal_tract': -.55, 'bass': .75, 'reverb': .3},
-          '宇宙人': {'pitch': 3, 'vocal_tract': .6, 'robot_depth': .35, 'robot_mix': .5, 'chorus': .45, 'echo': .2},
-          '怪獣': {'pitch': -4, 'brightness': -.35, 'bass': .9, 'distortion': .45, 'reverb': .25},
-          '天使': {'pitch': 2, 'brightness': .4, 'vocal_tract': .25, 'chorus': .65, 'reverb': .55},
-        };
-        Widget effectGroup(int groupIndex) {
-          return Column(children: groups[groupIndex].map((item) {
-            final key = item.$1;
-            final value = settings[key]!;
-            final isPitch = key == 'pitch';
-            final display = isPitch ? value.toStringAsFixed(1) : (value * 100).round().toString();
-            final minText = isPitch ? item.$3.toStringAsFixed(1) : (item.$3 * 100).round().toString();
-            final maxText = isPitch ? item.$4.toStringAsFixed(1) : (item.$4 * 100).round().toString();
-            return Padding(
-              padding: const EdgeInsets.symmetric(vertical: 5),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(item.$2, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-                Row(children: [
-                  IconButton(visualDensity: VisualDensity.compact, onPressed: working || value <= item.$3 ? null : () => setLocal(() { settings[key] = (value - item.$5).clamp(item.$3, item.$4).toDouble(); settingsChanged = true; }), icon: const Icon(Icons.remove_circle_outline)),
-                  SizedBox(width: 76, child: TextFormField(
-                    key: ValueKey('$key-$value'),
-                    initialValue: display,
-                    textAlign: TextAlign.center,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
-                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
-                    decoration: const InputDecoration(isDense: true, contentPadding: EdgeInsets.symmetric(vertical: 5, horizontal: 3), border: OutlineInputBorder()),
-                    onFieldSubmitted: (raw) {
-                      final parsed = double.tryParse(raw.trim());
-                      if (parsed == null) return;
-                      final next = (isPitch ? parsed : parsed / 100).clamp(item.$3, item.$4).toDouble();
-                      setLocal(() { settings[key] = next; settingsChanged = true; });
-                    },
-                  )),
-                  IconButton(visualDensity: VisualDensity.compact, onPressed: working || value >= item.$4 ? null : () => setLocal(() { settings[key] = (value + item.$5).clamp(item.$3, item.$4).toDouble(); settingsChanged = true; }), icon: const Icon(Icons.add_circle_outline)),
-                  const Spacer(),
-                  Text('${isPitch ? 'st' : '%'}  $minText～$maxText', style: const TextStyle(fontSize: 10, color: Colors.white54)),
-                ]),
+        Widget effectGroup(int groupIndex) => Column(children: groups[groupIndex].map((item) {
+          final key = item.$1;
+          final value = settings[key] ?? 0;
+          final isPitch = item.$5;
+          final minV = item.$3;
+          final maxV = item.$4;
+          final display = isPitch ? '${value.toStringAsFixed(1)} st' : '${(value * 100).round()}%';
+          return Padding(
+            padding: const EdgeInsets.symmetric(vertical: 7),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Expanded(child: Text(item.$2, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold))),
+                Text(display, style: const TextStyle(fontSize: 12, color: Colors.cyanAccent, fontWeight: FontWeight.bold)),
               ]),
-            );
-          }).toList());
+              Slider(
+                value: value.clamp(minV, maxV).toDouble(), min: minV, max: maxV,
+                divisions: isPitch ? 48 : 100,
+                label: display,
+                onChanged: working ? null : (next) => setLocal(() {
+                  settings[key] = next;
+                  settingsChanged = true;
+                  selectedPreset = null;
+                }),
+              ),
+              if (minV < 0) const Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                Text('低い / 暗い', style: TextStyle(fontSize: 9, color: Colors.white54)),
+                Text('0', style: TextStyle(fontSize: 9, color: Colors.white54)),
+                Text('高い / 明るい', style: TextStyle(fontSize: 9, color: Colors.white54)),
+              ]),
+            ]),
+          );
+        }).toList());
+
+        Widget verticalTab(int index, String label) {
+          final selected = selectedTab == index;
+          return Expanded(child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 2),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(8),
+              onTap: working ? null : () => setLocal(() => selectedTab = index),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 130),
+                constraints: const BoxConstraints(minHeight: 88),
+                padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 3),
+                decoration: BoxDecoration(
+                  color: selected ? const Color(0xFF00AFC4) : const Color(0xFF29293A),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: selected ? Colors.cyanAccent : Colors.white24, width: selected ? 2 : 1),
+                ),
+                child: Center(child: Text(label.split('').join('\n'), textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 10, height: 1.05, fontWeight: FontWeight.bold,
+                    color: selected ? Colors.black : Colors.white))),
+              ),
+            ),
+          ));
         }
+
         return AlertDialog(
           backgroundColor: const Color(0xFF151522),
           title: const Text('音声加工'),
-          content: SizedBox(width: 430, child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          content: SizedBox(width: 440, child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
             Row(children: [
-              Expanded(child: OutlinedButton.icon(onPressed: working ? null : () async { try { await player.stop(); await player.setFilePath(originalPath); await player.play(); } catch (e) { _showBriefToast('原音を再生できませんでした: $e', seconds: 3); } }, icon: const Icon(Icons.hearing), label: const Text('原音を視聴'))),
-              const SizedBox(width: 8),
-              Expanded(child: OutlinedButton.icon(onPressed: working ? null : () async { final ok = await makeProcessed(setLocal); if (ok) { unawaited(player.play().catchError((e) => _showBriefToast('加工音を再生できませんでした: $e', seconds: 3))); } }, icon: const Icon(Icons.graphic_eq), label: Text(working ? '加工中…' : '加工音を視聴'))),
+              verticalTab(0, '基本'), verticalTab(1, '特殊'), verticalTab(2, '特殊2'),
+              verticalTab(3, 'プリセット'), verticalTab(4, 'プリセット2'),
             ]),
-            const SizedBox(height: 10),
-            Row(children: [
-              for (int i = 0; i < 4; i++) Expanded(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 1), child: ChoiceChip(label: SizedBox(width: double.infinity, child: Text(['基本', '特殊', '特殊2', 'プリセット'][i], textAlign: TextAlign.center, style: const TextStyle(fontSize: 11))), selected: selectedTab == i, onSelected: working ? null : (_) => setLocal(() => selectedTab = i)))),
-            ]),
-            const SizedBox(height: 6),
-            if (selectedTab < 3) effectGroup(selectedTab),
-            if (selectedTab == 3) Wrap(spacing: 8, runSpacing: 8, children: [
-              ...presets.entries.map((entry) => FilledButton.tonal(
-                onPressed: working ? null : () => setLocal(() {
-                  for (final key in keys) { settings[key] = entry.value[key] ?? 0; }
+            const SizedBox(height: 12),
+            if (selectedTab == 0) effectGroup(0),
+            if (selectedTab == 1) effectGroup(1),
+            if (selectedTab == 2) effectGroup(2),
+            if (selectedTab == 3) Wrap(spacing: 7, runSpacing: 7, children: presets.entries.map((entry) {
+              final selected = selectedPreset == entry.key;
+              return ChoiceChip(
+                label: Text(entry.key), selected: selected,
+                selectedColor: Colors.cyanAccent,
+                backgroundColor: const Color(0xFF29293A),
+                labelStyle: TextStyle(color: selected ? Colors.black : Colors.white, fontWeight: FontWeight.bold),
+                side: BorderSide(color: selected ? Colors.white : Colors.white24, width: selected ? 2 : 1),
+                onSelected: working ? null : (_) => setLocal(() {
+                  settings
+                    ..clear()
+                    ..addAll(entry.value);
+                  selectedPreset = entry.key;
                   settingsChanged = true;
                 }),
-                child: Text(entry.key),
-              )),
-              FilledButton.tonal(
-                onPressed: working || savedPreset == null ? null : () => setLocal(() {
-                  for (final key in keys) {
-                    final v = savedPreset![key];
-                    settings[key] = v is num ? v.toDouble() : 0;
+              );
+            }).toList()),
+            if (selectedTab == 4) Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Text(savedPresetName == null ? 'プリセット2：未保存' : 'プリセット2：$savedPresetName',
+                style: const TextStyle(color: Colors.cyanAccent, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 8),
+              FilledButton.tonalIcon(
+                onPressed: working || savedPresetName == null ? null : () async {
+                  try {
+                    final data = jsonDecode(await userPresetFile.readAsString()) as Map<String, dynamic>;
+                    final values = data['settings'] as Map<String, dynamic>;
+                    setLocal(() {
+                      for (final key in defaults.keys) {
+                        final v = values[key];
+                        settings[key] = v is num ? v.toDouble() : 0;
+                      }
+                      selectedPreset = 'プリセット2';
+                      settingsChanged = true;
+                    });
+                  } catch (e) { _showBriefToast('プリセット2を読み込めませんでした: $e'); }
+                },
+                icon: const Icon(Icons.download), label: const Text('プリセット2を呼び出す'),
+              ),
+              FilledButton.icon(
+                onPressed: working ? null : () async {
+                  final nameCtrl = TextEditingController(text: savedPresetName ?? 'マイプリセット');
+                  final name = await showDialog<String>(context: ctx, builder: (nameCtx) => AlertDialog(
+                    title: const Text('プリセット2に保存'),
+                    content: TextField(controller: nameCtrl, autofocus: true, maxLength: 24,
+                      decoration: const InputDecoration(labelText: 'プリセット名')),
+                    actions: [
+                      TextButton(onPressed: () => Navigator.pop(nameCtx), child: const Text('キャンセル')),
+                      FilledButton(onPressed: () => Navigator.pop(nameCtx, nameCtrl.text.trim()), child: const Text('保存')),
+                    ],
+                  ));
+                  final cleanName = name?.trim() ?? '';
+                  nameCtrl.dispose();
+                  if (cleanName.isEmpty) return;
+                  if (savedPresetName != null) {
+                    final overwrite = await showDialog<bool>(context: ctx, builder: (c) => AlertDialog(
+                      title: const Text('上書き確認'), content: Text('プリセット2「$savedPresetName」を上書きしますか？'),
+                      actions: [TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('戻る')),
+                        FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('上書き'))],
+                    ));
+                    if (overwrite != true) return;
                   }
-                  settingsChanged = true;
-                }),
-                child: Text(savedPreset?['name'] is String ? 'プリセット2：${savedPreset!['name']}' : 'プリセット2'),
+                  await userPresetFile.writeAsString(jsonEncode({'name': cleanName, 'settings': settings}));
+                  setLocal(() { savedPresetName = cleanName; selectedPreset = 'プリセット2'; });
+                  _showBriefToast('プリセット2に保存しました。');
+                },
+                icon: const Icon(Icons.save), label: const Text('現在の設定をプリセット2に保存'),
               ),
             ]),
-            if (outputPath != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(settingsChanged ? '設定が変更されています。試聴・適用時に加工します。' : '加工音を試聴できます。', style: const TextStyle(color: Colors.cyanAccent, fontSize: 11))),
+            const Divider(height: 20),
+            // Both audition controls deliberately sit immediately above the apply button.
+            Row(children: [
+              Expanded(child: OutlinedButton.icon(
+                onPressed: working ? null : () async {
+                  try { await player.stop(); await player.setFilePath(originalPath); await player.play(); }
+                  catch (e) { _showBriefToast('原音を再生できませんでした: $e', seconds: 3); }
+                }, icon: const Icon(Icons.hearing), label: const Text('原音を視聴'))),
+              const SizedBox(width: 7),
+              Expanded(child: OutlinedButton.icon(
+                onPressed: working ? null : () async {
+                  final ok = await makeProcessed(setLocal);
+                  if (ok) unawaited(player.play().catchError((e) => _showBriefToast('加工音を再生できませんでした: $e', seconds: 3)));
+                }, icon: const Icon(Icons.graphic_eq), label: Text(working ? '加工中…' : '加工音を視聴'))),
+            ]),
+            if (outputPath != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(
+              settingsChanged ? '設定変更あり：適用時に再加工します。' : '現在の加工音を試聴できます。',
+              style: const TextStyle(color: Colors.cyanAccent, fontSize: 11))),
           ]))),
           actions: [
             SizedBox(width: double.infinity, child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -3962,54 +4098,43 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                 onPressed: working ? null : () async {
                   final ok = outputPath != null && !settingsChanged ? true : await makeProcessed(setLocal);
                   if (ok && ctx.mounted) Navigator.pop(ctx, outputPath);
-                },
-                child: const Text('この加工音を使う'),
-              )),
-              const SizedBox(height: 6),
+                }, child: const Text('この加工音を使う'))),
               Row(children: [
-                Expanded(child: OutlinedButton(
+                Expanded(child: OutlinedButton.icon(
                   onPressed: working ? null : () async {
-                    final nameCtrl = TextEditingController(text: savedPreset?['name'] as String? ?? '');
-                    final name = await showDialog<String>(
-                      context: ctx,
-                      builder: (nameCtx) => AlertDialog(
-                        title: const Text('プリセット2を保存'),
-                        content: TextField(controller: nameCtrl, autofocus: true, maxLength: 24, decoration: const InputDecoration(labelText: 'プリセット名')),
-                        actions: [
-                          TextButton(onPressed: () => Navigator.pop(nameCtx), child: const Text('キャンセル')),
-                          FilledButton(onPressed: () => Navigator.pop(nameCtx, nameCtrl.text.trim()), child: const Text('保存')),
-                        ],
-                      ),
-                    );
+                    final nameCtrl = TextEditingController(text: savedPresetName ?? 'マイプリセット');
+                    final name = await showDialog<String>(context: ctx, builder: (nameCtx) => AlertDialog(
+                      title: const Text('プリセット保存'),
+                      content: TextField(controller: nameCtrl, autofocus: true, maxLength: 24,
+                        decoration: const InputDecoration(labelText: 'プリセット名')),
+                      actions: [
+                        TextButton(onPressed: () => Navigator.pop(nameCtx), child: const Text('キャンセル')),
+                        FilledButton(onPressed: () => Navigator.pop(nameCtx, nameCtrl.text.trim()), child: const Text('保存')),
+                      ],
+                    ));
+                    final cleanName = name?.trim() ?? '';
                     nameCtrl.dispose();
-                    if (name == null || name.trim().isEmpty || !ctx.mounted) return;
-                    if (savedPreset != null) {
-                      final overwrite = await showDialog<bool>(
-                        context: ctx,
-                        builder: (confirmCtx) => AlertDialog(
-                          title: const Text('上書き確認'),
-                          content: const Text('プリセット2の保存内容を上書きしますか？'),
-                          actions: [
-                            TextButton(onPressed: () => Navigator.pop(confirmCtx, false), child: const Text('戻る')),
-                            FilledButton(onPressed: () => Navigator.pop(confirmCtx, true), child: const Text('上書き')),
-                          ],
-                        ),
-                      );
-                      if (overwrite != true || !ctx.mounted) return;
+                    if (cleanName.isEmpty) return;
+                    if (savedPresetName != null) {
+                      final overwrite = await showDialog<bool>(context: ctx, builder: (c) => AlertDialog(
+                        title: const Text('上書き確認'),
+                        content: Text('プリセット2「$savedPresetName」を上書きしますか？'),
+                        actions: [
+                          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('戻る')),
+                          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('上書き')),
+                        ],
+                      ));
+                      if (overwrite != true) return;
                     }
-                    final payload = <String, dynamic>{'name': name.trim(), for (final key in keys) key: settings[key]};
-                    await prefs.setString(userPresetKey, jsonEncode(payload));
-                    savedPreset = payload;
-                    setLocal(() {});
-                    _showBriefToast('プリセット2に保存しました。', seconds: 2);
+                    await userPresetFile.writeAsString(jsonEncode({'name': cleanName, 'settings': settings}));
+                    setLocal(() { savedPresetName = cleanName; selectedPreset = 'プリセット2'; });
+                    _showBriefToast('プリセット2に保存しました。');
                   },
-                  child: const Text('プリセット保存'),
-                )),
+                  icon: const Icon(Icons.save), label: const Text('プリセット保存'))),
                 const SizedBox(width: 8),
                 Expanded(child: TextButton(
                   onPressed: working ? null : () => Navigator.pop(ctx),
-                  child: const Text('キャンセル'),
-                )),
+                  child: const Text('キャンセル'))),
               ]),
             ])),
           ],

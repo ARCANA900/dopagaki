@@ -76,6 +76,12 @@ String localizeUiText(AppLanguage language, String japanese) {
     'ダウンロード開始': {AppLanguage.en: 'Start Download', AppLanguage.zhHans: '开始下载', AppLanguage.zhHant: '開始下載'},
     'ダウンロード中断': {AppLanguage.en: 'Pause Download', AppLanguage.zhHans: '中断下载', AppLanguage.zhHant: '中斷下載'},
     '再試行': {AppLanguage.en: 'Retry', AppLanguage.zhHans: '重试', AppLanguage.zhHant: '重試'},
+    '新規保存': {AppLanguage.en: 'Save New', AppLanguage.zhHans: '新建保存', AppLanguage.zhHant: '新增儲存'},
+    '呼び出す': {AppLanguage.en: 'Load', AppLanguage.zhHans: '载入', AppLanguage.zhHant: '載入'},
+    '削除確認': {AppLanguage.en: 'Confirm Deletion', AppLanguage.zhHans: '确认删除', AppLanguage.zhHant: '確認刪除'},
+    '保存したプリセットはありません。': {AppLanguage.en: 'No saved presets.', AppLanguage.zhHans: '没有已保存的预设。', AppLanguage.zhHant: '沒有已儲存的預設。'},
+    '簡易2に保存できるプリセットは最大12個です。': {AppLanguage.en: 'You can save up to 12 presets in Quick 2.', AppLanguage.zhHans: '简易2最多可保存12个预设。', AppLanguage.zhHant: '簡易2最多可儲存12個預設。'},
+    'ダウンロード中断・保存済みデータから再開できます': {AppLanguage.en: 'Download interrupted. You can resume from saved data.', AppLanguage.zhHans: '下载已中断。可以从已保存的数据继续。', AppLanguage.zhHant: '下載已中斷。可以從已儲存的資料繼續。'},
     '映像': {AppLanguage.en: 'Video', AppLanguage.zhHans: '影像', AppLanguage.zhHant: '影像'},
     'このコンサートに音声ボタンがありません。': {AppLanguage.en: 'This concert has no audio buttons.', AppLanguage.zhHans: '此演唱会没有音频按钮。', AppLanguage.zhHant: '此演唱會沒有音訊按鈕。'},
     'OK': {AppLanguage.en: 'OK', AppLanguage.zhHans: '确定', AppLanguage.zhHant: '確定'},
@@ -158,8 +164,7 @@ String localizeUiText(AppLanguage language, String japanese) {
       'DJモード': {AppLanguage.en: 'DJ Mode', AppLanguage.zhHans: 'DJ模式', AppLanguage.zhHant: 'DJ模式'},
       'マイボイス': {AppLanguage.en: 'My Voice', AppLanguage.zhHans: '我的声音', AppLanguage.zhHant: '我的聲音'},
       'コンサート': {AppLanguage.en: 'Concert', AppLanguage.zhHans: '演唱会', AppLanguage.zhHant: '演唱會'},
-      '枚（入場時1枚消費・期限3日）': {AppLanguage.en: ' (1 ticket to enter, valid for 3 days)', AppLanguage.zhHans: '张（入场消耗1张，有效期3天）', AppLanguage.zhHant: '張（入場消耗1張，有效期3天）'},
-      '枚（期限なし・入場後72時間）': {AppLanguage.en: ' (no expiry; 72 hours after entry)', AppLanguage.zhHans: '张（无期限，入场后72小时）', AppLanguage.zhHant: '張（無期限，入場後72小時）'},
+      '枚（コンサートは入場後72時間で期限が切れます）': {AppLanguage.en: ' (concert access expires 72 hours after entry)', AppLanguage.zhHans: '张（入场后72小时演唱会入场期限届满）', AppLanguage.zhHant: '張（入場後72小時演唱會入場期限屆滿）'},
       '録音': {AppLanguage.en: 'Record', AppLanguage.zhHans: '录音', AppLanguage.zhHant: '錄音'},
       '音声': {AppLanguage.en: 'Audio', AppLanguage.zhHans: '音频', AppLanguage.zhHant: '音訊'},
       '加工音': {AppLanguage.en: 'Processed Audio', AppLanguage.zhHans: '处理音频', AppLanguage.zhHant: '處理音訊'},
@@ -444,7 +449,7 @@ const List<GuideRuleItem> kGuideRules = [
     body:
         '1. コンサートへの入場\n'
         '・チケット売り場から広告でチケットを入手し、開催中のコンサートを選びます。\n'
-        '・チケットは有効期限3日間で、コンサート入場時に1枚消費します。\n\n'
+        '・チケットに有効期限はありません。コンサートへの入場時に必要枚数を消費します。\n\n'
         '2. コンサートデータのダウンロード\n'
         '・コンサートごとのZIPデータをダウンロードすると、専用背景・ステージ映像・楽曲ボタンが利用できます。\n'
         '・通信が中断した場合は、完了済みのデータを残して続きから再開できます。\n\n'
@@ -4052,6 +4057,8 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     int selectedTab = 0;
     String? selectedPreset;
     String? savedPresetName;
+    final List<Map<String, dynamic>> savedVoicePresets = <Map<String, dynamic>>[];
+    int? selectedSavedPresetIndex;
     final dir = await getApplicationDocumentsDirectory();
     final outDir = Directory('${dir.path}/my_voice');
     if (!await outDir.exists()) await outDir.create(recursive: true);
@@ -4071,9 +4078,52 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     try {
       if (await userPresetFile.exists()) {
         final data = jsonDecode(await userPresetFile.readAsString()) as Map<String, dynamic>;
-        savedPresetName = data['name'] as String?;
+        final rawPresets = data['presets'];
+        if (rawPresets is List) {
+          for (final item in rawPresets) {
+            if (item is Map) savedVoicePresets.add(Map<String, dynamic>.from(item));
+          }
+        } else if (data['settings'] is Map) {
+          // 旧形式（1件保存）を新しい複数プリセット形式へ移行。
+          savedVoicePresets.add({'id': 'legacy', 'name': data['name'] ?? 'マイプリセット', 'settings': data['settings']});
+        }
+        if (savedVoicePresets.isNotEmpty) {
+          savedPresetName = savedVoicePresets.first['name'] as String?;
+          selectedSavedPresetIndex = 0;
+        }
       }
     } catch (_) {}
+
+    Future<void> persistVoicePresets() async {
+      await userPresetFile.writeAsString(jsonEncode({'presets': savedVoicePresets}));
+    }
+
+    Future<void> saveVoicePreset(StateSetter setLocal) async {
+      if (savedVoicePresets.length >= 12) {
+        _showBriefToast(_tx('簡易2に保存できるプリセットは最大12個です。'), seconds: 2);
+        return;
+      }
+      final nameCtrl = TextEditingController(text: 'マイプリセット${savedVoicePresets.length + 1}');
+      final name = await showDialog<String>(context: context, builder: (nameCtx) => AlertDialog(
+        title: Text(_tx('簡易2に保存')),
+        content: TextField(controller: nameCtrl, autofocus: true, maxLength: 24, decoration: InputDecoration(labelText: _tx('プリセット名'))),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(nameCtx), child: Text(_tx('キャンセル'))),
+          FilledButton(onPressed: () => Navigator.pop(nameCtx, nameCtrl.text.trim()), child: Text(_tx('保存'))),
+        ],
+      ));
+      final cleanName = name?.trim() ?? '';
+      nameCtrl.dispose();
+      if (cleanName.isEmpty) return;
+      savedVoicePresets.add({'id': DateTime.now().microsecondsSinceEpoch.toString(), 'name': cleanName, 'settings': Map<String, double>.from(settings)});
+      await persistVoicePresets();
+      setLocal(() {
+        selectedSavedPresetIndex = savedVoicePresets.length - 1;
+        savedPresetName = cleanName;
+        selectedPreset = '簡易2';
+      });
+      _showBriefToast(_tx('簡易2に保存しました。'));
+    }
 
     Future<bool> makeProcessed(StateSetter setLocal) async {
       if (working) return false;
@@ -4229,55 +4279,58 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                         );
                       }).toList()),
                       if (selectedTab == 4) Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                        Text('${_tx('簡易2')}：${savedPresetName ?? _tx('未保存')}',
-                          style: const TextStyle(color: Colors.cyanAccent, fontWeight: FontWeight.bold)),
+                        Row(children: [
+                          Expanded(child: Text('${_tx('簡易2')}：${savedVoicePresets.length}/12', style: const TextStyle(color: Colors.cyanAccent, fontWeight: FontWeight.bold))),
+                          FilledButton.tonalIcon(
+                            onPressed: working || savedVoicePresets.length >= 12 ? null : () => saveVoicePreset(setLocal),
+                            icon: const Icon(Icons.add, size: 17), label: Text(_tx('新規保存')),
+                          ),
+                        ]),
                         const SizedBox(height: 8),
-                        FilledButton.tonalIcon(
-                          onPressed: working || savedPresetName == null ? null : () async {
-                            try {
-                              final data = jsonDecode(await userPresetFile.readAsString()) as Map<String, dynamic>;
-                              final values = data['settings'] as Map<String, dynamic>;
-                              setLocal(() {
-                                for (final key in defaults.keys) {
-                                  final v = values[key];
-                                  settings[key] = v is num ? v.toDouble() : 0;
-                                }
-                                selectedPreset = '簡易2';
-                                settingsChanged = true;
-                              });
-                            } catch (e) { _showBriefToast(_tx('簡易2を読み込めませんでした: $e')); }
-                          },
-                          icon: const Icon(Icons.download), label: Text(_tx('簡易2を呼び出す')),
-                        ),
-                        FilledButton.icon(
-                          onPressed: working ? null : () async {
-                            final nameCtrl = TextEditingController(text: savedPresetName ?? 'マイプリセット');
-                            final name = await showDialog<String>(context: ctx, builder: (nameCtx) => AlertDialog(
-                              title: Text(_tx('簡易2に保存')),
-                              content: TextField(controller: nameCtrl, autofocus: true, maxLength: 24,
-                                decoration: InputDecoration(labelText: _tx('プリセット名'))),
-                              actions: [
-                                TextButton(onPressed: () => Navigator.pop(nameCtx), child: Text(_tx('キャンセル'))),
-                                FilledButton(onPressed: () => Navigator.pop(nameCtx, nameCtrl.text.trim()), child: Text(_tx('保存'))),
-                              ],
-                            ));
-                            final cleanName = name?.trim() ?? '';
-                            nameCtrl.dispose();
-                            if (cleanName.isEmpty) return;
-                            if (savedPresetName != null) {
-                              final overwrite = await showDialog<bool>(context: ctx, builder: (c) => AlertDialog(
-                                title: Text(_tx('上書き確認')), content: Text(_tx('簡易2「$savedPresetName」を上書きしますか？')),
-                                actions: [TextButton(onPressed: () => Navigator.pop(c, false), child: Text(_tx('戻る'))),
-                                  FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(_tx('上書き')))],
-                              ));
-                              if (overwrite != true) return;
-                            }
-                            await userPresetFile.writeAsString(jsonEncode({'name': cleanName, 'settings': settings}));
-                            setLocal(() { savedPresetName = cleanName; selectedPreset = '簡易2'; });
-                            _showBriefToast(_tx('簡易2に保存しました。'));
-                          },
-                          icon: const Icon(Icons.save), label: Text(_tx('現在の設定を簡易2に保存')),
-                        ),
+                        if (savedVoicePresets.isEmpty)
+                          Padding(padding: const EdgeInsets.all(12), child: Text(_tx('保存したプリセットはありません。'), style: const TextStyle(color: Colors.white60)))
+                        else
+                          ...savedVoicePresets.asMap().entries.map((slot) {
+                            final index = slot.key;
+                            final preset = slot.value;
+                            final isSelected = selectedSavedPresetIndex == index;
+                            final presetName = preset['name']?.toString() ?? 'プリセット${index + 1}';
+                            return Card(
+                              color: isSelected ? const Color(0xFF17333B) : const Color(0xFF242433),
+                              margin: const EdgeInsets.only(bottom: 6),
+                              child: ListTile(
+                                dense: true,
+                                title: Text(presetName, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
+                                leading: Text('${index + 1}', style: const TextStyle(color: Colors.cyanAccent)),
+                                trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                                  IconButton(
+                                    tooltip: _tx('呼び出す'), icon: const Icon(Icons.download, color: Colors.cyanAccent, size: 20),
+                                    onPressed: working ? null : () {
+                                      final values = Map<String, dynamic>.from(preset['settings'] as Map? ?? {});
+                                      setLocal(() {
+                                        for (final key in defaults.keys) { final v = values[key]; settings[key] = v is num ? v.toDouble() : 0; }
+                                        selectedSavedPresetIndex = index; savedPresetName = presetName; selectedPreset = '簡易2'; settingsChanged = true;
+                                      });
+                                    },
+                                  ),
+                                  IconButton(
+                                    tooltip: _tx('削除'), icon: const Icon(Icons.delete_outline, color: Colors.redAccent, size: 20),
+                                    onPressed: working ? null : () async {
+                                      final yes = await showDialog<bool>(context: ctx, builder: (dCtx) => AlertDialog(
+                                        title: Text(_tx('削除確認')), content: Text(_tx('「$presetName」を削除しますか？')),
+                                        actions: [TextButton(onPressed: () => Navigator.pop(dCtx, false), child: Text(_tx('キャンセル'))), FilledButton(onPressed: () => Navigator.pop(dCtx, true), child: Text(_tx('削除')))],
+                                      ));
+                                      if (yes != true) return;
+                                      savedVoicePresets.removeAt(index);
+                                      await persistVoicePresets();
+                                      setLocal(() { selectedSavedPresetIndex = null; savedPresetName = null; });
+                                    },
+                                  ),
+                                ]),
+                                onTap: () => setLocal(() { selectedSavedPresetIndex = index; savedPresetName = presetName; }),
+                              ),
+                            );
+                          }),
                       ]),
                     ]),
                   ),
@@ -4313,37 +4366,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                   if (ok && ctx.mounted) Navigator.pop(ctx, outputPath);
                 }, child: Text(_tx('この加工音を使う')))),
               Row(children: [
-                Expanded(child: OutlinedButton.icon(
-                  onPressed: working ? null : () async {
-                    final nameCtrl = TextEditingController(text: savedPresetName ?? 'マイプリセット');
-                    final name = await showDialog<String>(context: ctx, builder: (nameCtx) => AlertDialog(
-                      title: Text(_tx('プリセット保存')),
-                      content: TextField(controller: nameCtrl, autofocus: true, maxLength: 24,
-                        decoration: InputDecoration(labelText: _tx('プリセット名'))),
-                      actions: [
-                        TextButton(onPressed: () => Navigator.pop(nameCtx), child: Text(_tx('キャンセル'))),
-                        FilledButton(onPressed: () => Navigator.pop(nameCtx, nameCtrl.text.trim()), child: Text(_tx('保存'))),
-                      ],
-                    ));
-                    final cleanName = name?.trim() ?? '';
-                    nameCtrl.dispose();
-                    if (cleanName.isEmpty) return;
-                    if (savedPresetName != null) {
-                      final overwrite = await showDialog<bool>(context: ctx, builder: (c) => AlertDialog(
-                        title: Text(_tx('上書き確認')),
-                        content: Text(_tx('簡易2「$savedPresetName」を上書きしますか？')),
-                        actions: [
-                          TextButton(onPressed: () => Navigator.pop(c, false), child: Text(_tx('戻る'))),
-                          FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(_tx('上書き'))),
-                        ],
-                      ));
-                      if (overwrite != true) return;
-                    }
-                    await userPresetFile.writeAsString(jsonEncode({'name': cleanName, 'settings': settings}));
-                    setLocal(() { savedPresetName = cleanName; selectedPreset = '簡易2'; });
-                    _showBriefToast(_tx('簡易2に保存しました。'));
-                  },
-                  icon: const Icon(Icons.save), label: Text(_tx('プリセット保存')))),
                 const SizedBox(width: 8),
                 Expanded(child: TextButton(
                   onPressed: working ? null : () => Navigator.pop(ctx),
@@ -5659,7 +5681,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
         child: StatefulBuilder(
           builder: (sCtx, setLocal) {
             final tickets = controller.validConcertTicketCount;
-            final expiry = controller.nearestConcertTicketExpiry;
             final packs = controller.concertPacks.values.toList();
 
             return AlertDialog(
@@ -5695,22 +5716,13 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(_tx('所持チケット: $tickets枚（入場時1枚消費・期限3日）'),
+                          Text(_tx('所持チケット: $tickets枚（コンサートは入場後72時間で期限が切れます）'),
                             style: const TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.bold,
                               color: Color(0xFF00F0FF),
                             ),
                           ),
-                          if (expiry != null) ...[
-                            const SizedBox(height: 3),
-                            Text('${_tx('最短期限')}: ${expiry.month}/${expiry.day} ${expiry.hour.toString().padLeft(2, '0')}:${expiry.minute.toString().padLeft(2, '0')}',
-                              style: const TextStyle(
-                                fontSize: 11,
-                                color: Colors.white60,
-                              ),
-                            ),
-                          ],
                           const SizedBox(height: 8),
                           SizedBox(
                             width: double.infinity,
@@ -5855,7 +5867,8 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       return;
     }
 
-    if (controller.validConcertTicketCount <= 0) {
+    final requiredTickets = max<int>(1, pack.ticketCost);
+    if (controller.validConcertTicketCount < requiredTickets) {
       _showBriefToast(_tx('チケットがありません。広告から入手してください'), seconds: 2);
       await _openConcertTicketBoothAndSelectDialog();
       return;
@@ -5937,45 +5950,32 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       );
       if (confirmed != true || !mounted) return;
 
-      bool ok = await _downloadConcertWithProgress(pack.zipFileName);
-      while (!ok && mounted) {
-        final retry = await showDialog<bool>(
-          context: context,
-          barrierDismissible: false,
-          builder: (rCtx) => PopScope(
-            canPop: false,
-            child: AlertDialog(
-              backgroundColor: const Color(0xFF151522),
-              title: Text(_tx('ダウンロード中断')),
-              content: Text(_tx('通信が不安定なため完了できませんでした（進捗: ${(controller.concertPacks[pack.concertId]?.progressRatio ?? 0) * 100 ~/ 1}%）。保存済みデータから再開を試みます（サーバー側の対応が必要です）。'),
-                style: const TextStyle(fontSize: 13, height: 1.5),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.of(rCtx).pop(false),
-                  child: Text(_tx('中断')),
-                ),
-                FilledButton(
-                  onPressed: () => Navigator.of(rCtx).pop(true),
-                  child: Text(_tx('再試行')),
-                ),
-              ],
-            ),
-          ),
-        );
-        if (retry != true || !mounted) return;
-        ok = await _downloadConcertWithProgress(pack.zipFileName);
+      final reserved = await controller.reserveConcertTickets(pack.zipFileName, requiredTickets);
+      if (!reserved) {
+        _showBriefToast(_tx('チケットが足りません（必要: $requiredTickets枚）'), seconds: 2);
+        return;
       }
+      final ok = await _downloadConcertWithProgress(pack.zipFileName);
+      if (!ok) {
+        await controller.refundReservedConcertTickets(pack.zipFileName);
+        if (mounted) _showBriefToast(_tx('ダウンロードを中断しました。保存済みデータから再開できます。チケットは返却しました。'), seconds: 3);
+        return;
+      }
+      await controller.commitConcertTickets(pack.zipFileName);
+      await controller.activateConcertSession(pack.concertId, hours: 72);
+    } else {
+      final reserved = await controller.reserveConcertTickets(pack.zipFileName, requiredTickets);
+      if (!reserved) {
+        _showBriefToast(_tx('チケットが足りません（必要: $requiredTickets枚）'), seconds: 2);
+        return;
+      }
+      await controller.commitConcertTickets(pack.zipFileName);
+      await controller.activateConcertSession(pack.concertId, hours: 72);
     }
 
-    final consumed = await controller.consumeOneConcertTicket();
-    if (!consumed) {
-      _showBriefToast(_tx('チケット消費に失敗しました'), seconds: 2);
-      return;
-    }
     await controller.selectConcertTab(pack.concertId);
     if (mounted) {
-      _showBriefToast(_tx('${pack.tabName} に入場しました（チケット1枚消費）'), seconds: 2);
+      _showBriefToast(_tx('${pack.tabName} に入場しました（チケット$requiredTickets枚消費）'), seconds: 2);
     }
   }
 
@@ -6001,42 +6001,31 @@ class _MuseumHomePageState extends State<MuseumHomePage>
   }
 
   Future<bool> _downloadConcertWithProgress(String zipFileName) async {
-    final downloadFuture = controller.downloadAndUnpackZipConcert(zipFileName);
-    if (!mounted) return downloadFuture;
-    final dialogFuture = showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (dialogContext) => AnimatedBuilder(
-        animation: controller,
-        builder: (context, _) {
-          final received = controller.concertDownloadBytes(zipFileName);
-          final total = controller.concertDisplaySizeBytes(zipFileName);
-          final ratio = total > 0 ? (received / total).clamp(0.0, 1.0).toDouble() : 0.0;
-          return AlertDialog(
-            backgroundColor: const Color(0xFF151522),
-            title: Text(_tx('コンサートデータをダウンロード中')),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(total > 0
-                    ? '${_formatMegabytes(received)} / ${_formatMegabytes(total)}'
-                    : '${_formatMegabytes(received)} ダウンロード済み'),
-                const SizedBox(height: 12),
-                LinearProgressIndicator(value: total > 0 ? ratio : null),
-                const SizedBox(height: 8),
-                Text(_tx('サーバーが対応している場合、保存済みデータの続きから再開します。'),
-                    style: const TextStyle(fontSize: 11, color: Colors.white60)),
-              ],
-            ),
-          );
-        },
-      ),
-    );
-    final ok = await downloadFuture;
-    if (mounted) Navigator.of(context, rootNavigator: true).pop();
-    await dialogFuture;
-    return ok;
+    // ダウンロード専用の前面ダイアログは表示せず、一覧行の進捗だけを更新する。
+    return controller.downloadAndUnpackZipConcert(zipFileName);
+  }
+
+  Future<void> _retryConcertDownload(String zipFileName) async {
+    final cost = MuseumController.parseTicketCostFromName(zipFileName);
+    if (controller.validConcertTicketCount < cost) {
+      _showBriefToast(_tx('チケットが足りません（必要: $cost枚）。広告から入手してください。'), seconds: 2);
+      return;
+    }
+    final reserved = await controller.reserveConcertTickets(zipFileName, cost);
+    if (!reserved) {
+      _showBriefToast(_tx('チケットが足りません（必要: $cost枚）'), seconds: 2);
+      return;
+    }
+    final ok = await _downloadConcertWithProgress(zipFileName);
+    if (!ok) {
+      await controller.refundReservedConcertTickets(zipFileName);
+      if (mounted) _showBriefToast(_tx('ダウンロードを中断しました。保存済みデータから再開できます。チケットは返却しました。'), seconds: 3);
+      return;
+    }
+    await controller.commitConcertTickets(zipFileName);
+    final concertId = 'concert_${zipFileName.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_')}';
+    await controller.activateConcertSession(concertId, hours: 72);
+    if (mounted) _showBriefToast(_tx('${MuseumController.zipToConcertTitle(zipFileName)} に入場しました（72時間カウント開始）'), seconds: 2);
   }
 
   Future<void> _confirmAndDownloadConcertZip(String zipFileName) async {
@@ -6098,7 +6087,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       await controller.refundReservedConcertTickets(zipFileName);
       if (mounted) {
         _showBriefToast(
-          controller.concertErrorMessage ?? 'ダウンロードに失敗しました（チケット返却済）',
+          _tx('ダウンロードを中断しました。保存済みデータから再開できます。チケットは返却しました。'),
           seconds: 3,
         );
       }
@@ -6116,7 +6105,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
   Widget _buildConcertModeContent() {
     if (controller.isTicketBoothSelected) {
       final tickets = controller.validConcertTicketCount;
-      final expiry = controller.nearestConcertTicketExpiry;
       final zips = controller.remoteZipNames;
 
       return ListView(
@@ -6134,19 +6122,13 @@ class _MuseumHomePageState extends State<MuseumHomePage>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(_tx('所持チケット: $tickets枚（期限なし・入場後72時間）'),
+                Text(_tx('所持チケット: $tickets枚（コンサートは入場後72時間で期限が切れます）'),
                   style: const TextStyle(
                     fontSize: 13.5,
                     fontWeight: FontWeight.bold,
                     color: Color(0xFF00F0FF),
                   ),
                 ),
-                if (expiry != null) ...[
-                  const SizedBox(height: 3),
-                  Text('${_tx('最短期限')}: ${expiry.month}/${expiry.day} ${expiry.hour.toString().padLeft(2, '0')}:${expiry.minute.toString().padLeft(2, '0')}',
-                    style: const TextStyle(fontSize: 11, color: Colors.white60),
-                  ),
-                ],
                 const SizedBox(height: 8),
                 SizedBox(
                   width: double.infinity,
@@ -6160,7 +6142,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                         onCompleted: () async {
                           await controller.grantConcertTicketFromAd();
                           if (mounted) {
-                            _showBriefToast(_tx('チケットを1枚入手しました（期限3日）'), seconds: 2);
+                            _showBriefToast(_tx('チケットを1枚入手しました'), seconds: 2);
                           }
                         },
                       );
@@ -6200,14 +6182,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
               padding: EdgeInsets.symmetric(vertical: 24),
               child: Center(child: CircularProgressIndicator()),
             )
-          else if (controller.concertErrorMessage != null)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 10),
-              child: Text(
-                controller.concertErrorMessage!,
-                style: const TextStyle(color: Colors.redAccent, fontSize: 12.5),
-              ),
-            )
           else if (zips.isEmpty)
             Padding(
               padding: EdgeInsets.symmetric(vertical: 14),
@@ -6223,65 +6197,54 @@ class _MuseumHomePageState extends State<MuseumHomePage>
               final alreadyEntered = controller.isConcertAlreadyEntered(zipName);
               final progress = controller.concertDownloadProgress(zipName);
               final downloadedBytes = controller.concertDownloadBytes(zipName);
-              final isDownloading = downloadedBytes > 0 && progress < 1.0;
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: TextButton(
-                  style: TextButton.styleFrom(
-                    alignment: Alignment.centerLeft,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 12,
-                    ),
-                    backgroundColor: const Color(0xFF151522),
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                      side: BorderSide(
-                        color: alreadyEntered
-                            ? const Color(0xFF00F0FF).withOpacity(0.5)
-                            : Colors.white24,
-                      ),
-                    ),
-                  ),
-                  onPressed: (alreadyEntered || isDownloading)
-                      ? null
-                      : () => _confirmAndDownloadConcertZip(zipName),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              alreadyEntered ? '$title (入場中)' : title,
-                              style: const TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              isDownloading
-                                  ? 'ダウンロード中 ${_formatMegabytes(downloadedBytes)} / ${sizeBytes > 0 ? _formatMegabytes(sizeBytes) : "容量取得中"}'
-                                  : 'チケット$cost枚消費  ${sizeBytes > 0 ? _formatBytes(sizeBytes) : "容量はダウンロード時に表示"}',
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                color: isDownloading
-                                    ? const Color(0xFFFFD54F)
-                                    : const Color(0xFF00F0FF),
-                              ),
-                            ),
-                          ],
+              final isFailed = controller.isConcertDownloadFailed(zipName);
+              final isDownloading = downloadedBytes > 0 && progress < 1.0 && !isFailed;
+              return Container(
+                margin: const EdgeInsets.only(bottom: 8),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF151522),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: alreadyEntered ? const Color(0xFF00F0FF).withOpacity(0.5) : Colors.white24),
+                ),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                child: Row(
+                  children: [
+                    if (isFailed) ...[
+                      SizedBox(
+                        width: 82,
+                        child: FilledButton.tonal(
+                          onPressed: () => _retryConcertDownload(zipName),
+                          child: Text(_tx('再試行'), style: const TextStyle(fontSize: 11)),
                         ),
                       ),
-                      if (!alreadyEntered)
-                        const Icon(
-                          Icons.chevron_right,
-                          color: Color(0xFF00F0FF),
-                        ),
+                      const SizedBox(width: 8),
                     ],
-                  ),
+                    Expanded(
+                      child: InkWell(
+                        onTap: (alreadyEntered || isDownloading || isFailed) ? null : () => _confirmAndDownloadConcertZip(zipName),
+                        borderRadius: BorderRadius.circular(8),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 5),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(alreadyEntered ? '$title (入場中)' : title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+                              const SizedBox(height: 2),
+                              Text(
+                                isFailed
+                                    ? 'ダウンロード中断・保存済みデータから再開できます'
+                                    : isDownloading
+                                        ? 'ダウンロード中 ${_formatMegabytes(downloadedBytes)} / ${sizeBytes > 0 ? _formatMegabytes(sizeBytes) : "容量取得中"}'
+                                        : 'チケット$cost枚消費  ${sizeBytes > 0 ? _formatBytes(sizeBytes) : "容量はダウンロード時に表示"}',
+                                style: TextStyle(fontSize: 11.5, color: (isDownloading || isFailed) ? const Color(0xFFFFD54F) : const Color(0xFF00F0FF)),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    if (!alreadyEntered && !isFailed) const Icon(Icons.chevron_right, color: Color(0xFF00F0FF)),
+                  ],
                 ),
               );
             }),

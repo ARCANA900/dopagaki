@@ -226,7 +226,7 @@ class ConcertTicketEntry {
     required this.expiresAtEpochMs,
   });
 
-  bool isValidAt(int nowMs) => expiresAtEpochMs > nowMs;
+  bool isValidAt(int nowMs) => true;
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -645,8 +645,10 @@ class MuseumController extends ChangeNotifier {
   final Map<String, int> _remoteZipSizes = {};
   final Map<String, double> _concertDownloadProgress = {};
   final Map<String, int> _concertDownloadBytes = {};
+  final Set<String> _concertDownloadFailed = <String>{};
   double concertDownloadProgress(String zipName) => _concertDownloadProgress[zipName] ?? 0.0;
   int concertDownloadBytes(String zipName) => _concertDownloadBytes[zipName] ?? 0;
+  bool isConcertDownloadFailed(String zipName) => _concertDownloadFailed.contains(zipName);
   int concertDisplaySizeBytes(String zipName) =>
       parseSizeBytesFromName(zipName) > 0 ? parseSizeBytesFromName(zipName) : remoteZipSizeBytes(zipName);
   bool _isLoadingRemoteConcerts = false;
@@ -1295,9 +1297,8 @@ class MuseumController extends ChangeNotifier {
         if (savedReserved > 0) {
           // 未完了の仮押さえ分を返却
           final now = DateTime.now().millisecondsSinceEpoch;
-          const threeDaysMs = 3 * 24 * 60 * 60 * 1000;
           for (int i = 0; i < savedReserved; i++) {
-            _concertTickets.add(ConcertTicketEntry(id: 'refund_${now}_$i', expiresAtEpochMs: now + threeDaysMs));
+            _concertTickets.add(ConcertTicketEntry(id: 'refund_${now}_$i', expiresAtEpochMs: 0x7fffffffffffffff));
           }
           _reservedTickets = 0;
         }
@@ -1442,11 +1443,10 @@ class MuseumController extends ChangeNotifier {
   Future<void> grantConcertTicketFromAd() async {
     await _cleanupExpiredConcertTickets();
     final now = DateTime.now().millisecondsSinceEpoch;
-    const threeDaysMs = 3 * 24 * 60 * 60 * 1000;
     _concertTickets.add(
       ConcertTicketEntry(
         id: 'ticket_${now}_${_rng.nextInt(9999)}',
-        expiresAtEpochMs: now + threeDaysMs,
+        expiresAtEpochMs: 0x7fffffffffffffff,
       ),
     );
     notifyListeners();
@@ -1482,9 +1482,8 @@ class MuseumController extends ChangeNotifier {
     final refundCount = _reservedTickets;
     _reservedTickets = 0;
     final now = DateTime.now().millisecondsSinceEpoch;
-    const threeDaysMs = 3 * 24 * 60 * 60 * 1000;
     for (int i = 0; i < refundCount; i++) {
-      _concertTickets.add(ConcertTicketEntry(id: 'refund_${now}_$i', expiresAtEpochMs: now + threeDaysMs));
+      _concertTickets.add(ConcertTicketEntry(id: 'refund_${now}_$i', expiresAtEpochMs: 0x7fffffffffffffff));
     }
     notifyListeners();
     await _saveState();
@@ -1609,6 +1608,7 @@ class MuseumController extends ChangeNotifier {
         'concert_${zipFileName.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_')}';
     final tabName = zipToConcertTitle(zipFileName);
     _concertErrorMessage = null;
+    _concertDownloadFailed.remove(zipFileName);
     final taggedSize = parseSizeBytesFromName(zipFileName);
     if (taggedSize > 0) _remoteZipSizes[zipFileName] = taggedSize;
 
@@ -1764,6 +1764,7 @@ class MuseumController extends ChangeNotifier {
       _concertStageIndex = 0;
       _concertDownloadBytes[zipFileName] = downloadedBytes;
       _concertDownloadProgress[zipFileName] = 1.0;
+      _concertDownloadFailed.remove(zipFileName);
       _remoteZipSizes[zipFileName] = downloadedBytes;
       notifyListeners();
       await _saveState();
@@ -1776,7 +1777,8 @@ class MuseumController extends ChangeNotifier {
       _concertDownloadProgress[zipFileName] = totalBytes > 0
           ? (partialBytes / totalBytes).clamp(0.0, 0.999).toDouble()
           : 0.0;
-      _concertErrorMessage = 'ダウンロードを中断しました。保存済みデータから再開できます: $e';
+      _concertDownloadFailed.add(zipFileName);
+      _concertErrorMessage = 'ダウンロードを中断しました。保存済みデータから再開できます。';
       notifyListeners();
       await _saveState();
       return false;

@@ -11,6 +11,200 @@ import 'background_audio_service.dart';
 import 'museum_controller.dart';
 import 'voice_effects.dart';
 
+String localizeUiText(AppLanguage language, String japanese) {
+  const translations = <String, Map<AppLanguage, String>>{
+    '音声加工': {AppLanguage.en: 'Voice Effects', AppLanguage.zhHans: '声音处理', AppLanguage.zhHant: '聲音處理'},
+    '基本': {AppLanguage.en: 'Basic', AppLanguage.zhHans: '基本', AppLanguage.zhHant: '基本'},
+    '特殊': {AppLanguage.en: 'Special', AppLanguage.zhHans: '特殊', AppLanguage.zhHant: '特殊'},
+    '特殊2': {AppLanguage.en: 'Special 2', AppLanguage.zhHans: '特殊2', AppLanguage.zhHant: '特殊2'},
+    '簡易': {AppLanguage.en: 'Quick', AppLanguage.zhHans: '简易', AppLanguage.zhHant: '簡易'},
+    '簡易2': {AppLanguage.en: 'Quick 2', AppLanguage.zhHans: '简易2', AppLanguage.zhHant: '簡易2'},
+    '簡易2に保存': {AppLanguage.en: 'Save to Quick 2', AppLanguage.zhHans: '保存到简易2', AppLanguage.zhHant: '儲存至簡易2'},
+    '簡易2を呼び出す': {AppLanguage.en: 'Load Quick 2', AppLanguage.zhHans: '载入简易2', AppLanguage.zhHant: '載入簡易2'},
+    '現在の設定を簡易2に保存': {AppLanguage.en: 'Save Current Settings to Quick 2', AppLanguage.zhHans: '将当前设置保存到简易2', AppLanguage.zhHant: '將目前設定儲存至簡易2'},
+    '未保存': {AppLanguage.en: 'Not Saved', AppLanguage.zhHans: '未保存', AppLanguage.zhHant: '未儲存'},
+    '録音中': {AppLanguage.en: 'Recording', AppLanguage.zhHans: '录音中', AppLanguage.zhHant: '錄音中'},
+    '最短期限': {AppLanguage.en: 'Earliest Expiry', AppLanguage.zhHans: '最早到期', AppLanguage.zhHant: '最早到期'},
+    'プリセット': {AppLanguage.en: 'Presets', AppLanguage.zhHans: '预设', AppLanguage.zhHant: '預設'},
+    'プリセット2': {AppLanguage.en: 'Preset 2', AppLanguage.zhHans: '预设2', AppLanguage.zhHant: '預設2'},
+    '声の高さ': {AppLanguage.en: 'Pitch', AppLanguage.zhHans: '音高', AppLanguage.zhHant: '音高'},
+    '声の明るさ・硬さ': {AppLanguage.en: 'Brightness / Texture', AppLanguage.zhHans: '明亮度 / 音色硬度', AppLanguage.zhHant: '明亮度 / 音色硬度'},
+    '声道・響きの輪郭': {AppLanguage.en: 'Vocal Tract / Resonance', AppLanguage.zhHans: '声道 / 共鸣轮廓', AppLanguage.zhHant: '聲道 / 共鳴輪廓'},
+    '低音の厚み': {AppLanguage.en: 'Bass', AppLanguage.zhHans: '低音厚度', AppLanguage.zhHant: '低音厚度'},
+    'エコー': {AppLanguage.en: 'Echo', AppLanguage.zhHans: '回声', AppLanguage.zhHant: '回聲'},
+    'ロボット変調の深さ': {AppLanguage.en: 'Robot Modulation Depth', AppLanguage.zhHans: '机器人调制深度', AppLanguage.zhHant: '機器人調變深度'},
+    'ロボット原音ミックス': {AppLanguage.en: 'Robot / Original Mix', AppLanguage.zhHans: '机器人 / 原声混合', AppLanguage.zhHant: '機器人 / 原聲混合'},
+    '歪み': {AppLanguage.en: 'Distortion', AppLanguage.zhHans: '失真', AppLanguage.zhHant: '失真'},
+    'トレモロ': {AppLanguage.en: 'Tremolo', AppLanguage.zhHans: '颤音', AppLanguage.zhHant: '顫音'},
+    'ラジオ帯域': {AppLanguage.en: 'Radio Band', AppLanguage.zhHans: '收音机频段', AppLanguage.zhHant: '收音機頻段'},
+    'コーラス': {AppLanguage.en: 'Chorus', AppLanguage.zhHans: '合唱', AppLanguage.zhHant: '合唱'},
+    'リバーブ': {AppLanguage.en: 'Reverb', AppLanguage.zhHans: '混响', AppLanguage.zhHant: '混響'},
+    '電話・メガホン': {AppLanguage.en: 'Telephone / Megaphone', AppLanguage.zhHans: '电话 / 扩音器', AppLanguage.zhHant: '電話 / 擴音器'},
+    'ビットクラッシュ': {AppLanguage.en: 'Bitcrush', AppLanguage.zhHans: '位元粉碎', AppLanguage.zhHant: '位元粉碎'},
+    '低い / 暗い': {AppLanguage.en: 'Low / Dark', AppLanguage.zhHans: '低 / 暗', AppLanguage.zhHant: '低 / 暗'},
+    '高い / 明るい': {AppLanguage.en: 'High / Bright', AppLanguage.zhHans: '高 / 明亮', AppLanguage.zhHant: '高 / 明亮'},
+    '原音を視聴': {AppLanguage.en: 'Preview Original', AppLanguage.zhHans: '试听原声', AppLanguage.zhHant: '試聽原聲'},
+    '加工音を視聴': {AppLanguage.en: 'Preview Processed', AppLanguage.zhHans: '试听处理音', AppLanguage.zhHant: '試聽處理音'},
+    '加工中…': {AppLanguage.en: 'Processing…', AppLanguage.zhHans: '处理中…', AppLanguage.zhHant: '處理中…'},
+    'この加工音を使う': {AppLanguage.en: 'Use This Processed Audio', AppLanguage.zhHans: '使用此处理音频', AppLanguage.zhHant: '使用此處理音訊'},
+    'プリセット保存': {AppLanguage.en: 'Save Preset', AppLanguage.zhHans: '保存预设', AppLanguage.zhHant: '儲存預設'},
+    'プリセット名': {AppLanguage.en: 'Preset Name', AppLanguage.zhHans: '预设名称', AppLanguage.zhHant: '預設名稱'},
+    'プリセット2を呼び出す': {AppLanguage.en: 'Load Preset 2', AppLanguage.zhHans: '载入预设2', AppLanguage.zhHant: '載入預設2'},
+    'プリセット2に保存': {AppLanguage.en: 'Save to Preset 2', AppLanguage.zhHans: '保存到预设2', AppLanguage.zhHant: '儲存至預設2'},
+    '現在の設定をプリセット2に保存': {AppLanguage.en: 'Save Current Settings to Preset 2', AppLanguage.zhHans: '将当前设置保存到预设2', AppLanguage.zhHant: '將目前設定儲存至預設2'},
+    '上書き確認': {AppLanguage.en: 'Confirm Overwrite', AppLanguage.zhHans: '确认覆盖', AppLanguage.zhHant: '確認覆寫'},
+    '上書き': {AppLanguage.en: 'Overwrite', AppLanguage.zhHans: '覆盖', AppLanguage.zhHant: '覆寫'},
+    '保存': {AppLanguage.en: 'Save', AppLanguage.zhHans: '保存', AppLanguage.zhHant: '儲存'},
+    'キャンセル': {AppLanguage.en: 'Cancel', AppLanguage.zhHans: '取消', AppLanguage.zhHant: '取消'},
+    '戻る': {AppLanguage.en: 'Back', AppLanguage.zhHans: '返回', AppLanguage.zhHant: '返回'},
+    '閉じる': {AppLanguage.en: 'Close', AppLanguage.zhHans: '关闭', AppLanguage.zhHant: '關閉'},
+    'マイボイスを録音': {AppLanguage.en: 'Record My Voice', AppLanguage.zhHans: '录制我的声音', AppLanguage.zhHant: '錄製我的聲音'},
+    '範囲内再生（開始位置〜終了位置）': {AppLanguage.en: 'Play Selected Range', AppLanguage.zhHans: '播放选定范围', AppLanguage.zhHant: '播放選定範圍'},
+    '再生区間': {AppLanguage.en: 'Playback Range', AppLanguage.zhHans: '播放区间', AppLanguage.zhHant: '播放區間'},
+    'ボタン名': {AppLanguage.en: 'Button Name', AppLanguage.zhHans: '按钮名称', AppLanguage.zhHant: '按鈕名稱'},
+    '録音開始': {AppLanguage.en: 'Start Recording', AppLanguage.zhHans: '开始录音', AppLanguage.zhHant: '開始錄音'},
+    '録音を停止': {AppLanguage.en: 'Stop Recording', AppLanguage.zhHans: '停止录音', AppLanguage.zhHant: '停止錄音'},
+    '録り直す': {AppLanguage.en: 'Record Again', AppLanguage.zhHans: '重新录制', AppLanguage.zhHant: '重新錄製'},
+    '録音データの削除確認': {AppLanguage.en: 'Confirm Recording Deletion', AppLanguage.zhHans: '确认删除录音', AppLanguage.zhHant: '確認刪除錄音'},
+    '削除して続行': {AppLanguage.en: 'Delete and Continue', AppLanguage.zhHans: '删除并继续', AppLanguage.zhHant: '刪除並繼續'},
+    'タブ追加（+）': {AppLanguage.en: 'Add Tab (+)', AppLanguage.zhHans: '添加标签页（+）', AppLanguage.zhHant: '新增分頁（+）'},
+    'コンサート': {AppLanguage.en: 'Concert', AppLanguage.zhHans: '演唱会', AppLanguage.zhHant: '演唱會'},
+    'チケット売り場＆コンサート選択': {AppLanguage.en: 'Ticket Booth & Concert Selection', AppLanguage.zhHans: '售票处与演唱会选择', AppLanguage.zhHant: '售票處與演唱會選擇'},
+    '所持チケット: ': {AppLanguage.en: 'Tickets: ', AppLanguage.zhHans: '持有门票：', AppLanguage.zhHant: '持有門票：'},
+    '開催中コンサート一覧': {AppLanguage.en: 'Current Concerts', AppLanguage.zhHans: '正在举办的演唱会', AppLanguage.zhHant: '目前舉辦中的演唱會'},
+    '現在保存先にZIPがありません。': {AppLanguage.en: 'There are no ZIP files in the current storage location.', AppLanguage.zhHans: '当前保存位置没有ZIP文件。', AppLanguage.zhHant: '目前儲存位置沒有ZIP檔案。'},
+    'ダウンロード開始': {AppLanguage.en: 'Start Download', AppLanguage.zhHans: '开始下载', AppLanguage.zhHant: '開始下載'},
+    'ダウンロード中断': {AppLanguage.en: 'Pause Download', AppLanguage.zhHans: '中断下载', AppLanguage.zhHant: '中斷下載'},
+    '再試行': {AppLanguage.en: 'Retry', AppLanguage.zhHans: '重试', AppLanguage.zhHant: '重試'},
+    '映像': {AppLanguage.en: 'Video', AppLanguage.zhHans: '影像', AppLanguage.zhHant: '影像'},
+    'このコンサートに音声ボタンがありません。': {AppLanguage.en: 'This concert has no audio buttons.', AppLanguage.zhHans: '此演唱会没有音频按钮。', AppLanguage.zhHant: '此演唱會沒有音訊按鈕。'},
+    'OK': {AppLanguage.en: 'OK', AppLanguage.zhHans: '确定', AppLanguage.zhHant: '確定'},
+    '選択削除の確認': {AppLanguage.en: 'Confirm Selected Deletion', AppLanguage.zhHans: '确认删除所选项目', AppLanguage.zhHant: '確認刪除所選項目'},
+    '選択削除を中止しますか？': {AppLanguage.en: 'Cancel selection deletion?', AppLanguage.zhHans: '要取消选择删除吗？', AppLanguage.zhHant: '要取消選取刪除嗎？'},
+    'いいえ': {AppLanguage.en: 'No', AppLanguage.zhHans: '否', AppLanguage.zhHant: '否'},
+    'はい': {AppLanguage.en: 'Yes', AppLanguage.zhHans: '是', AppLanguage.zhHant: '是'},
+    '詳細ガイド': {AppLanguage.en: 'Detailed Guide', AppLanguage.zhHans: '详细指南', AppLanguage.zhHant: '詳細指南'},
+    'タイトルへ': {AppLanguage.en: 'Back to Title', AppLanguage.zhHans: '返回标题', AppLanguage.zhHant: '返回標題'},
+    'タブ名を変更': {AppLanguage.en: 'Rename Tab', AppLanguage.zhHans: '重命名标签页', AppLanguage.zhHant: '重新命名分頁'},
+    '変更': {AppLanguage.en: 'Change', AppLanguage.zhHans: '更改', AppLanguage.zhHant: '變更'},
+    '手元のボタン枠が足りません': {AppLanguage.en: 'Not Enough Button Slots', AppLanguage.zhHans: '按钮栏位不足', AppLanguage.zhHant: '按鈕欄位不足'},
+    '30秒広告（+2個）': {AppLanguage.en: '30-second Ad (+2)', AppLanguage.zhHans: '观看30秒广告（+2个）', AppLanguage.zhHant: '觀看30秒廣告（+2個）'},
+    '購入（満20個）': {AppLanguage.en: 'Purchase (20 Slots)', AppLanguage.zhHans: '购买（扩展至20个）', AppLanguage.zhHant: '購買（擴充至20個）'},
+    '広告再生中（モック）': {AppLanguage.en: 'Ad Playing (Demo)', AppLanguage.zhHans: '广告播放中（模拟）', AppLanguage.zhHant: '廣告播放中（模擬）'},
+    '広告で追加（4個所持）': {AppLanguage.en: 'Add via Ad (4 Slots)', AppLanguage.zhHans: '观看广告添加（拥有4个）', AppLanguage.zhHant: '觀看廣告新增（持有4個）'},
+    '購入で追加（満20個）': {AppLanguage.en: 'Add by Purchase (20 Slots)', AppLanguage.zhHans: '购买添加（扩展至20个）', AppLanguage.zhHant: '購買新增（擴充至20個）'},
+    '着せ替えボタンの選択': {AppLanguage.en: 'Choose Costume Button', AppLanguage.zhHans: '选择换装按钮', AppLanguage.zhHant: '選擇換裝按鈕'},
+    '(※)ダブルタップで選択出来ます。': {AppLanguage.en: '(※) Double-tap to select.', AppLanguage.zhHans: '（※）双击即可选择。', AppLanguage.zhHant: '（※）點兩下即可選擇。'},
+    '購入済のみ表示': {AppLanguage.en: 'Show Purchased Only', AppLanguage.zhHans: '仅显示已购买', AppLanguage.zhHant: '僅顯示已購買'},
+    '購入済みのボタンがありません': {AppLanguage.en: 'No purchased buttons.', AppLanguage.zhHans: '没有已购买的按钮。', AppLanguage.zhHant: '沒有已購買的按鈕。'},
+    '指定時間再生': {AppLanguage.en: 'Timed Playback', AppLanguage.zhHans: '定时播放', AppLanguage.zhHant: '定時播放'},
+    'ボタンの削除': {AppLanguage.en: 'Delete Button', AppLanguage.zhHans: '删除按钮', AppLanguage.zhHant: '刪除按鈕'},
+    '削除する': {AppLanguage.en: 'Delete', AppLanguage.zhHans: '删除', AppLanguage.zhHant: '刪除'},
+    'このボタンを削除': {AppLanguage.en: 'Delete This Button', AppLanguage.zhHans: '删除此按钮', AppLanguage.zhHant: '刪除此按鈕'},
+    'ボタン登録方法を選択': {AppLanguage.en: 'Choose Button Registration Method', AppLanguage.zhHans: '选择按钮注册方式', AppLanguage.zhHant: '選擇按鈕登錄方式'},
+    '端末から選ぶ': {AppLanguage.en: 'Choose from Device', AppLanguage.zhHans: '从设备选择', AppLanguage.zhHant: '從裝置選擇'},
+    '着せ替えから選ぶ': {AppLanguage.en: 'Choose Costume', AppLanguage.zhHans: '从换装中选择', AppLanguage.zhHant: '從換裝中選擇'},
+    '再生音声': {AppLanguage.en: 'Playback Audio', AppLanguage.zhHans: '播放音频', AppLanguage.zhHant: '播放音訊'},
+    '列数を選択': {AppLanguage.en: 'Choose Column Count', AppLanguage.zhHans: '选择列数', AppLanguage.zhHant: '選擇欄數'},
+    'ドパガキミュージアム': {AppLanguage.en: 'Dopagaki Museum', AppLanguage.zhHans: 'Dopagaki博物馆', AppLanguage.zhHant: 'Dopagaki博物館'},
+    'SHOP': {AppLanguage.en: 'SHOP', AppLanguage.zhHans: '商店', AppLanguage.zhHant: '商店'},
+    '全画面解除': {AppLanguage.en: 'Exit Full Screen', AppLanguage.zhHans: '退出全屏', AppLanguage.zhHant: '退出全螢幕'},
+    '全画面': {AppLanguage.en: 'Full Screen', AppLanguage.zhHans: '全屏', AppLanguage.zhHant: '全螢幕'},
+    '開催中のコンサート': {AppLanguage.en: 'Current Concerts', AppLanguage.zhHans: '正在举办的演唱会', AppLanguage.zhHant: '目前舉辦中的演唱會'},
+    '開催中のコンサートはありません。': {AppLanguage.en: 'There are no current concerts.', AppLanguage.zhHans: '目前没有正在举办的演唱会。', AppLanguage.zhHant: '目前沒有正在舉辦的演唱會。'},
+    'コンサートデータのダウンロード確認': {AppLanguage.en: 'Confirm Concert Data Download', AppLanguage.zhHans: '确认下载演唱会数据', AppLanguage.zhHant: '確認下載演唱會資料'},
+    '中断': {AppLanguage.en: 'Pause', AppLanguage.zhHans: '中断', AppLanguage.zhHant: '中斷'},
+    'DLして展開': {AppLanguage.en: 'Download & Extract', AppLanguage.zhHans: '下载并解压', AppLanguage.zhHant: '下載並解壓'},
+    '子供': {AppLanguage.en: 'Child', AppLanguage.zhHans: '儿童', AppLanguage.zhHant: '兒童'},
+    '幽霊': {AppLanguage.en: 'Ghost', AppLanguage.zhHans: '幽灵', AppLanguage.zhHant: '幽靈'},
+    'ロボット': {AppLanguage.en: 'Robot', AppLanguage.zhHans: '机器人', AppLanguage.zhHant: '機器人'},
+    'ラジオ': {AppLanguage.en: 'Radio', AppLanguage.zhHans: '收音机', AppLanguage.zhHant: '收音機'},
+    '女性': {AppLanguage.en: 'Female', AppLanguage.zhHans: '女性', AppLanguage.zhHant: '女性'},
+    '男性': {AppLanguage.en: 'Male', AppLanguage.zhHans: '男性', AppLanguage.zhHant: '男性'},
+    '老人': {AppLanguage.en: 'Elderly', AppLanguage.zhHans: '老人', AppLanguage.zhHant: '老人'},
+    'アニメ': {AppLanguage.en: 'Anime', AppLanguage.zhHans: '动漫', AppLanguage.zhHant: '動漫'},
+    'モンスター': {AppLanguage.en: 'Monster', AppLanguage.zhHans: '怪物', AppLanguage.zhHant: '怪物'},
+    '設定変更あり：適用時に再加工します。': {AppLanguage.en: 'Settings changed. Audio will be processed again when applied.', AppLanguage.zhHans: '设置已更改，应用时将重新处理音频。', AppLanguage.zhHant: '設定已變更，套用時將重新處理音訊。'},
+    '現在の加工音を試聴できます。': {AppLanguage.en: 'You can preview the current processed audio.', AppLanguage.zhHans: '可以试听当前处理后的音频。', AppLanguage.zhHant: '可以試聽目前處理後的音訊。'},
+    '加工音を保存できます。元音声も別に保持されます。': {AppLanguage.en: 'The processed audio can be saved. The original recording is kept separately.', AppLanguage.zhHans: '可以保存处理后的音频，原始录音也会单独保留。', AppLanguage.zhHant: '可以儲存處理後的音訊，原始錄音也會另外保留。'},
+    '基本的な遊び方': {AppLanguage.en: 'Basic How to Play', AppLanguage.zhHans: '基本玩法', AppLanguage.zhHant: '基本玩法'},
+    '音声加工を開く': {AppLanguage.en: 'Open Voice Effects', AppLanguage.zhHans: '打开声音处理', AppLanguage.zhHant: '開啟聲音處理'},
+    '音声加工を再調整': {AppLanguage.en: 'Adjust Voice Effects', AppLanguage.zhHans: '重新调整声音处理', AppLanguage.zhHant: '重新調整聲音處理'},
+    '加工後': {AppLanguage.en: 'Processed', AppLanguage.zhHans: '处理后', AppLanguage.zhHant: '處理後'},
+    '元の声': {AppLanguage.en: 'Original Voice', AppLanguage.zhHans: '原声', AppLanguage.zhHant: '原聲'},
+    '元音声で再生': {AppLanguage.en: 'Play Original Audio', AppLanguage.zhHans: '播放原始音频', AppLanguage.zhHant: '播放原始音訊'},
+    '加工音で再生': {AppLanguage.en: 'Play Processed Audio', AppLanguage.zhHans: '播放处理后的音频', AppLanguage.zhHant: '播放處理後的音訊'},
+    '着せ替え SHOP（猫ボタンタップで試聴）': {AppLanguage.en: 'Costume SHOP (tap cat buttons to preview)', AppLanguage.zhHans: '换装商店（点击猫咪按钮试听）', AppLanguage.zhHant: '換裝商店（點擊貓咪按鈕試聽）'},
+    'コンサートは期間限定の為、開催の終了次第、今回のデータは消去されます。コンサート毎に追加パッチをダウンロードする必要があります。(※)購入した着せ替えは残ります。': {AppLanguage.en: 'Concerts are available for a limited time. When an event ends, its data is deleted. Each concert requires an additional patch download. Purchased costumes are retained.', AppLanguage.zhHans: '演唱会为限时活动，活动结束后本次数据将被删除。每场演唱会都需要下载额外补丁。（※）已购买的换装会保留。', AppLanguage.zhHant: '演唱會為限時活動，活動結束後本次資料將被刪除。每場演唱會都需要下載額外補丁。（※）已購買的換裝會保留。'},
+  };
+  var result = translations[japanese]?[language] ?? japanese;
+  if (language != AppLanguage.ja && result == japanese) {
+    final fragments = <String, Map<AppLanguage, String>>{
+      '音量: ': {AppLanguage.en: 'Volume: ', AppLanguage.zhHans: '音量：', AppLanguage.zhHant: '音量：'},
+      '再生時間：': {AppLanguage.en: 'Duration: ', AppLanguage.zhHans: '播放时长：', AppLanguage.zhHant: '播放時間：'},
+      '最大 ': {AppLanguage.en: 'Max ', AppLanguage.zhHans: '最大 ', AppLanguage.zhHant: '最大 '},
+      '秒': {AppLanguage.en: ' sec', AppLanguage.zhHans: '秒', AppLanguage.zhHant: '秒'},
+      '所持チケット: ': {AppLanguage.en: 'Tickets: ', AppLanguage.zhHans: '持有门票：', AppLanguage.zhHant: '持有門票：'},
+      '開催中のコンサート': {AppLanguage.en: 'Current Concerts', AppLanguage.zhHans: '正在举办的演唱会', AppLanguage.zhHant: '目前舉辦中的演唱會'},
+      '残り': {AppLanguage.en: 'Remaining ', AppLanguage.zhHans: '剩余', AppLanguage.zhHant: '剩餘'},
+      'ダウンロード確認': {AppLanguage.en: 'Download Confirmation', AppLanguage.zhHans: '下载确认', AppLanguage.zhHant: '下載確認'},
+      'ファイル容量: ': {AppLanguage.en: 'File Size: ', AppLanguage.zhHans: '文件大小：', AppLanguage.zhHant: '檔案大小：'},
+      '途中経過: ': {AppLanguage.en: 'Progress: ', AppLanguage.zhHans: '进度：', AppLanguage.zhHant: '進度：'},
+      'チケットが足りません（必要: ': {AppLanguage.en: 'Not enough tickets (required: ', AppLanguage.zhHans: '门票不足（需要：', AppLanguage.zhHant: '門票不足（需要：'},
+      ' モード': {AppLanguage.en: ' Mode', AppLanguage.zhHans: '模式', AppLanguage.zhHant: '模式'},
+      '単発切替': {AppLanguage.en: 'Single', AppLanguage.zhHans: '单发切换', AppLanguage.zhHant: '單發切換'},
+      '同時(5)': {AppLanguage.en: 'Multi (5)', AppLanguage.zhHans: '同时(5)', AppLanguage.zhHant: '同時(5)'},
+      '自動タイマー': {AppLanguage.en: 'Auto Timer', AppLanguage.zhHans: '自动定时', AppLanguage.zhHant: '自動定時'},
+      'DJモード': {AppLanguage.en: 'DJ Mode', AppLanguage.zhHans: 'DJ模式', AppLanguage.zhHant: 'DJ模式'},
+      'マイボイス': {AppLanguage.en: 'My Voice', AppLanguage.zhHans: '我的声音', AppLanguage.zhHant: '我的聲音'},
+      'コンサート': {AppLanguage.en: 'Concert', AppLanguage.zhHans: '演唱会', AppLanguage.zhHant: '演唱會'},
+      '枚（入場時1枚消費・期限3日）': {AppLanguage.en: ' (1 ticket to enter, valid for 3 days)', AppLanguage.zhHans: '张（入场消耗1张，有效期3天）', AppLanguage.zhHant: '張（入場消耗1張，有效期3天）'},
+      '枚（期限なし・入場後72時間）': {AppLanguage.en: ' (no expiry; 72 hours after entry)', AppLanguage.zhHans: '张（无期限，入场后72小时）', AppLanguage.zhHant: '張（無期限，入場後72小時）'},
+      '録音': {AppLanguage.en: 'Record', AppLanguage.zhHans: '录音', AppLanguage.zhHant: '錄音'},
+      '音声': {AppLanguage.en: 'Audio', AppLanguage.zhHans: '音频', AppLanguage.zhHant: '音訊'},
+      '加工音': {AppLanguage.en: 'Processed Audio', AppLanguage.zhHans: '处理音频', AppLanguage.zhHant: '處理音訊'},
+      '加工': {AppLanguage.en: 'Process', AppLanguage.zhHans: '处理', AppLanguage.zhHant: '處理'},
+      '開始位置': {AppLanguage.en: 'Start', AppLanguage.zhHans: '开始位置', AppLanguage.zhHant: '開始位置'},
+      '終了位置': {AppLanguage.en: 'End', AppLanguage.zhHans: '结束位置', AppLanguage.zhHant: '結束位置'},
+      '再生区間': {AppLanguage.en: 'Playback Range', AppLanguage.zhHans: '播放区间', AppLanguage.zhHant: '播放區間'},
+      '再生': {AppLanguage.en: 'Playback', AppLanguage.zhHans: '播放', AppLanguage.zhHant: '播放'},
+      'ボタン枠': {AppLanguage.en: 'Button Slots', AppLanguage.zhHans: '按钮栏位', AppLanguage.zhHant: '按鈕欄位'},
+      'ボタン': {AppLanguage.en: 'Button', AppLanguage.zhHans: '按钮', AppLanguage.zhHant: '按鈕'},
+      'タブ': {AppLanguage.en: 'Tab', AppLanguage.zhHans: '标签页', AppLanguage.zhHant: '分頁'},
+      '選択': {AppLanguage.en: 'Select', AppLanguage.zhHans: '选择', AppLanguage.zhHant: '選擇'},
+      '削除': {AppLanguage.en: 'Delete', AppLanguage.zhHans: '删除', AppLanguage.zhHant: '刪除'},
+      '保存': {AppLanguage.en: 'Save', AppLanguage.zhHans: '保存', AppLanguage.zhHant: '儲存'},
+      '追加': {AppLanguage.en: 'Add', AppLanguage.zhHans: '添加', AppLanguage.zhHant: '新增'},
+      '設定': {AppLanguage.en: 'Settings', AppLanguage.zhHans: '设置', AppLanguage.zhHant: '設定'},
+      '区間': {AppLanguage.en: 'Range', AppLanguage.zhHans: '区间', AppLanguage.zhHant: '區間'},
+      '範囲': {AppLanguage.en: 'Range', AppLanguage.zhHans: '范围', AppLanguage.zhHant: '範圍'},
+      '広告': {AppLanguage.en: 'Ad', AppLanguage.zhHans: '广告', AppLanguage.zhHant: '廣告'},
+      '購入': {AppLanguage.en: 'Purchase', AppLanguage.zhHans: '购买', AppLanguage.zhHant: '購買'},
+      'ダウンロード': {AppLanguage.en: 'Download', AppLanguage.zhHans: '下载', AppLanguage.zhHant: '下載'},
+      'チケット': {AppLanguage.en: 'Ticket', AppLanguage.zhHans: '门票', AppLanguage.zhHant: '門票'},
+      '入場': {AppLanguage.en: 'Entry', AppLanguage.zhHans: '入场', AppLanguage.zhHant: '入場'},
+      '更新': {AppLanguage.en: 'Renew', AppLanguage.zhHans: '更新', AppLanguage.zhHant: '更新'},
+      '期限': {AppLanguage.en: 'Expiry', AppLanguage.zhHans: '期限', AppLanguage.zhHant: '期限'},
+      '音量': {AppLanguage.en: 'Volume', AppLanguage.zhHans: '音量', AppLanguage.zhHant: '音量'},
+      '自動': {AppLanguage.en: 'Auto', AppLanguage.zhHans: '自动', AppLanguage.zhHant: '自動'},
+      'ランダム': {AppLanguage.en: 'Random', AppLanguage.zhHans: '随机', AppLanguage.zhHant: '隨機'},
+      '停止': {AppLanguage.en: 'Stop', AppLanguage.zhHans: '停止', AppLanguage.zhHant: '停止'},
+      'メニュー': {AppLanguage.en: 'Menu', AppLanguage.zhHans: '菜单', AppLanguage.zhHant: '選單'},
+      '列数': {AppLanguage.en: 'Column Count', AppLanguage.zhHans: '列数', AppLanguage.zhHant: '欄數'},
+      '選ぶ': {AppLanguage.en: 'Choose', AppLanguage.zhHans: '选择', AppLanguage.zhHant: '選擇'},
+      '変更': {AppLanguage.en: 'Change', AppLanguage.zhHans: '更改', AppLanguage.zhHant: '變更'},
+      '猫': {AppLanguage.en: 'Cat', AppLanguage.zhHans: '猫', AppLanguage.zhHant: '貓'},
+      '犬': {AppLanguage.en: 'Dog', AppLanguage.zhHans: '狗', AppLanguage.zhHant: '狗'},
+      'ねこ': {AppLanguage.en: 'Cat', AppLanguage.zhHans: '猫', AppLanguage.zhHant: '貓'},
+      'いぬ': {AppLanguage.en: 'Dog', AppLanguage.zhHans: '狗', AppLanguage.zhHant: '狗'},
+    };
+    for (final entry in fragments.entries) {
+      result = result.replaceAll(entry.key, entry.value[language] ?? entry.key);
+    }
+  }
+  return result;
+}
+
 void showCenterFrontNotice(
   BuildContext context,
   String message, {
@@ -2159,7 +2353,7 @@ Future<void> showCostumeShopDialog({
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  sectionTitle,
+                  localizeUiText(controller.appLanguage, sectionTitle),
                   style: const TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.bold,
@@ -2174,7 +2368,7 @@ Future<void> showCostumeShopDialog({
 
           return AlertDialog(
             backgroundColor: const Color(0xFF151522),
-            title: const Text('着せ替え SHOP（猫ボタンタップで試聴）'),
+            title: Text(localizeUiText(controller.appLanguage, '着せ替え SHOP（猫ボタンタップで試聴）')),
             content: SizedBox(
               width: double.maxFinite,
               child: Column(
@@ -2188,7 +2382,7 @@ Future<void> showCostumeShopDialog({
                         return Padding(
                           padding: const EdgeInsets.only(right: 6),
                           child: ChoiceChip(
-                            label: Text(tabInfo.label),
+                            label: Text(localizeUiText(controller.appLanguage, tabInfo.label)),
                             selected: isSel,
                             onSelected: (_) {
                               setLocal(() => selectedAnimal = tabInfo.animalId);
@@ -2220,7 +2414,7 @@ Future<void> showCostumeShopDialog({
                   await controller.stopPreviewPlayback();
                   if (ctx.mounted) Navigator.pop(ctx);
                 },
-                child: const Text('閉じる'),
+                child: Text(localizeUiText(controller.appLanguage, '閉じる')),
               ),
             ],
           );
@@ -2242,6 +2436,7 @@ class MuseumHomePage extends StatefulWidget {
 
 class _MuseumHomePageState extends State<MuseumHomePage>
     with TickerProviderStateMixin, WidgetsBindingObserver {
+  String _tx(String japanese) => localizeUiText(controller.appLanguage, japanese);
   late final MuseumController controller;
   late final bool _ownsController;
   late final AnimationController _shakeController;
@@ -2404,14 +2599,14 @@ class _MuseumHomePageState extends State<MuseumHomePage>
             const SizedBox(width: 8),
             Expanded(
               child: Text(
-                title,
+                _tx(title),
                 style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.bold),
               ),
             ),
           ],
         ),
         content: Text(
-          description,
+          _tx(description),
           style: const TextStyle(fontSize: 13.5, height: 1.6, color: Colors.white70),
         ),
         actions: [
@@ -2421,7 +2616,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
               foregroundColor: Colors.black,
             ),
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('OK', style: TextStyle(fontWeight: FontWeight.bold)),
+            child: Text(_tx('OK'), style: TextStyle(fontWeight: FontWeight.bold)),
           ),
         ],
       ),
@@ -2456,7 +2651,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                 Icon(icon, size: 13),
                 const SizedBox(width: 2),
                 Flexible(
-                  child: Text(label, textAlign: TextAlign.center, maxLines: 2, softWrap: true, overflow: TextOverflow.clip,
+                  child: Text(_tx(label), textAlign: TextAlign.center, maxLines: 2, softWrap: true, overflow: TextOverflow.clip,
                     style: const TextStyle(fontSize: 8.5, height: 1.0, fontWeight: FontWeight.bold)),
                 ),
               ],
@@ -2490,7 +2685,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
               context: context,
               position: const RelativeRect.fromLTRB(100, 100, 100, 100),
               items: [3, 5, 10, 15, 20, 30, 60, 120]
-                  .map((value) => PopupMenuItem<int>(value: value, child: Text('$value秒')))
+                  .map((value) => PopupMenuItem<int>(value: value, child: Text(_tx('$value秒'))))
                   .toList(),
             ).then((value) {
               if (value != null) unawaited(controller.setAutoIntervalSec(value));
@@ -2577,16 +2772,16 @@ class _MuseumHomePageState extends State<MuseumHomePage>
           canPop: false,
           child: AlertDialog(
             backgroundColor: const Color(0xFF151522),
-            title: const Text('選択削除の確認'),
-            content: const Text('選択削除を中止しますか？'),
+            title: Text(_tx('選択削除の確認')),
+            content: Text(_tx('選択削除を中止しますか？')),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('いいえ'),
+                child: Text(_tx('いいえ')),
               ),
               FilledButton(
                 onPressed: () => Navigator.pop(ctx, true),
-                child: const Text('はい'),
+                child: Text(_tx('はい')),
               ),
             ],
           ),
@@ -2605,19 +2800,19 @@ class _MuseumHomePageState extends State<MuseumHomePage>
           canPop: false,
           child: AlertDialog(
             backgroundColor: const Color(0xFF151522),
-            title: const Text('選択削除の確認'),
-            content: Text('選択した $count 件を削除しますか？'),
+            title: Text(_tx('選択削除の確認')),
+            content: Text(_tx('選択した $count 件を削除しますか？')),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('いいえ'),
+                child: Text(_tx('いいえ')),
               ),
               FilledButton(
                 style: FilledButton.styleFrom(
                   backgroundColor: Colors.redAccent,
                 ),
                 onPressed: () => Navigator.pop(ctx, true),
-                child: const Text('はい'),
+                child: Text(_tx('はい')),
               ),
             ],
           ),
@@ -2625,7 +2820,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       );
       if (confirmed == true) {
         await controller.executeSelectionDelete();
-        _showBriefToast('$count件削除しました', seconds: 2);
+        _showBriefToast(_tx('$count件削除しました'), seconds: 2);
         return true;
       }
       return false;
@@ -2663,8 +2858,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
             const Icon(Icons.info_outline, color: Color(0xFFFF2A85), size: 20),
             const SizedBox(width: 8),
             Expanded(
-              child: Text(
-                '${_modeLabel(mode)} モード',
+              child: Text(_tx('${_modeLabel(mode)} モード'),
                 style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
               ),
             ),
@@ -2680,7 +2874,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
               backgroundColor: const Color(0xFFFF2A85),
             ),
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('OK'),
+            child: Text(_tx('OK')),
           ),
         ],
       ),
@@ -2707,15 +2901,13 @@ class _MuseumHomePageState extends State<MuseumHomePage>
             ),
             const SizedBox(width: 8),
             Expanded(
-              child: Text(
-                '自動タイマー：${_autoTimerPatternLabel(pattern)}',
+              child: Text(_tx('自動タイマー：${_autoTimerPatternLabel(pattern)}'),
                 style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.bold),
               ),
             ),
           ],
         ),
-        content: Text(
-          '${_autoTimerPatternDescription(pattern)}\n\n※ 切り替えを押すと再生中の音は止まり、そのあと押したボタンから適用されます。',
+        content: Text(_tx('${_autoTimerPatternDescription(pattern)}\n\n※ 切り替えを押すと再生中の音は止まり、そのあと押したボタンから適用されます。'),
           style: const TextStyle(fontSize: 13, height: 1.6, color: Colors.white70),
         ),
         actions: [
@@ -2725,7 +2917,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
               foregroundColor: Colors.black,
             ),
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('OK', style: TextStyle(fontWeight: FontWeight.bold)),
+            child: Text(_tx('OK'), style: TextStyle(fontWeight: FontWeight.bold)),
           ),
         ],
       ),
@@ -2741,21 +2933,21 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       builder: (ctx) => StatefulBuilder(builder: (sCtx, setLocal) => AlertDialog(
         backgroundColor: const Color(0xFF151522),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: const BorderSide(color: Color(0xFF00F0FF), width: 1.2)),
-        title: Text(selectedRule == null ? '基本的な遊び方' : selectedRule!.title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+        title: Text(selectedRule == null ? _tx('基本的な遊び方') : selectedRule!.title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
         content: SizedBox(width: double.maxFinite, child: selectedRule == null
-          ? const Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('・ここに配置で好きな音声を展示', style: TextStyle(fontSize: 13, height: 1.8)),
-              Text('・長押しで各説明が表示されます', style: TextStyle(fontSize: 13, height: 1.8)),
-              Text('・ダブルタップでタブやボタンの名称変更', style: TextStyle(fontSize: 13, height: 1.8)),
+          ? Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(_tx('・ここに配置で好きな音声を展示'), style: TextStyle(fontSize: 13, height: 1.8)),
+              Text(_tx('・長押しで各説明が表示されます'), style: TextStyle(fontSize: 13, height: 1.8)),
+              Text(_tx('・ダブルタップでタブやボタンの名称変更'), style: TextStyle(fontSize: 13, height: 1.8)),
             ])
           : SingleChildScrollView(child: Text(selectedRule!.body, style: const TextStyle(fontSize: 13, height: 1.6, color: Colors.white70)))),
         actions: selectedRule == null ? [
-          TextButton.icon(onPressed: () { Navigator.pop(ctx); Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => GuideRuleListPage(language: lang))); }, icon: const Icon(Icons.menu_book, size: 16), label: const Text('詳細ガイド')),
-          TextButton.icon(onPressed: () async { Navigator.pop(ctx); await _returnToTitleScreen(); }, icon: const Icon(Icons.home, size: 16), label: const Text('タイトルへ')),
-          FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('閉じる')),
+          TextButton.icon(onPressed: () { Navigator.pop(ctx); Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => GuideRuleListPage(language: lang))); }, icon: const Icon(Icons.menu_book, size: 16), label: Text(_tx('詳細ガイド'))),
+          TextButton.icon(onPressed: () async { Navigator.pop(ctx); await _returnToTitleScreen(); }, icon: const Icon(Icons.home, size: 16), label: Text(_tx('タイトルへ'))),
+          FilledButton(onPressed: () => Navigator.pop(ctx), child: Text(_tx('閉じる'))),
         ] : [
-          TextButton(onPressed: () => setLocal(() => selectedRule = null), child: const Text('戻る')),
-          FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('閉じる')),
+          TextButton(onPressed: () => setLocal(() => selectedRule = null), child: Text(_tx('戻る'))),
+          FilledButton(onPressed: () => Navigator.pop(ctx), child: Text(_tx('閉じる'))),
         ],
       )),
     );
@@ -2763,7 +2955,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
 
   Future<void> _showRenameTabDialog(LabelModel tab) async {
     if (controller.isSelectionDeleteMode) {
-      _showBriefToast('選択削除中です。', seconds: 2);
+      _showBriefToast(_tx('選択削除中です。'), seconds: 2);
       return;
     }
     final nameCtrl = TextEditingController(text: tab.name);
@@ -2774,7 +2966,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
         canPop: false,
         child: AlertDialog(
           backgroundColor: const Color(0xFF151522),
-          title: const Text('タブ名を変更'),
+          title: Text(_tx('タブ名を変更')),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -2782,13 +2974,12 @@ class _MuseumHomePageState extends State<MuseumHomePage>
               TextField(
                 controller: nameCtrl,
                 autofocus: true,
-                decoration: const InputDecoration(
-                  hintText: '例: #ねこ# や いや#ねこ#し',
+                decoration: InputDecoration(
+                  hintText: _tx('例: #ねこ# や いや#ねこ#し'),
                 ),
               ),
               const SizedBox(height: 8),
-              const Text(
-                '※ #...# で囲んだ文字は表示から消えます。\n※ #ねこ# を含めると背景が猫背景に変わります。',
+              Text(_tx('※ #...# で囲んだ文字は表示から消えます。\n※ #ねこ# を含めると背景が猫背景に変わります。'),
                 style: TextStyle(fontSize: 11.5, color: Colors.white60, height: 1.4),
               ),
             ],
@@ -2796,7 +2987,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('キャンセル'),
+              child: Text(_tx('キャンセル')),
             ),
             FilledButton(
               onPressed: () {
@@ -2805,7 +2996,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                 controller.renameTab(tab.id, raw);
                 Navigator.pop(ctx);
               },
-              child: const Text('変更'),
+              child: Text(_tx('変更')),
             ),
           ],
         ),
@@ -2835,15 +3026,14 @@ class _MuseumHomePageState extends State<MuseumHomePage>
         canPop: false,
         child: AlertDialog(
           backgroundColor: const Color(0xFF151522),
-          title: const Text('手元のボタン枠が足りません'),
-          content: const Text(
-            '30秒広告を見るとボタン枠が2個追加されます。\n購入するとこのタブが上限20個まで拡張されます。',
+          title: Text(_tx('手元のボタン枠が足りません')),
+          content: Text(_tx('30秒広告を見るとボタン枠が2個追加されます。\n購入するとこのタブが上限20個まで拡張されます。'),
             style: TextStyle(fontSize: 13.5, height: 1.5),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('閉じる'),
+              child: Text(_tx('閉じる')),
             ),
             OutlinedButton(
               onPressed: () async {
@@ -2854,7 +3044,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                   ),
                 );
               },
-              child: const Text('30秒広告（+2個）'),
+              child: Text(_tx('30秒広告（+2個）')),
             ),
             FilledButton(
               onPressed: () async {
@@ -2863,7 +3053,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                   fullPurchase: true,
                 );
               },
-              child: const Text('購入（満20個）'),
+              child: Text(_tx('購入（満20個）')),
             ),
           ],
         ),
@@ -2896,9 +3086,8 @@ class _MuseumHomePageState extends State<MuseumHomePage>
 
             return AlertDialog(
               backgroundColor: const Color(0xFF151522),
-              title: const Text('広告再生中（モック）'),
-              content: Text(
-                '残り $secLeft 秒...\n（※広告SDK連携時に差し替え可能な処理です）',
+              title: Text(_tx('広告再生中（モック）')),
+              content: Text(_tx('残り $secLeft 秒...\n（※広告SDK連携時に差し替え可能な処理です）'),
                 style: const TextStyle(fontSize: 14, height: 1.5),
               ),
             );
@@ -2912,7 +3101,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
 
   Future<void> _showAddTabDialog() async {
     if (controller.isSelectionDeleteMode) {
-      _showBriefToast('選択削除中です。', seconds: 2);
+      _showBriefToast(_tx('選択削除中です。'), seconds: 2);
       return;
     }
     final nameCtrl = TextEditingController();
@@ -2938,7 +3127,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('キャンセル'),
+              child: Text(_tx('キャンセル')),
             ),
             OutlinedButton(
                 onPressed: () async {
@@ -2952,7 +3141,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                     ),
                   );
                 },
-                child: const Text('広告で追加（4個所持）'),
+                child: Text(_tx('広告で追加（4個所持）')),
               ),
             FilledButton(
               onPressed: () async {
@@ -2964,7 +3153,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                   fullCapacityPurchase: true,
                 );
               },
-              child: const Text('購入で追加（満20個）'),
+              child: Text(_tx('購入で追加（満20個）')),
             ),
           ],
         ),
@@ -3153,11 +3342,10 @@ class _MuseumHomePageState extends State<MuseumHomePage>
               title: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
-                children: const [
-                  Text('着せ替えボタンの選択'),
+                children: [
+                  Text(_tx('着せ替えボタンの選択')),
                   SizedBox(height: 6),
-                  Text(
-                    '(※)ダブルタップで選択出来ます。',
+                  Text(_tx('(※)ダブルタップで選択出来ます。'),
                     style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.bold,
@@ -3181,7 +3369,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                           return Padding(
                             padding: const EdgeInsets.only(right: 6),
                             child: ChoiceChip(
-                              label: Text(tabInfo.label),
+                              label: Text(localizeUiText(controller.appLanguage, tabInfo.label)),
                               selected: isSel,
                               onSelected: (_) async {
                                 await controller.stopHoldCostumePreview();
@@ -3225,8 +3413,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                               ),
                             ),
                             const SizedBox(width: 6),
-                            const Text(
-                              '購入済のみ表示',
+                            Text(_tx('購入済のみ表示'),
                               style: TextStyle(
                                 fontSize: 12.5,
                                 fontWeight: FontWeight.bold,
@@ -3242,8 +3429,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                           ? const Padding(
                               padding: EdgeInsets.symmetric(vertical: 24),
                               child: Center(
-                                child: Text(
-                                  '購入済みのボタンがありません',
+                                child: Text(_tx('購入済みのボタンがありません'),
                                   style: TextStyle(
                                     fontSize: 13,
                                     color: Colors.white60,
@@ -3273,7 +3459,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                     await controller.stopHoldCostumePreview();
                     if (ctx.mounted) Navigator.pop(ctx);
                   },
-                  child: const Text('キャンセル'),
+                  child: Text(_tx('キャンセル')),
                 ),
               ],
             );
@@ -3349,7 +3535,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                 if (showDjTimedSwitch) ...[
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: const Text('指定時間再生'),
+                    title: Text(_tx('指定時間再生')),
                     subtitle: Text(
                       isTimed
                           ? 'ON：設定時間だけ再生'
@@ -3362,7 +3548,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                   ),
                   const SizedBox(height: 6),
                 ],
-                Text('音量: ${(vol * 100).round()}%'),
+                Text(_tx('音量: ${(vol * 100).round()}%')),
                 Slider(
                   min: 0.0,
                   max: 1.0,
@@ -3389,19 +3575,19 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                             canPop: false,
                             child: AlertDialog(
                               backgroundColor: const Color(0xFF1B1B2B),
-                              title: const Text('ボタンの削除'),
-                              content: Text('「$dialogTitle」を削除しますか？'),
+                              title: Text(_tx('ボタンの削除')),
+                              content: Text(_tx('「$dialogTitle」を削除しますか？')),
                               actions: [
                                 TextButton(
                                   onPressed: () => Navigator.pop(cCtx, false),
-                                  child: const Text('キャンセル'),
+                                  child: Text(_tx('キャンセル')),
                                 ),
                                 FilledButton(
                                   style: FilledButton.styleFrom(
                                     backgroundColor: Colors.redAccent,
                                   ),
                                   onPressed: () => Navigator.pop(cCtx, true),
-                                  child: const Text('削除する'),
+                                  child: Text(_tx('削除する')),
                                 ),
                               ],
                             ),
@@ -3412,7 +3598,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                         }
                       },
                       icon: const Icon(Icons.delete_outline),
-                      label: const Text('このボタンを削除'),
+                      label: Text(_tx('このボタンを削除')),
                     ),
                   ),
                 ],
@@ -3421,11 +3607,11 @@ class _MuseumHomePageState extends State<MuseumHomePage>
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(ctx, 'cancel'),
-                child: const Text('キャンセル'),
+                child: Text(_tx('キャンセル')),
               ),
               FilledButton(
                 onPressed: () => Navigator.pop(ctx, 'save'),
-                child: const Text('保存'),
+                child: Text(_tx('保存')),
               ),
             ],
           ),
@@ -3448,7 +3634,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
 
   Future<void> _showMyVoiceRecordingDialog() async {
     if (controller.isSelectionDeleteMode) {
-      _showBriefToast('選択削除中です。', seconds: 2);
+      _showBriefToast(_tx('選択削除中です。'), seconds: 2);
       return;
     }
     if (controller.currentLabel.remainingButtons <= 0) {
@@ -3517,11 +3703,11 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     Future<bool> confirmDiscardTake(String action) async {
       if (recordedPath == null && processedPath == null) return true;
       final answer = await showDialog<bool>(context: context, builder: (c) => AlertDialog(
-        title: const Text('録音データの削除確認'),
-        content: Text('$actionすると、現在の録音音声と加工音が削除されます。よろしいですか？'),
+        title: Text(_tx('録音データの削除確認')),
+        content: Text(_tx('$actionすると、現在の録音音声と加工音が削除されます。よろしいですか？')),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('戻る')),
-          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('削除して続行')),
+          TextButton(onPressed: () => Navigator.pop(c, false), child: Text(_tx('戻る'))),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(_tx('削除して続行'))),
         ],
       ));
       return answer == true;
@@ -3540,7 +3726,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
         seekPreviewTimer?.cancel();
         final allowed = await recorder.hasPermission();
         if (!allowed) {
-          _showBriefToast('マイクの使用が許可されていません。', seconds: 3);
+          _showBriefToast(_tx('マイクの使用が許可されていません。'), seconds: 3);
           return;
         }
         await removeTake();
@@ -3567,7 +3753,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
         });
         if (mounted) setLocal(() {});
       } catch (e) {
-        _showBriefToast('録音を開始できませんでした: $e', seconds: 3);
+        _showBriefToast(_tx('録音を開始できませんでした: $e'), seconds: 3);
       } finally {
         isBusy = false;
       }
@@ -3600,7 +3786,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
         if (mounted) setLocal(() {});
       } catch (e) {
         isRecording = false;
-        _showBriefToast('録音を終了できませんでした: $e', seconds: 3);
+        _showBriefToast(_tx('録音を終了できませんでした: $e'), seconds: 3);
       } finally {
         isBusy = false;
       }
@@ -3636,7 +3822,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
             final maxSec = max<double>(0.1, durationMs / 1000.0);
             return AlertDialog(
               backgroundColor: const Color(0xFF151522),
-              title: const Text('マイボイスを録音'),
+              title: Text(_tx('マイボイスを録音')),
               content: SizedBox(
                 width: 420,
                 child: SingleChildScrollView(
@@ -3647,13 +3833,13 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                       TextField(
                         controller: titleCtrl,
                         enabled: !isRecording && !isBusy,
-                        decoration: const InputDecoration(labelText: 'ボタン名'),
+                        decoration: InputDecoration(labelText: _tx('ボタン名')),
                       ),
                       if (recordedPath != null && durationMs > 0) ...[
                         const SizedBox(height: 12),
                         OutlinedButton.icon(
                           icon: const Icon(Icons.play_arrow),
-                          label: const Text('範囲内再生（開始位置〜終了位置）'),
+                          label: Text(_tx('範囲内再生（開始位置〜終了位置）')),
                           onPressed: isRecording || isBusy ? null : () async {
                             seekPreviewTimer?.cancel();
                             await controller.previewAudio(
@@ -3666,7 +3852,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                         ),
                         const SizedBox(height: 8),
                         _AlignedRangeBar(
-                          labelText: '再生区間',
+                          labelText: _tx('再生区間'),
                           startValue: startSec,
                           endValue: endSec,
                           minBound: 0,
@@ -3694,9 +3880,9 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                         const SizedBox(height: 14),
                         OutlinedButton.icon(
                           icon: const Icon(Icons.graphic_eq),
-                          label: Text(processedPath == null ? '音声加工を開く' : '音声加工を再調整'),
+                          label: Text(_tx(processedPath == null ? '音声加工を開く' : '音声加工を再調整')),
                           onPressed: isRecording || isBusy ? null : () async {
-                            final result = await _showVoiceProcessingDialog(recordedPath!, initialProcessedPath: processedPath);
+                            final result = await _showVoiceProcessingDialog(recordedPath!, initialProcessedPath: processedPath, previewStartMs: (startSec * 1000).round(), previewEndMs: (endSec * 1000).round());
                             if (result != null && mounted) {
                               final previous = processedPath;
                               setLocal(() => processedPath = result);
@@ -3708,7 +3894,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                           },
                         ),
                         if (processedPath != null)
-                          const Text('加工音を保存できます。元音声も別に保持されます。', style: TextStyle(fontSize: 12, color: Colors.cyanAccent)),
+                          Text(_tx('加工音を保存できます。元音声も別に保持されます。'), style: TextStyle(fontSize: 12, color: Colors.cyanAccent)),
                       ],
                       const SizedBox(height: 24),
                       Center(
@@ -3738,8 +3924,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                       if (isRecording)
                         Padding(
                           padding: const EdgeInsets.only(top: 10),
-                          child: Text(
-                            '録音中  ${recordingClock.elapsed.inMinutes.toString().padLeft(2, '0')}:${(recordingClock.elapsed.inSeconds % 60).toString().padLeft(2, '0')}',
+                          child: Text('${_tx('録音中')}  ${recordingClock.elapsed.inMinutes.toString().padLeft(2, '0')}:${(recordingClock.elapsed.inSeconds % 60).toString().padLeft(2, '0')}',
                             textAlign: TextAlign.center,
                             style: const TextStyle(color: Colors.orangeAccent, fontWeight: FontWeight.bold, fontSize: 16),
                           ),
@@ -3763,7 +3948,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                             recordingTicker = null;
                           }
                           if (isRecording) {
-                            _showBriefToast('先に録音を停止してください。', seconds: 2);
+                            _showBriefToast(_tx('先に録音を停止してください。'), seconds: 2);
                             return;
                           }
                           final confirmed = await confirmDiscardTake('キャンセル');
@@ -3774,7 +3959,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                           allowRecordingDialogPop = true;
                           if (ctx.mounted) Navigator.pop(ctx, false);
                         },
-                  child: const Text('キャンセル'),
+                  child: Text(_tx('キャンセル')),
                 ),
                 FilledButton(
                   onPressed: isRecording || isBusy || recordedPath == null || durationMs <= 0
@@ -3806,7 +3991,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                           allowRecordingDialogPop = true;
                           if (ctx.mounted) Navigator.pop(ctx, true);
                         },
-                  child: const Text('保存'),
+                  child: Text(_tx('保存')),
                 ),
               ],
             );
@@ -3827,7 +4012,12 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     titleCtrl.dispose();
   }
 
-  Future<String?> _showVoiceProcessingDialog(String originalPath, {String? initialProcessedPath}) async {
+  Future<String?> _showVoiceProcessingDialog(
+    String originalPath, {
+    String? initialProcessedPath,
+    int previewStartMs = 0,
+    int? previewEndMs,
+  }) async {
     const defaults = <String, double>{
       'pitch': 0, 'brightness': 0, 'resonance': 0, 'bass': 0, 'echo': 0,
       'robot': 0, 'robotMix': 0, 'distortion': 0, 'tremolo': 0, 'radio': 0,
@@ -3866,6 +4056,17 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     final outDir = Directory('${dir.path}/my_voice');
     if (!await outDir.exists()) await outDir.create(recursive: true);
     final target = '${outDir.path}/processed_${DateTime.now().millisecondsSinceEpoch}.wav';
+    final clipStart = Duration(milliseconds: max(0, previewStartMs));
+    final clipEnd = previewEndMs == null || previewEndMs <= previewStartMs
+        ? null
+        : Duration(milliseconds: previewEndMs);
+    Future<void> setPreviewSource(String path) async {
+      final source = AudioSource.file(path);
+      final clipped = clipEnd == null
+          ? source
+          : ClippingAudioSource(child: source, start: clipStart, end: clipEnd);
+      await player.setAudioSource(clipped);
+    }
     final userPresetFile = File('${outDir.path}/voice_preset_2.json');
     try {
       if (await userPresetFile.exists()) {
@@ -3883,12 +4084,12 @@ class _MuseumHomePageState extends State<MuseumHomePage>
         await File('$target.settings.json').writeAsString(jsonEncode(settings));
         outputPath = target;
         settingsChanged = false;
-        await player.setFilePath(target);
+        await setPreviewSource(target);
         setLocal(() => working = false);
         return true;
       } catch (e) {
         setLocal(() => working = false);
-        _showBriefToast('加工に失敗しました: $e', seconds: 3);
+        _showBriefToast(_tx('加工に失敗しました: $e'), seconds: 3);
         return false;
       }
     }
@@ -3947,7 +4148,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
             padding: const EdgeInsets.symmetric(vertical: 7),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
-                Expanded(child: Text(item.$2, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold))),
+                Expanded(child: Text(_tx(item.$2), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold))),
                 Text(display, style: const TextStyle(fontSize: 12, color: Colors.cyanAccent, fontWeight: FontWeight.bold)),
               ]),
               Slider(
@@ -3960,10 +4161,10 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                   selectedPreset = null;
                 }),
               ),
-              if (minV < 0) const Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                Text('低い / 暗い', style: TextStyle(fontSize: 9, color: Colors.white54)),
-                Text('0', style: TextStyle(fontSize: 9, color: Colors.white54)),
-                Text('高い / 明るい', style: TextStyle(fontSize: 9, color: Colors.white54)),
+              if (minV < 0) Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                Text(_tx('低い / 暗い'), style: TextStyle(fontSize: 9, color: Colors.white54)),
+                Text(_tx('0'), style: TextStyle(fontSize: 9, color: Colors.white54)),
+                Text(_tx('高い / 明るい'), style: TextStyle(fontSize: 9, color: Colors.white54)),
               ]),
             ]),
           );
@@ -3978,14 +4179,14 @@ class _MuseumHomePageState extends State<MuseumHomePage>
               onTap: working ? null : () => setLocal(() => selectedTab = index),
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 130),
-                constraints: const BoxConstraints(minHeight: 88),
-                padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 3),
+                constraints: const BoxConstraints(minHeight: 54),
+                padding: const EdgeInsets.symmetric(vertical: 3, horizontal: 2),
                 decoration: BoxDecoration(
                   color: selected ? const Color(0xFF00AFC4) : const Color(0xFF29293A),
                   borderRadius: BorderRadius.circular(8),
                   border: Border.all(color: selected ? Colors.cyanAccent : Colors.white24, width: selected ? 2 : 1),
                 ),
-                child: Center(child: Text(label.split('').join('\n'), textAlign: TextAlign.center,
+                child: Center(child: Text(controller.appLanguage == AppLanguage.ja || controller.appLanguage == AppLanguage.zhHans || controller.appLanguage == AppLanguage.zhHant ? label.split('').join('\n') : label, textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 10, height: 1.05, fontWeight: FontWeight.bold,
                     color: selected ? Colors.black : Colors.white))),
               ),
@@ -3995,121 +4196,133 @@ class _MuseumHomePageState extends State<MuseumHomePage>
 
         return AlertDialog(
           backgroundColor: const Color(0xFF151522),
-          title: const Text('音声加工'),
-          content: SizedBox(width: 440, child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Row(children: [
-              verticalTab(0, '基本'), verticalTab(1, '特殊'), verticalTab(2, '特殊2'),
-              verticalTab(3, 'プリセット'), verticalTab(4, 'プリセット2'),
-            ]),
-            const SizedBox(height: 12),
-            if (selectedTab == 0) effectGroup(0),
-            if (selectedTab == 1) effectGroup(1),
-            if (selectedTab == 2) effectGroup(2),
-            if (selectedTab == 3) Wrap(spacing: 7, runSpacing: 7, children: presets.entries.map((entry) {
-              final selected = selectedPreset == entry.key;
-              return ChoiceChip(
-                label: Text(entry.key), selected: selected,
-                selectedColor: Colors.cyanAccent,
-                backgroundColor: const Color(0xFF29293A),
-                labelStyle: TextStyle(color: selected ? Colors.black : Colors.white, fontWeight: FontWeight.bold),
-                side: BorderSide(color: selected ? Colors.white : Colors.white24, width: selected ? 2 : 1),
-                onSelected: working ? null : (_) => setLocal(() {
-                  settings
-                    ..clear()
-                    ..addAll(entry.value);
-                  selectedPreset = entry.key;
-                  settingsChanged = true;
-                }),
-              );
-            }).toList()),
-            if (selectedTab == 4) Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Text(savedPresetName == null ? 'プリセット2：未保存' : 'プリセット2：$savedPresetName',
-                style: const TextStyle(color: Colors.cyanAccent, fontWeight: FontWeight.bold)),
-              const SizedBox(height: 8),
-              FilledButton.tonalIcon(
-                onPressed: working || savedPresetName == null ? null : () async {
-                  try {
-                    final data = jsonDecode(await userPresetFile.readAsString()) as Map<String, dynamic>;
-                    final values = data['settings'] as Map<String, dynamic>;
-                    setLocal(() {
-                      for (final key in defaults.keys) {
-                        final v = values[key];
-                        settings[key] = v is num ? v.toDouble() : 0;
-                      }
-                      selectedPreset = 'プリセット2';
-                      settingsChanged = true;
-                    });
-                  } catch (e) { _showBriefToast('プリセット2を読み込めませんでした: $e'); }
-                },
-                icon: const Icon(Icons.download), label: const Text('プリセット2を呼び出す'),
-              ),
-              FilledButton.icon(
-                onPressed: working ? null : () async {
-                  final nameCtrl = TextEditingController(text: savedPresetName ?? 'マイプリセット');
-                  final name = await showDialog<String>(context: ctx, builder: (nameCtx) => AlertDialog(
-                    title: const Text('プリセット2に保存'),
-                    content: TextField(controller: nameCtrl, autofocus: true, maxLength: 24,
-                      decoration: const InputDecoration(labelText: 'プリセット名')),
-                    actions: [
-                      TextButton(onPressed: () => Navigator.pop(nameCtx), child: const Text('キャンセル')),
-                      FilledButton(onPressed: () => Navigator.pop(nameCtx, nameCtrl.text.trim()), child: const Text('保存')),
-                    ],
-                  ));
-                  final cleanName = name?.trim() ?? '';
-                  nameCtrl.dispose();
-                  if (cleanName.isEmpty) return;
-                  if (savedPresetName != null) {
-                    final overwrite = await showDialog<bool>(context: ctx, builder: (c) => AlertDialog(
-                      title: const Text('上書き確認'), content: Text('プリセット2「$savedPresetName」を上書きしますか？'),
-                      actions: [TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('戻る')),
-                        FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('上書き'))],
-                    ));
-                    if (overwrite != true) return;
-                  }
-                  await userPresetFile.writeAsString(jsonEncode({'name': cleanName, 'settings': settings}));
-                  setLocal(() { savedPresetName = cleanName; selectedPreset = 'プリセット2'; });
-                  _showBriefToast('プリセット2に保存しました。');
-                },
-                icon: const Icon(Icons.save), label: const Text('現在の設定をプリセット2に保存'),
-              ),
-            ]),
-            const Divider(height: 20),
-            // Both audition controls deliberately sit immediately above the apply button.
-            Row(children: [
-              Expanded(child: OutlinedButton.icon(
-                onPressed: working ? null : () async {
-                  try { await player.stop(); await player.setFilePath(originalPath); await player.play(); }
-                  catch (e) { _showBriefToast('原音を再生できませんでした: $e', seconds: 3); }
-                }, icon: const Icon(Icons.hearing), label: const Text('原音を視聴'))),
-              const SizedBox(width: 7),
-              Expanded(child: OutlinedButton.icon(
-                onPressed: working ? null : () async {
-                  final ok = await makeProcessed(setLocal);
-                  if (ok) unawaited(player.play().catchError((e) => _showBriefToast('加工音を再生できませんでした: $e', seconds: 3)));
-                }, icon: const Icon(Icons.graphic_eq), label: Text(working ? '加工中…' : '加工音を視聴'))),
-            ]),
-            if (outputPath != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(
-              settingsChanged ? '設定変更あり：適用時に再加工します。' : '現在の加工音を試聴できます。',
-              style: const TextStyle(color: Colors.cyanAccent, fontSize: 11))),
-          ]))),
+          title: Text(_tx('音声加工')),
+          content: SizedBox(
+            width: 440,
+            height: 440,
+            child: Column(
+              children: [
+                Row(children: [
+                  verticalTab(0, _tx('基本')), verticalTab(1, _tx('特殊')), verticalTab(2, _tx('特殊2')),
+                  verticalTab(3, _tx('簡易')), verticalTab(4, _tx('簡易2')),
+                ]),
+                const SizedBox(height: 8),
+                Expanded(
+                  child: SingleChildScrollView(
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      if (selectedTab == 0) effectGroup(0),
+                      if (selectedTab == 1) effectGroup(1),
+                      if (selectedTab == 2) effectGroup(2),
+                      if (selectedTab == 3) Wrap(spacing: 7, runSpacing: 7, children: presets.entries.map((entry) {
+                        final selected = selectedPreset == entry.key;
+                        return ChoiceChip(
+                          label: Text(_tx(entry.key)), selected: selected,
+                          selectedColor: Colors.cyanAccent,
+                          backgroundColor: const Color(0xFF29293A),
+                          labelStyle: TextStyle(color: selected ? Colors.black : Colors.white, fontWeight: FontWeight.bold),
+                          side: BorderSide(color: selected ? Colors.white : Colors.white24, width: selected ? 2 : 1),
+                          onSelected: working ? null : (_) => setLocal(() {
+                            settings..clear()..addAll(entry.value);
+                            selectedPreset = entry.key;
+                            settingsChanged = true;
+                          }),
+                        );
+                      }).toList()),
+                      if (selectedTab == 4) Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                        Text('${_tx('簡易2')}：${savedPresetName ?? _tx('未保存')}',
+                          style: const TextStyle(color: Colors.cyanAccent, fontWeight: FontWeight.bold)),
+                        const SizedBox(height: 8),
+                        FilledButton.tonalIcon(
+                          onPressed: working || savedPresetName == null ? null : () async {
+                            try {
+                              final data = jsonDecode(await userPresetFile.readAsString()) as Map<String, dynamic>;
+                              final values = data['settings'] as Map<String, dynamic>;
+                              setLocal(() {
+                                for (final key in defaults.keys) {
+                                  final v = values[key];
+                                  settings[key] = v is num ? v.toDouble() : 0;
+                                }
+                                selectedPreset = '簡易2';
+                                settingsChanged = true;
+                              });
+                            } catch (e) { _showBriefToast(_tx('簡易2を読み込めませんでした: $e')); }
+                          },
+                          icon: const Icon(Icons.download), label: Text(_tx('簡易2を呼び出す')),
+                        ),
+                        FilledButton.icon(
+                          onPressed: working ? null : () async {
+                            final nameCtrl = TextEditingController(text: savedPresetName ?? 'マイプリセット');
+                            final name = await showDialog<String>(context: ctx, builder: (nameCtx) => AlertDialog(
+                              title: Text(_tx('簡易2に保存')),
+                              content: TextField(controller: nameCtrl, autofocus: true, maxLength: 24,
+                                decoration: InputDecoration(labelText: _tx('プリセット名'))),
+                              actions: [
+                                TextButton(onPressed: () => Navigator.pop(nameCtx), child: Text(_tx('キャンセル'))),
+                                FilledButton(onPressed: () => Navigator.pop(nameCtx, nameCtrl.text.trim()), child: Text(_tx('保存'))),
+                              ],
+                            ));
+                            final cleanName = name?.trim() ?? '';
+                            nameCtrl.dispose();
+                            if (cleanName.isEmpty) return;
+                            if (savedPresetName != null) {
+                              final overwrite = await showDialog<bool>(context: ctx, builder: (c) => AlertDialog(
+                                title: Text(_tx('上書き確認')), content: Text(_tx('簡易2「$savedPresetName」を上書きしますか？')),
+                                actions: [TextButton(onPressed: () => Navigator.pop(c, false), child: Text(_tx('戻る'))),
+                                  FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(_tx('上書き')))],
+                              ));
+                              if (overwrite != true) return;
+                            }
+                            await userPresetFile.writeAsString(jsonEncode({'name': cleanName, 'settings': settings}));
+                            setLocal(() { savedPresetName = cleanName; selectedPreset = '簡易2'; });
+                            _showBriefToast(_tx('簡易2に保存しました。'));
+                          },
+                          icon: const Icon(Icons.save), label: Text(_tx('現在の設定を簡易2に保存')),
+                        ),
+                      ]),
+                    ]),
+                  ),
+                ),
+                const Divider(height: 12),
+                Row(children: [
+                  Expanded(child: OutlinedButton.icon(
+                    onPressed: working ? null : () async {
+                      try {
+                        await player.stop();
+                        await setPreviewSource(originalPath);
+                        await player.play();
+                      } catch (e) { _showBriefToast(_tx('原音を再生できませんでした: $e'), seconds: 3); }
+                    }, icon: const Icon(Icons.hearing), label: Text(_tx('原音を視聴')))),
+                  const SizedBox(width: 7),
+                  Expanded(child: OutlinedButton.icon(
+                    onPressed: working ? null : () async {
+                      final ok = await makeProcessed(setLocal);
+                      if (ok) unawaited(player.play().catchError((e) => _showBriefToast(_tx('加工音を再生できませんでした: $e'), seconds: 3)));
+                    }, icon: const Icon(Icons.graphic_eq), label: Text(_tx(working ? '加工中…' : '加工音を視聴')))),
+                ]),
+                if (outputPath != null) Padding(padding: const EdgeInsets.only(top: 4), child: Text(
+                  _tx(settingsChanged ? '設定変更あり：適用時に再加工します。' : '現在の加工音を試聴できます。'),
+                  style: const TextStyle(color: Colors.cyanAccent, fontSize: 11))),
+              ],
+            ),
+          ),
           actions: [
             SizedBox(width: double.infinity, child: Column(mainAxisSize: MainAxisSize.min, children: [
               SizedBox(width: double.infinity, child: FilledButton(
                 onPressed: working ? null : () async {
                   final ok = outputPath != null && !settingsChanged ? true : await makeProcessed(setLocal);
                   if (ok && ctx.mounted) Navigator.pop(ctx, outputPath);
-                }, child: const Text('この加工音を使う'))),
+                }, child: Text(_tx('この加工音を使う')))),
               Row(children: [
                 Expanded(child: OutlinedButton.icon(
                   onPressed: working ? null : () async {
                     final nameCtrl = TextEditingController(text: savedPresetName ?? 'マイプリセット');
                     final name = await showDialog<String>(context: ctx, builder: (nameCtx) => AlertDialog(
-                      title: const Text('プリセット保存'),
+                      title: Text(_tx('プリセット保存')),
                       content: TextField(controller: nameCtrl, autofocus: true, maxLength: 24,
-                        decoration: const InputDecoration(labelText: 'プリセット名')),
+                        decoration: InputDecoration(labelText: _tx('プリセット名'))),
                       actions: [
-                        TextButton(onPressed: () => Navigator.pop(nameCtx), child: const Text('キャンセル')),
-                        FilledButton(onPressed: () => Navigator.pop(nameCtx, nameCtrl.text.trim()), child: const Text('保存')),
+                        TextButton(onPressed: () => Navigator.pop(nameCtx), child: Text(_tx('キャンセル'))),
+                        FilledButton(onPressed: () => Navigator.pop(nameCtx, nameCtrl.text.trim()), child: Text(_tx('保存'))),
                       ],
                     ));
                     final cleanName = name?.trim() ?? '';
@@ -4117,24 +4330,24 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                     if (cleanName.isEmpty) return;
                     if (savedPresetName != null) {
                       final overwrite = await showDialog<bool>(context: ctx, builder: (c) => AlertDialog(
-                        title: const Text('上書き確認'),
-                        content: Text('プリセット2「$savedPresetName」を上書きしますか？'),
+                        title: Text(_tx('上書き確認')),
+                        content: Text(_tx('簡易2「$savedPresetName」を上書きしますか？')),
                         actions: [
-                          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('戻る')),
-                          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('上書き')),
+                          TextButton(onPressed: () => Navigator.pop(c, false), child: Text(_tx('戻る'))),
+                          FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(_tx('上書き'))),
                         ],
                       ));
                       if (overwrite != true) return;
                     }
                     await userPresetFile.writeAsString(jsonEncode({'name': cleanName, 'settings': settings}));
-                    setLocal(() { savedPresetName = cleanName; selectedPreset = 'プリセット2'; });
-                    _showBriefToast('プリセット2に保存しました。');
+                    setLocal(() { savedPresetName = cleanName; selectedPreset = '簡易2'; });
+                    _showBriefToast(_tx('簡易2に保存しました。'));
                   },
-                  icon: const Icon(Icons.save), label: const Text('プリセット保存'))),
+                  icon: const Icon(Icons.save), label: Text(_tx('プリセット保存')))),
                 const SizedBox(width: 8),
                 Expanded(child: TextButton(
                   onPressed: working ? null : () => Navigator.pop(ctx),
-                  child: const Text('キャンセル'))),
+                  child: Text(_tx('キャンセル')))),
               ]),
             ])),
           ],
@@ -4155,7 +4368,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       return;
     }
     if (controller.isSelectionDeleteMode) {
-      _showBriefToast('選択削除中です。', seconds: 2);
+      _showBriefToast(_tx('選択削除中です。'), seconds: 2);
       return;
     }
     final lbl = controller.currentLabel;
@@ -4176,16 +4389,14 @@ class _MuseumHomePageState extends State<MuseumHomePage>
           canPop: false,
           child: AlertDialog(
             backgroundColor: const Color(0xFF151522),
-            title: const Text(
-              'ボタン登録方法を選択',
+            title: Text(_tx('ボタン登録方法を選択'),
               textAlign: TextAlign.center,
             ),
             content: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                const Text(
-                  '端末の音源を選ぶか、購入済みの着せ替えボタンを選んでください。',
+                Text(_tx('端末の音源を選ぶか、購入済みの着せ替えボタンを選んでください。'),
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 13.5, height: 1.5),
                 ),
@@ -4200,8 +4411,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                       alignment: Alignment.center,
                     ),
                     onPressed: () => Navigator.pop(ctx, 'file'),
-                    child: const Text(
-                      '端末から選ぶ',
+                    child: Text(_tx('端末から選ぶ'),
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.bold,
@@ -4220,8 +4430,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                       alignment: Alignment.center,
                     ),
                     onPressed: () => Navigator.pop(ctx, 'costume'),
-                    child: const Text(
-                      '着せ替えから選ぶ',
+                    child: Text(_tx('着せ替えから選ぶ'),
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.bold,
@@ -4240,8 +4449,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                       alignment: Alignment.center,
                     ),
                     onPressed: () => Navigator.pop(ctx, 'cancel'),
-                    child: const Text(
-                      'キャンセル',
+                    child: Text(_tx('キャンセル'),
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.bold,
@@ -4357,7 +4565,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
 
   Future<void> _openButtonSettings(SoundButtonModel btn) async {
     if (controller.isSelectionDeleteMode) {
-      _showBriefToast('選択削除中です。', seconds: 2);
+      _showBriefToast(_tx('選択削除中です。'), seconds: 2);
       return;
     }
     final isDj = controller.currentMode == PlayMode.dj ||
@@ -4417,7 +4625,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       initialDjTouchDurationMs: btn.djTouchDurationMs,
       initialProcessedFilePath: btn.processedFilePath,
       initialUseProcessedAudio: btn.useProcessedAudio,
-      onVoiceProcess: (controller.currentMode != PlayMode.myVoice || btn.isAsset) ? null : () => _showVoiceProcessingDialog(btn.filePath, initialProcessedPath: btn.processedFilePath),
+      onVoiceProcess: (controller.currentMode != PlayMode.myVoice || btn.isAsset) ? null : () => _showVoiceProcessingDialog(btn.filePath, initialProcessedPath: btn.processedFilePath, previewStartMs: btn.rangeStartMs, previewEndMs: btn.rangeEndMs),
       onSave: (
         title,
         dopagakiRandom,
@@ -4560,7 +4768,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                   children: [
                     TextField(
                       controller: titleCtrl,
-                      decoration: const InputDecoration(labelText: 'ボタン名'),
+                      decoration: InputDecoration(labelText: _tx('ボタン名')),
                     ),
                     if (onVoiceProcess != null) ...[
                       const SizedBox(height: 8),
@@ -4571,16 +4779,16 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                             if (path != null && ctx.mounted) setLocal(() { processedFilePath = path; useProcessedAudio = true; });
                           },
                           icon: const Icon(Icons.graphic_eq),
-                          label: Text(processedFilePath == null ? '音声加工' : '音声加工を再調整'),
+                          label: Text(_tx(processedFilePath == null ? '音声加工' : '音声加工を再調整')),
                         )),
                         const SizedBox(width: 8),
                         Column(mainAxisSize: MainAxisSize.min, children: [
-                          const Text('再生音声'),
+                          Text(_tx('再生音声')),
                           Switch(value: useProcessedAudio, onChanged: processedFilePath == null ? null : (v) => setLocal(() => useProcessedAudio = v)),
-                          Text(useProcessedAudio ? '加工後' : '元の声', style: const TextStyle(fontSize: 11)),
+                          Text(_tx(useProcessedAudio ? '加工後' : '元の声'), style: const TextStyle(fontSize: 11)),
                         ]),
                       ]),
-                      Text(processedFilePath == null ? '元音声で再生' : (useProcessedAudio ? '加工音で再生' : '元音声で再生'), style: const TextStyle(fontSize: 12, color: Colors.cyanAccent)),
+                      Text(_tx(processedFilePath == null ? '元音声で再生' : (useProcessedAudio ? '加工音で再生' : '元音声で再生')), style: const TextStyle(fontSize: 12, color: Colors.cyanAccent)),
                     ],
                     const SizedBox(height: 12),
                     if (isDjTab) ...[
@@ -4592,7 +4800,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                         ),
                         child: SwitchListTile(
                           contentPadding: EdgeInsets.zero,
-                          title: const Text('指定時間再生'),
+                          title: Text(_tx('指定時間再生')),
                           subtitle: Text(
                             isTimedPlay
                                 ? 'ON：設定時間だけ再生'
@@ -4606,8 +4814,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                       ),
                       if (isTimedPlay) ...[
                         const SizedBox(height: 8),
-                        Text(
-                          '再生時間：${djTouchSec.toStringAsFixed(1)}秒 / 最大 ${timedMaxSec.toStringAsFixed(1)}秒',
+                        Text(_tx('再生時間：${djTouchSec.toStringAsFixed(1)}秒 / 最大 ${timedMaxSec.toStringAsFixed(1)}秒'),
                           style: const TextStyle(fontSize: 12),
                         ),
                         Slider(
@@ -4630,8 +4837,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                     if (lockRange)
                       Padding(
                         padding: const EdgeInsets.only(bottom: 10),
-                        child: Text(
-                          '着せ替え固定区間: 開始 ${startSec.toStringAsFixed(1)}秒 〜 終了 ${endSec.toStringAsFixed(1)}秒（変更不可）',
+                        child: Text(_tx('着せ替え固定区間: 開始 ${startSec.toStringAsFixed(1)}秒 〜 終了 ${endSec.toStringAsFixed(1)}秒（変更不可）'),
                           style: const TextStyle(
                             fontSize: 12,
                             color: Color(0xFF00F0FF),
@@ -4641,7 +4847,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                       )
                     else
                       _AlignedRangeBar(
-                        labelText: '再生区間（ファイル尺: ${safeMaxSec.toStringAsFixed(1)}秒）',
+                        labelText: _tx('再生区間（ファイル尺: ${safeMaxSec.toStringAsFixed(1)}秒）'),
                         startValue: startSec,
                         endValue: endSec,
                         minBound: 0.0,
@@ -4690,7 +4896,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                         ),
                         child: SwitchListTile(
                           contentPadding: EdgeInsets.zero,
-                          title: const Text('ドパガキ機能（ランダム再生）'),
+                          title: Text(_tx('ドパガキ機能（ランダム再生）')),
                           subtitle: Text(
                             dopagakiRandom
                                 ? 'ON: 開始位置〜終了位置の間でランダム再生（長押しで説明）'
@@ -4716,7 +4922,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                       ),
                     ],
                     const SizedBox(height: 6),
-                    Text('音量: ${(volume * 100).round()}%'),
+                    Text(_tx('音量: ${(volume * 100).round()}%')),
                     Slider(
                       min: 0.0,
                       max: 1.0,
@@ -4747,15 +4953,14 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                                 canPop: false,
                                 child: AlertDialog(
                                   backgroundColor: const Color(0xFF1B1B2B),
-                                  title: const Text('ボタンの削除'),
-                                  content: Text(
-                                    '「${titleCtrl.text}」を削除しますか？',
+                                  title: Text(_tx('ボタンの削除')),
+                                  content: Text(_tx('「${titleCtrl.text}」を削除しますか？'),
                                   ),
                                   actions: [
                                     TextButton(
                                       onPressed: () =>
                                           Navigator.pop(cCtx, false),
-                                      child: const Text('キャンセル'),
+                                      child: Text(_tx('キャンセル')),
                                     ),
                                     FilledButton(
                                       style: FilledButton.styleFrom(
@@ -4763,7 +4968,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                                       ),
                                       onPressed: () =>
                                           Navigator.pop(cCtx, true),
-                                      child: const Text('削除する'),
+                                      child: Text(_tx('削除する')),
                                     ),
                                   ],
                                 ),
@@ -4774,7 +4979,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                             }
                           },
                           icon: const Icon(Icons.delete_outline),
-                          label: const Text('このボタンを削除'),
+                          label: Text(_tx('このボタンを削除')),
                         ),
                       ),
                     ],
@@ -4784,11 +4989,11 @@ class _MuseumHomePageState extends State<MuseumHomePage>
               actions: [
                 TextButton(
                   onPressed: () => Navigator.pop(ctx, 'cancel'),
-                  child: const Text('キャンセル'),
+                  child: Text(_tx('キャンセル')),
                 ),
                 FilledButton(
                   onPressed: () => Navigator.pop(ctx, 'save'),
-                  child: const Text('保存'),
+                  child: Text(_tx('保存')),
                 ),
               ],
             );
@@ -4825,21 +5030,21 @@ class _MuseumHomePageState extends State<MuseumHomePage>
 
   Future<void> _showColumnPickerDialog() async {
     if (controller.isSelectionDeleteMode) {
-      _showBriefToast('選択削除中です。', seconds: 2);
+      _showBriefToast(_tx('選択削除中です。'), seconds: 2);
       return;
     }
     final selected = await showDialog<int>(
       context: context,
       builder: (ctx) => SimpleDialog(
         backgroundColor: const Color(0xFF151522),
-        title: const Text('列数を選択'),
+        title: Text(_tx('列数を選択')),
         children: [2, 3, 4]
             .map(
               (c) => SimpleDialogOption(
                 onPressed: () => Navigator.pop(ctx, c),
                 child: Row(
                   children: [
-                    Text('$c列', style: const TextStyle(fontSize: 15)),
+                    Text(_tx('$c列'), style: const TextStyle(fontSize: 15)),
                     const Spacer(),
                     if (controller.currentLabel.gridColumns == c)
                       const Icon(Icons.check, color: Color(0xFF00F0FF)),
@@ -4873,19 +5078,19 @@ class _MuseumHomePageState extends State<MuseumHomePage>
         canPop: false,
         child: AlertDialog(
           backgroundColor: const Color(0xFF151522),
-          title: const Text('選択削除の確認'),
-          content: Text('選択した $count 件を削除しますか？'),
+          title: Text(_tx('選択削除の確認')),
+          content: Text(_tx('選択した $count 件を削除しますか？')),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('いいえ'),
+              child: Text(_tx('いいえ')),
             ),
             FilledButton(
               style: FilledButton.styleFrom(
                 backgroundColor: Colors.redAccent,
               ),
               onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('はい'),
+              child: Text(_tx('はい')),
             ),
           ],
         ),
@@ -4894,7 +5099,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
 
     if (confirmed == true) {
       await controller.executeSelectionDelete();
-      _showBriefToast('$count件削除しました', seconds: 2);
+      _showBriefToast(_tx('$count件削除しました'), seconds: 2);
     } else {
       controller.cancelSelectionDeleteMode();
     }
@@ -4991,8 +5196,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
               ),
             ),
             const Expanded(
-              child: Text(
-                'ドパガキミュージアム',
+              child: Text(_tx('ドパガキミュージアム'),
                 style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
               ),
             ),
@@ -5006,8 +5210,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                 onTap: _showCostumeShopDialog,
                 child: const Padding(
                   padding: EdgeInsets.symmetric(horizontal: 6),
-                  child: Text(
-                    'SHOP',
+                  child: Text(_tx('SHOP'),
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.bold,
@@ -5027,7 +5230,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                   controller.toggleFullScreen();
                   _applySystemUi(controller.isFullScreen);
                 },
-                child: const Row(
+                child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(
@@ -5036,8 +5239,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                       color: Color(0xFF00F0FF),
                     ),
                     SizedBox(width: 4),
-                    Text(
-                      '全画面解除',
+                    Text(_tx('全画面解除'),
                       style: TextStyle(fontSize: 11, color: Color(0xFF00F0FF)),
                     ),
                   ],
@@ -5078,8 +5280,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                   ),
                 ),
                 const Expanded(
-                  child: Text(
-                    'ドパガキミュージアム',
+                  child: Text(_tx('ドパガキミュージアム'),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800),
@@ -5095,8 +5296,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                     onTap: _showCostumeShopDialog,
                     child: const Padding(
                       padding: EdgeInsets.symmetric(horizontal: 6),
-                      child: Text(
-                        'SHOP',
+                      child: Text(_tx('SHOP'),
                         style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.bold,
@@ -5116,7 +5316,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                       controller.toggleFullScreen();
                       _applySystemUi(controller.isFullScreen);
                     },
-                    child: const Row(
+                    child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Icon(
@@ -5125,8 +5325,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                           color: Color(0xFF00F0FF),
                         ),
                         SizedBox(width: 2),
-                        Text(
-                          '全画面',
+                        Text(_tx('全画面'),
                           style: TextStyle(fontSize: 11, color: Color(0xFF00F0FF)),
                         ),
                       ],
@@ -5286,20 +5485,21 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                     },
                   ),
                 ),
-                GestureDetector(
-                  onLongPress: () => _showControlDescriptionDialog(
-                    title: 'タブ追加（+）',
-                    description:
-                        'タップすると現在のモードに新しいタブを追加できます（広告視聴または購入）。',
-                  ),
-                  child: InkWell(
-                    onTap: _showAddTabDialog,
-                    child: const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 4),
-                      child: Icon(Icons.add, size: 15, color: Colors.white70),
+                if (controller.currentMode != PlayMode.concert)
+                  GestureDetector(
+                    onLongPress: () => _showControlDescriptionDialog(
+                      title: 'タブ追加（+）',
+                      description:
+                          'タップすると現在のモードに新しいタブを追加できます（広告視聴または購入）。',
+                    ),
+                    child: InkWell(
+                      onTap: _showAddTabDialog,
+                      child: const Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 4),
+                        child: Icon(Icons.add, size: 15, color: Colors.white70),
+                      ),
                     ),
                   ),
-                ),
               ],
             ),
           ),
@@ -5465,13 +5665,12 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                 borderRadius: BorderRadius.circular(14),
                 side: const BorderSide(color: Color(0xFF00F0FF), width: 1.3),
               ),
-              title: const Row(
+              title: Row(
                 children: [
                   Icon(Icons.confirmation_number, color: Color(0xFFFF2A85)),
                   SizedBox(width: 8),
                   Expanded(
-                    child: Text(
-                      'チケット売り場＆コンサート選択',
+                    child: Text(_tx('チケット売り場＆コンサート選択'),
                       style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
                     ),
                   ),
@@ -5493,8 +5692,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            '所持チケット: $tickets枚（入場時1枚消費・期限3日）',
+                          Text(_tx('所持チケット: $tickets枚（入場時1枚消費・期限3日）'),
                             style: const TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.bold,
@@ -5503,8 +5701,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                           ),
                           if (expiry != null) ...[
                             const SizedBox(height: 3),
-                            Text(
-                              '最短期限: ${expiry.month}/${expiry.day} ${expiry.hour.toString().padLeft(2, '0')}:${expiry.minute.toString().padLeft(2, '0')}',
+                            Text('${_tx('最短期限')}: ${expiry.month}/${expiry.day} ${expiry.hour.toString().padLeft(2, '0')}:${expiry.minute.toString().padLeft(2, '0')}',
                               style: const TextStyle(
                                 fontSize: 11,
                                 color: Colors.white60,
@@ -5525,14 +5722,13 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                                   onCompleted: () async {
                                     await controller.grantConcertTicketFromAd();
                                     if (mounted) {
-                                      _showBriefToast('チケットを1枚入手しました（期限なし）', seconds: 2);
+                                      _showBriefToast(_tx('チケットを1枚入手しました（期限なし）'), seconds: 2);
                                     }
                                   },
                                 );
                               },
                               icon: const Icon(Icons.ondemand_video, size: 17),
-                              label: const Text(
-                                '広告を見てチケット入手（+1枚）',
+                              label: Text(_tx('広告を見てチケット入手（+1枚）'),
                                 style: TextStyle(fontWeight: FontWeight.bold),
                               ),
                             ),
@@ -5541,8 +5737,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                       ),
                     ),
                     const SizedBox(height: 12),
-                    const Text(
-                      '開催中コンサート一覧',
+                    Text(_tx('開催中コンサート一覧'),
                       style: TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.bold,
@@ -5553,8 +5748,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                     if (packs.isEmpty)
                       const Padding(
                         padding: EdgeInsets.symmetric(vertical: 14),
-                        child: Text(
-                          '現在保存先にZIPがありません。',
+                        child: Text(_tx('現在保存先にZIPがありません。'),
                           style: TextStyle(fontSize: 12.5, color: Colors.white54),
                         ),
                       )
@@ -5587,16 +5781,14 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                                         fontWeight: FontWeight.bold,
                                       ),
                                     ),
-                                    Text(
-                                      '${pack.zipFileName} (${_formatBytes(pack.fileSizeBytes)})',
+                                    Text(_tx('${pack.zipFileName} (${_formatBytes(pack.fileSizeBytes)})'),
                                       style: const TextStyle(
                                         fontSize: 11,
                                         color: Colors.white60,
                                       ),
                                     ),
                                     if (!pack.isCompleted && pack.downloadedBytes > 0)
-                                      Text(
-                                        '途中経過: ${(pack.progressRatio * 100).round()}%（途中再開対応）',
+                                      Text(_tx('途中経過: ${(pack.progressRatio * 100).round()}%（途中再開対応）'),
                                         style: const TextStyle(
                                           fontSize: 10.5,
                                           color: Colors.amberAccent,
@@ -5640,7 +5832,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
               actions: [
                 TextButton(
                   onPressed: () => Navigator.of(ctx).pop(),
-                  child: const Text('閉じる'),
+                  child: Text(_tx('閉じる')),
                 ),
               ],
             );
@@ -5656,12 +5848,12 @@ class _MuseumHomePageState extends State<MuseumHomePage>
   }) async {
     if (!hasZipInStorage) {
       await controller.cleanupEndedConcertTabs();
-      _showBriefToast('保存先にZIPがないためコンサート終了として消去しました', seconds: 2);
+      _showBriefToast(_tx('保存先にZIPがないためコンサート終了として消去しました'), seconds: 2);
       return;
     }
 
     if (controller.validConcertTicketCount <= 0) {
-      _showBriefToast('チケットがありません。広告から入手してください', seconds: 2);
+      _showBriefToast(_tx('チケットがありません。広告から入手してください'), seconds: 2);
       await _openConcertTicketBoothAndSelectDialog();
       return;
     }
@@ -5678,8 +5870,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
               borderRadius: BorderRadius.circular(14),
               side: const BorderSide(color: Color(0xFFFFD54F), width: 1.4),
             ),
-            title: const Text(
-              'コンサートデータのダウンロード確認',
+            title: Text(_tx('コンサートデータのダウンロード確認'),
               style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
             ),
             content: SingleChildScrollView(
@@ -5687,8 +5878,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    'ZIP名（コンサート名）: ${pack.zipFileName}（${pack.tabName}）',
+                  Text(_tx('ZIP名（コンサート名）: ${pack.zipFileName}（${pack.tabName}）'),
                     style: const TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.bold,
@@ -5696,13 +5886,11 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                     ),
                   ),
                   const SizedBox(height: 4),
-                  Text(
-                    'ファイル容量: ${_formatBytes(pack.fileSizeBytes)}',
+                  Text(_tx('ファイル容量: ${_formatBytes(pack.fileSizeBytes)}'),
                     style: const TextStyle(fontSize: 12.5, color: Colors.white),
                   ),
                   const SizedBox(height: 8),
-                  const Text(
-                    'このコンサートを楽しむにはデータのダウンロードが必要です。ダウンロードを開始しますか？',
+                  Text(_tx('このコンサートを楽しむにはデータのダウンロードが必要です。ダウンロードを開始しますか？'),
                     style: TextStyle(fontSize: 12.5, height: 1.5, color: Colors.white70),
                   ),
                   const SizedBox(height: 10),
@@ -5714,8 +5902,8 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                       borderRadius: BorderRadius.circular(8),
                       border: Border.all(color: const Color(0xFFFFD54F).withOpacity(0.7)),
                     ),
-                    child: const Text(
-                      MuseumController.concertExpirationNotice,
+                    child: Text(
+                      localizeUiText(controller.appLanguage, MuseumController.concertExpirationNotice),
                       style: TextStyle(
                         fontSize: 11.5,
                         height: 1.5,
@@ -5730,7 +5918,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
             actions: [
               TextButton(
                 onPressed: () => Navigator.of(ctx).pop(false),
-                child: const Text('キャンセル'),
+                child: Text(_tx('キャンセル')),
               ),
               FilledButton(
                 style: FilledButton.styleFrom(
@@ -5738,7 +5926,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                   foregroundColor: Colors.white,
                 ),
                 onPressed: () => Navigator.of(ctx).pop(true),
-                child: const Text('ダウンロード開始'),
+                child: Text(_tx('ダウンロード開始')),
               ),
             ],
           ),
@@ -5755,19 +5943,18 @@ class _MuseumHomePageState extends State<MuseumHomePage>
             canPop: false,
             child: AlertDialog(
               backgroundColor: const Color(0xFF151522),
-              title: const Text('ダウンロード中断'),
-              content: Text(
-                '通信が不安定なため完了できませんでした（進捗: ${(controller.concertPacks[pack.concertId]?.progressRatio ?? 0) * 100 ~/ 1}%）。完了済み分を残して続きから再開できます。',
+              title: Text(_tx('ダウンロード中断')),
+              content: Text(_tx('通信が不安定なため完了できませんでした（進捗: ${(controller.concertPacks[pack.concertId]?.progressRatio ?? 0) * 100 ~/ 1}%）。完了済み分を残して続きから再開できます。'),
                 style: const TextStyle(fontSize: 13, height: 1.5),
               ),
               actions: [
                 TextButton(
                   onPressed: () => Navigator.of(rCtx).pop(false),
-                  child: const Text('中断'),
+                  child: Text(_tx('中断')),
                 ),
                 FilledButton(
                   onPressed: () => Navigator.of(rCtx).pop(true),
-                  child: const Text('再試行'),
+                  child: Text(_tx('再試行')),
                 ),
               ],
             ),
@@ -5780,12 +5967,12 @@ class _MuseumHomePageState extends State<MuseumHomePage>
 
     final consumed = await controller.consumeOneConcertTicket();
     if (!consumed) {
-      _showBriefToast('チケット消費に失敗しました', seconds: 2);
+      _showBriefToast(_tx('チケット消費に失敗しました'), seconds: 2);
       return;
     }
     await controller.selectConcertTab(pack.concertId);
     if (mounted) {
-      _showBriefToast('${pack.tabName} に入場しました（チケット1枚消費）', seconds: 2);
+      _showBriefToast(_tx('${pack.tabName} に入場しました（チケット1枚消費）'), seconds: 2);
     }
   }
 
@@ -5814,7 +6001,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     final title = MuseumController.zipToConcertTitle(zipFileName);
     final cost = MuseumController.parseTicketCostFromName(zipFileName);
     if (controller.validConcertTicketCount < cost) {
-      _showBriefToast('チケットが足りません（必要: $cost枚）。広告から入手してください。', seconds: 2);
+      _showBriefToast(_tx('チケットが足りません（必要: $cost枚）。広告から入手してください。'), seconds: 2);
       return;
     }
     final sizeBytes = await controller.fetchConcertZipSizeBytes(zipFileName);
@@ -5831,20 +6018,16 @@ class _MuseumHomePageState extends State<MuseumHomePage>
             borderRadius: BorderRadius.circular(14),
             side: const BorderSide(color: Color(0xFFFFD54F), width: 1.4),
           ),
-          title: Text(
-            '$title のダウンロード確認',
+          title: Text(_tx('$title のダウンロード確認'),
             style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
           ),
-          content: Text(
-            '消費チケット: $cost枚\n'
-            'DL容量: ${sizeBytes > 0 ? _formatBytes(sizeBytes) : "確認中"}\n\n'
-            '${MuseumController.concertExpirationNotice}',
+          content: Text(localizeUiText(controller.appLanguage, '消費チケット: $cost枚\nDL容量: ${sizeBytes > 0 ? _formatBytes(sizeBytes) : "確認中"}\n\n${MuseumController.concertExpirationNotice}'),
             style: const TextStyle(fontSize: 13, height: 1.5),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('キャンセル'),
+              child: Text(_tx('キャンセル')),
             ),
             FilledButton(
               style: FilledButton.styleFrom(
@@ -5852,7 +6035,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                 foregroundColor: Colors.white,
               ),
               onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('DLして展開'),
+              child: Text(_tx('DLして展開')),
             ),
           ],
         ),
@@ -5860,11 +6043,11 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     );
     if (confirmed != true || !mounted) return;
 
-    _showBriefToast('$title をダウンロード中…', seconds: 2);
+    _showBriefToast(_tx('$title をダウンロード中…'), seconds: 2);
     final reserved = await controller.reserveConcertTickets(zipFileName, cost);
     if (!reserved) {
       if (mounted) {
-        _showBriefToast('チケットが足りません（必要: $cost枚）', seconds: 2);
+        _showBriefToast(_tx('チケットが足りません（必要: $cost枚）'), seconds: 2);
       }
       return;
     }
@@ -5882,7 +6065,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
         'concert_${zipFileName.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_')}';
     await controller.activateConcertSession(concertId, hours: 72);
     if (mounted) {
-      _showBriefToast('$title に入場しました（72時間カウント開始）', seconds: 2);
+      _showBriefToast(_tx('$title に入場しました（72時間カウント開始）'), seconds: 2);
     }
   }
 
@@ -5907,8 +6090,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  '所持チケット: $tickets枚（期限なし・入場後72時間）',
+                Text(_tx('所持チケット: $tickets枚（期限なし・入場後72時間）'),
                   style: const TextStyle(
                     fontSize: 13.5,
                     fontWeight: FontWeight.bold,
@@ -5917,8 +6099,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                 ),
                 if (expiry != null) ...[
                   const SizedBox(height: 3),
-                  Text(
-                    '最短期限: ${expiry.month}/${expiry.day} ${expiry.hour.toString().padLeft(2, '0')}:${expiry.minute.toString().padLeft(2, '0')}',
+                  Text('${_tx('最短期限')}: ${expiry.month}/${expiry.day} ${expiry.hour.toString().padLeft(2, '0')}:${expiry.minute.toString().padLeft(2, '0')}',
                     style: const TextStyle(fontSize: 11, color: Colors.white60),
                   ),
                 ],
@@ -5935,14 +6116,13 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                         onCompleted: () async {
                           await controller.grantConcertTicketFromAd();
                           if (mounted) {
-                            _showBriefToast('チケットを1枚入手しました（期限3日）', seconds: 2);
+                            _showBriefToast(_tx('チケットを1枚入手しました（期限3日）'), seconds: 2);
                           }
                         },
                       );
                     },
                     icon: const Icon(Icons.ondemand_video, size: 17),
-                    label: const Text(
-                      'チケット1枚取得(30秒広告が流れます)',
+                    label: Text(_tx('チケット1枚取得(30秒広告が流れます)'),
                       style: TextStyle(fontWeight: FontWeight.bold),
                     ),
                   ),
@@ -5953,8 +6133,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
           const SizedBox(height: 16),
           Row(
             children: [
-              const Text(
-                '開催中のコンサート',
+              Text(_tx('開催中のコンサート'),
                 style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.bold,
@@ -5988,8 +6167,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
           else if (zips.isEmpty)
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 14),
-              child: Text(
-                '開催中のコンサートはありません。',
+              child: Text(_tx('開催中のコンサートはありません。'),
                 style: TextStyle(color: Colors.white60, fontSize: 13),
               ),
             )
@@ -6090,8 +6268,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
             ),
             child: Column(
               children: [
-                Text(
-                  '${MuseumController.formatTabDisplayName(activePack.tabName)} の入場期限（3日）が切れました',
+                Text(_tx('${MuseumController.formatTabDisplayName(activePack.tabName)} の入場期限（3日）が切れました'),
                   style: const TextStyle(
                     fontSize: 13.5,
                     fontWeight: FontWeight.bold,
@@ -6110,7 +6287,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                         onPressed: () => unawaited(
                           controller.deleteConcertPackAndTab(activePack.concertId),
                         ),
-                        child: const Text('削除（ZIP消去）'),
+                        child: Text(_tx('削除（ZIP消去）')),
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -6123,15 +6300,15 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                         onPressed: () async {
                           final ok = await controller.consumeConcertTickets(activePack.ticketCost);
                           if (!ok) {
-                            _showBriefToast('チケットが足りません（必要: ${activePack.ticketCost}枚）', seconds: 2);
+                            _showBriefToast(_tx('チケットが足りません（必要: ${activePack.ticketCost}枚）'), seconds: 2);
                             return;
                           }
                           await controller.activateConcertSession(activePack.concertId, hours: 72);
                           if (mounted) {
-                            _showBriefToast('3日間延長しました', seconds: 2);
+                            _showBriefToast(_tx('3日間延長しました'), seconds: 2);
                           }
                         },
-                        child: Text('更新（${activePack.ticketCost}枚で3日延長）'),
+                        child: Text(_tx('更新（${activePack.ticketCost}枚で3日延長）')),
                       ),
                     ),
                   ],
@@ -6153,8 +6330,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Text(
-                      '映像',
+                    Text(_tx('映像'),
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.bold,
@@ -6199,8 +6375,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
         Expanded(
           child: buttons.isEmpty
               ? const Center(
-                  child: Text(
-                    'このコンサートに音声ボタンがありません。',
+                  child: Text(_tx('このコンサートに音声ボタンがありません。'),
                     style: TextStyle(color: Colors.white60),
                   ),
                 )
@@ -6292,8 +6467,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
               ),
             ),
             if (remaining > 0)
-              Text(
-                '残り$remaining',
+              Text(_tx('残り$remaining'),
                 style: const TextStyle(color: Colors.white70, fontSize: 9),
               ),
           ],

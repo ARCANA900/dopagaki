@@ -3426,7 +3426,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                     const SizedBox(height: 6),
                     Flexible(
                       child: (voiceItems.isEmpty && songItems.isEmpty)
-                          ? const Padding(
+                          ? Padding(
                               padding: EdgeInsets.symmetric(vertical: 24),
                               child: Center(
                                 child: Text(_tx('購入済みのボタンがありません'),
@@ -5195,7 +5195,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                 ),
               ),
             ),
-            const Expanded(
+            Expanded(
               child: Text(_tx('ドパガキミュージアム'),
                 style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
               ),
@@ -5208,7 +5208,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
               ),
               child: InkWell(
                 onTap: _showCostumeShopDialog,
-                child: const Padding(
+                child: Padding(
                   padding: EdgeInsets.symmetric(horizontal: 6),
                   child: Text(_tx('SHOP'),
                     style: TextStyle(
@@ -5279,7 +5279,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                     ),
                   ),
                 ),
-                const Expanded(
+                Expanded(
                   child: Text(_tx('ドパガキミュージアム'),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -5294,7 +5294,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                   ),
                   child: InkWell(
                     onTap: _showCostumeShopDialog,
-                    child: const Padding(
+                    child: Padding(
                       padding: EdgeInsets.symmetric(horizontal: 6),
                       child: Text(_tx('SHOP'),
                         style: TextStyle(
@@ -5746,7 +5746,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                     ),
                     const SizedBox(height: 6),
                     if (packs.isEmpty)
-                      const Padding(
+                      Padding(
                         padding: EdgeInsets.symmetric(vertical: 14),
                         child: Text(_tx('現在保存先にZIPがありません。'),
                           style: TextStyle(fontSize: 12.5, color: Colors.white54),
@@ -6165,7 +6165,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
               ),
             )
           else if (zips.isEmpty)
-            const Padding(
+            Padding(
               padding: EdgeInsets.symmetric(vertical: 14),
               child: Text(_tx('開催中のコンサートはありません。'),
                 style: TextStyle(color: Colors.white60, fontSize: 13),
@@ -6374,7 +6374,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
         const SizedBox(height: 6),
         Expanded(
           child: buttons.isEmpty
-              ? const Center(
+              ? Center(
                   child: Text(_tx('このコンサートに音声ボタンがありません。'),
                     style: TextStyle(color: Colors.white60),
                   ),

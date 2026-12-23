@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:record/record.dart';
 import 'background_audio_service.dart';
 import 'museum_controller.dart';
@@ -3780,22 +3781,43 @@ class _MuseumHomePageState extends State<MuseumHomePage>
   }
 
   Future<String?> _showVoiceProcessingDialog(String originalPath, {String? initialProcessedPath}) async {
-    final settings = <String, double>{
-      'pitch': 0, 'formant': 0, 'bass': 0, 'echo': 0,
-      'robot': 0, 'distortion': 0, 'vibrato': 0, 'radio': 0,
-    };
+    const keys = <String>[
+      'pitch', 'brightness', 'vocal_tract', 'bass', 'echo',
+      'robot_depth', 'robot_mix', 'distortion', 'tremolo', 'radio',
+      'chorus', 'reverb', 'megaphone', 'bitcrush',
+    ];
+    final settings = <String, double>{for (final key in keys) key: 0};
+    // Load current settings, accepting the legacy eight-key sidecar format.
     if (initialProcessedPath != null) {
       try {
         final sidecar = File('$initialProcessedPath.settings.json');
         if (await sidecar.exists()) {
           final saved = jsonDecode(await sidecar.readAsString()) as Map<String, dynamic>;
-          for (final key in settings.keys) {
+          for (final key in keys) {
             final value = saved[key];
             if (value is num) settings[key] = value.toDouble();
+          }
+          if (saved['brightness'] == null && saved['formant'] is num) {
+            settings['brightness'] = (saved['formant'] as num).toDouble();
+          }
+          if (saved['robot_depth'] == null && saved['robot'] is num) {
+            settings['robot_depth'] = (saved['robot'] as num).toDouble();
+            settings['robot_mix'] = (saved['robot'] as num) > 0 ? 1 : 0;
+          }
+          if (saved['tremolo'] == null && saved['vibrato'] is num) {
+            settings['tremolo'] = (saved['vibrato'] as num).toDouble();
           }
         }
       } catch (_) {}
     }
+
+    final prefs = await SharedPreferences.getInstance();
+    const userPresetKey = 'voice_effect_user_preset_v2';
+    Map<String, dynamic>? savedPreset;
+    try {
+      final raw = prefs.getString(userPresetKey);
+      if (raw != null) savedPreset = jsonDecode(raw) as Map<String, dynamic>;
+    } catch (_) {}
     final player = AudioPlayer();
     String? outputPath;
     bool working = false;
@@ -3832,22 +3854,35 @@ class _MuseumHomePageState extends State<MuseumHomePage>
         final groups = <List<(String, String, double, double, double)>>[
           [
             ('pitch', '声の高さ', -12, 12, 0.5),
-            ('formant', '声の響き', -1, 1, 0.05),
+            ('brightness', '声の明るさ・硬さ', -1, 1, 0.05),
+            ('vocal_tract', '声道・響きの輪郭', -1, 1, 0.05),
             ('bass', '低音の厚み', 0, 1, 0.05),
             ('echo', 'エコー', 0, 1, 0.05),
           ],
           [
-            ('robot', 'ロボット', 0, 1, 0.05),
+            ('robot_depth', 'ロボット変調の深さ', 0, 1, 0.05),
+            ('robot_mix', 'ロボット原音ミックス', 0, 1, 0.05),
             ('distortion', '歪み', 0, 1, 0.05),
-            ('vibrato', 'トレモロ', 0, 1, 0.05),
-            ('radio', 'ラジオ', 0, 1, 0.05),
+            ('tremolo', 'トレモロ（音量変調）', 0, 1, 0.05),
+            ('radio', 'ラジオ帯域', 0, 1, 0.05),
+          ],
+          [
+            ('chorus', 'コーラス', 0, 1, 0.05),
+            ('reverb', 'リバーブ', 0, 1, 0.05),
+            ('megaphone', '電話・メガホン', 0, 1, 0.05),
+            ('bitcrush', 'ビットクラッシュ', 0, 1, 0.05),
           ],
         ];
         final presets = <String, Map<String, double>>{
-          '子供': {'pitch': 7, 'formant': 0.55, 'bass': 0.05, 'echo': 0, 'robot': 0, 'distortion': 0, 'vibrato': 0, 'radio': 0},
-          '幽霊': {'pitch': 2, 'formant': -0.35, 'bass': 0.1, 'echo': 0.65, 'robot': 0.15, 'distortion': 0, 'vibrato': 0.2, 'radio': 0},
-          'ロボット': {'pitch': 0, 'formant': 0, 'bass': 0, 'echo': 0, 'robot': 0.9, 'distortion': 0.2, 'vibrato': 0, 'radio': 0},
-          'ラジオ': {'pitch': 0, 'formant': 0, 'bass': 0, 'echo': 0.05, 'robot': 0, 'distortion': 0.1, 'vibrato': 0, 'radio': 0.9},
+          '子供': {'pitch': 7, 'brightness': .55, 'vocal_tract': .35, 'bass': .05},
+          '幽霊': {'pitch': 2, 'brightness': -.35, 'vocal_tract': -.45, 'echo': .65, 'reverb': .7, 'tremolo': .2},
+          'ロボット': {'robot_depth': .9, 'robot_mix': .95, 'distortion': .2, 'bitcrush': .12},
+          'ラジオ': {'radio': .9, 'megaphone': .25, 'bitcrush': .1},
+          '小動物': {'pitch': 5, 'brightness': .7, 'vocal_tract': .55, 'chorus': .2},
+          '深海': {'pitch': -5, 'brightness': -.25, 'vocal_tract': -.55, 'bass': .75, 'reverb': .3},
+          '宇宙人': {'pitch': 3, 'vocal_tract': .6, 'robot_depth': .35, 'robot_mix': .5, 'chorus': .45, 'echo': .2},
+          '怪獣': {'pitch': -4, 'brightness': -.35, 'bass': .9, 'distortion': .45, 'reverb': .25},
+          '天使': {'pitch': 2, 'brightness': .4, 'vocal_tract': .25, 'chorus': .65, 'reverb': .55},
         };
         Widget effectGroup(int groupIndex) {
           return Column(children: groups[groupIndex].map((item) {
@@ -3890,34 +3925,93 @@ class _MuseumHomePageState extends State<MuseumHomePage>
           title: const Text('音声加工'),
           content: SizedBox(width: 430, child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
             Row(children: [
-              Expanded(child: OutlinedButton.icon(onPressed: working ? null : () async { try { await player.stop(); await player.setFilePath(originalPath); await player.play(); } catch (e) { _showBriefToast('元の声を再生できませんでした: $e', seconds: 3); } }, icon: const Icon(Icons.hearing), label: const Text('元の声を視聴'))),
+              Expanded(child: OutlinedButton.icon(onPressed: working ? null : () async { try { await player.stop(); await player.setFilePath(originalPath); await player.play(); } catch (e) { _showBriefToast('原音を再生できませんでした: $e', seconds: 3); } }, icon: const Icon(Icons.hearing), label: const Text('原音を視聴'))),
               const SizedBox(width: 8),
-              Expanded(child: OutlinedButton.icon(onPressed: working ? null : () async { final ok = await makeProcessed(setLocal); if (ok) { unawaited(player.play().catchError((e) => _showBriefToast('加工音を再生できませんでした: $e', seconds: 3))); } }, icon: const Icon(Icons.graphic_eq), label: Text(working ? '加工中…' : '加工して視聴'))),
+              Expanded(child: OutlinedButton.icon(onPressed: working ? null : () async { final ok = await makeProcessed(setLocal); if (ok) { unawaited(player.play().catchError((e) => _showBriefToast('加工音を再生できませんでした: $e', seconds: 3))); } }, icon: const Icon(Icons.graphic_eq), label: Text(working ? '加工中…' : '加工音を視聴'))),
             ]),
             const SizedBox(height: 10),
             Row(children: [
-              for (int i = 0; i < 3; i++) Expanded(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 2), child: ChoiceChip(label: SizedBox(width: double.infinity, child: Text(['基本', '特殊', 'プリセット'][i], textAlign: TextAlign.center, style: const TextStyle(fontSize: 12))), selected: selectedTab == i, onSelected: working ? null : (_) => setLocal(() => selectedTab = i)))),
+              for (int i = 0; i < 4; i++) Expanded(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 1), child: ChoiceChip(label: SizedBox(width: double.infinity, child: Text(['基本', '特殊', '特殊2', 'プリセット'][i], textAlign: TextAlign.center, style: const TextStyle(fontSize: 11))), selected: selectedTab == i, onSelected: working ? null : (_) => setLocal(() => selectedTab = i)))),
             ]),
             const SizedBox(height: 6),
-            if (selectedTab == 0) effectGroup(0),
-            if (selectedTab == 1) effectGroup(1),
-            if (selectedTab == 2) Wrap(spacing: 8, runSpacing: 8, children: presets.entries.map((entry) => FilledButton.tonal(onPressed: working ? null : () => setLocal(() { settings.addAll(entry.value); settingsChanged = true; }), child: Text(entry.key))).toList()),
-            if (outputPath != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(settingsChanged ? '設定が変更されています。適用時に加工します。' : '加工音を試聴できます。', style: const TextStyle(color: Colors.cyanAccent, fontSize: 11))),
+            if (selectedTab < 3) effectGroup(selectedTab),
+            if (selectedTab == 3) Wrap(spacing: 8, runSpacing: 8, children: [
+              ...presets.entries.map((entry) => FilledButton.tonal(
+                onPressed: working ? null : () => setLocal(() {
+                  for (final key in keys) { settings[key] = entry.value[key] ?? 0; }
+                  settingsChanged = true;
+                }),
+                child: Text(entry.key),
+              )),
+              FilledButton.tonal(
+                onPressed: working || savedPreset == null ? null : () => setLocal(() {
+                  for (final key in keys) {
+                    final v = savedPreset![key];
+                    settings[key] = v is num ? v.toDouble() : 0;
+                  }
+                  settingsChanged = true;
+                }),
+                child: Text(savedPreset?['name'] is String ? 'プリセット2：${savedPreset!['name']}' : 'プリセット2'),
+              ),
+            ]),
+            if (outputPath != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(settingsChanged ? '設定が変更されています。試聴・適用時に加工します。' : '加工音を試聴できます。', style: const TextStyle(color: Colors.cyanAccent, fontSize: 11))),
           ]))),
           actions: [
-            SizedBox(
-              width: double.infinity,
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton(onPressed: working ? null : () async {
-                    final ok = outputPath != null && !settingsChanged ? true : await makeProcessed(setLocal);
-                    if (ok && ctx.mounted) Navigator.pop(ctx, outputPath);
-                  }, child: const Text('この加工音を使う')),
-                ),
-                TextButton(onPressed: working ? null : () => Navigator.pop(ctx), child: const Text('キャンセル')),
+            SizedBox(width: double.infinity, child: Column(mainAxisSize: MainAxisSize.min, children: [
+              SizedBox(width: double.infinity, child: FilledButton(
+                onPressed: working ? null : () async {
+                  final ok = outputPath != null && !settingsChanged ? true : await makeProcessed(setLocal);
+                  if (ok && ctx.mounted) Navigator.pop(ctx, outputPath);
+                },
+                child: const Text('この加工音を使う'),
+              )),
+              const SizedBox(height: 6),
+              Row(children: [
+                Expanded(child: OutlinedButton(
+                  onPressed: working ? null : () async {
+                    final nameCtrl = TextEditingController(text: savedPreset?['name'] as String? ?? '');
+                    final name = await showDialog<String>(
+                      context: ctx,
+                      builder: (nameCtx) => AlertDialog(
+                        title: const Text('プリセット2を保存'),
+                        content: TextField(controller: nameCtrl, autofocus: true, maxLength: 24, decoration: const InputDecoration(labelText: 'プリセット名')),
+                        actions: [
+                          TextButton(onPressed: () => Navigator.pop(nameCtx), child: const Text('キャンセル')),
+                          FilledButton(onPressed: () => Navigator.pop(nameCtx, nameCtrl.text.trim()), child: const Text('保存')),
+                        ],
+                      ),
+                    );
+                    nameCtrl.dispose();
+                    if (name == null || name.trim().isEmpty || !ctx.mounted) return;
+                    if (savedPreset != null) {
+                      final overwrite = await showDialog<bool>(
+                        context: ctx,
+                        builder: (confirmCtx) => AlertDialog(
+                          title: const Text('上書き確認'),
+                          content: const Text('プリセット2の保存内容を上書きしますか？'),
+                          actions: [
+                            TextButton(onPressed: () => Navigator.pop(confirmCtx, false), child: const Text('戻る')),
+                            FilledButton(onPressed: () => Navigator.pop(confirmCtx, true), child: const Text('上書き')),
+                          ],
+                        ),
+                      );
+                      if (overwrite != true || !ctx.mounted) return;
+                    }
+                    final payload = <String, dynamic>{'name': name.trim(), for (final key in keys) key: settings[key]};
+                    await prefs.setString(userPresetKey, jsonEncode(payload));
+                    savedPreset = payload;
+                    setLocal(() {});
+                    _showBriefToast('プリセット2に保存しました。', seconds: 2);
+                  },
+                  child: const Text('プリセット保存'),
+                )),
+                const SizedBox(width: 8),
+                Expanded(child: TextButton(
+                  onPressed: working ? null : () => Navigator.pop(ctx),
+                  child: const Text('キャンセル'),
+                )),
               ]),
-            ),
+            ])),
           ],
         );
       }),

@@ -345,7 +345,8 @@ class ConcertPackModel {
 
 class MuseumController extends ChangeNotifier {
   static const String _storageKey = 'dopagaki_museum_state_v1';
-  static const int maxConcurrentMultiPlayers = 5;
+  static const int maxConcurrentMultiPlayers = 15;
+  static const int maxConcurrentDjPlaybacks = 5;
   static const int maxDailyCostumePreviews = 3;
   static const int maxButtonsPerLabel = 20;
 
@@ -869,9 +870,6 @@ class MuseumController extends ChangeNotifier {
     }
     return _concertPacks.values.first;
   }
-
-  List<SoundButtonModel> get myVoiceButtons =>
-      _myVoiceLabels.expand((label) => label.buttons).toList(growable: false);
 
   List<({String animalId, String label})> get shopAnimalTabs {
     final seen = <String>{};
@@ -2279,9 +2277,7 @@ class MuseumController extends ChangeNotifier {
         lbl.buttons.removeWhere((b) => b.id == buttonId);
       }
     }
-    if (removedButton != null &&
-        (_currentMode == PlayMode.myVoice ||
-         (removedButton.costumeId?.startsWith('my_voice_costume_') ?? false))) {
+    if (_currentMode == PlayMode.myVoice && removedButton != null) {
       await _deleteMyVoiceRecordingFile(removedButton);
     }
     notifyListeners();
@@ -2289,16 +2285,10 @@ class MuseumController extends ChangeNotifier {
   }
 
   Future<void> _deleteMyVoiceRecordingFile(SoundButtonModel button) async {
-    if (button.isAsset ||
-        !(button.filePath.contains('/my_voice/') ||
-          button.filePath.contains('/my_voice_costume/'))) return;
+    if (button.isAsset || !button.filePath.contains('/my_voice/')) return;
     try {
       final file = File(button.filePath);
       if (await file.exists()) await file.delete();
-    } catch (_) {}
-    try {
-      final credit = File('${button.filePath}.credit.txt');
-      if (await credit.exists()) await credit.delete();
     } catch (_) {}
     final processed = button.processedFilePath;
     if (processed != null && processed.isNotEmpty) {
@@ -2593,28 +2583,29 @@ class MuseumController extends ChangeNotifier {
     try {
       await target.stop();
       if (_multiPlaybackGenerations[buttonId] != generation) return;
-      if (isAsset) {
-        await target.setAsset(filePath);
-      } else {
-        await target.setFilePath(filePath);
-      }
+
+      // 同時モード専用：指定された再生区間を1つのクリップとして繰り返す。
+      // DJモード・単発モードの再生設定には触れない。
+      final AudioSource source = isAsset
+          ? AudioSource.asset(filePath)
+          : AudioSource.file(filePath);
+      await target.setAudioSource(
+        ClippingAudioSource(
+          child: source,
+          start: Duration(milliseconds: seekMs),
+          end: durationMs != null && durationMs > 0
+              ? Duration(milliseconds: seekMs + durationMs)
+              : null,
+        ),
+      );
+      if (_multiPlaybackGenerations[buttonId] != generation) return;
+      await target.setLoopMode(LoopMode.one);
       if (_multiPlaybackGenerations[buttonId] != generation) return;
       await target.setVolume(volume.clamp(0.0, 1.0));
       if (_multiPlaybackGenerations[buttonId] != generation) return;
-      if (seekMs > 0) {
-        await target.seek(Duration(milliseconds: seekMs));
-      }
-      if (_multiPlaybackGenerations[buttonId] != generation) return;
 
-      final stopAfterMs = durationMs ?? 4000;
-      _multiStopTimers[buttonId] = Timer(
-        Duration(milliseconds: stopAfterMs),
-        () {
-          if (_multiPlaybackGenerations[buttonId] == generation) {
-            unawaited(_stopMultiButton(buttonId));
-          }
-        },
-      );
+      // 同時モードは再タップまたは一括停止されるまでループ再生する。
+      _multiStopTimers.remove(buttonId)?.cancel();
       unawaited(target.play().catchError((Object _) {
         if (_multiPlaybackGenerations[buttonId] == generation) {
           unawaited(_stopMultiButton(buttonId));
@@ -2710,7 +2701,7 @@ class MuseumController extends ChangeNotifier {
   }) {
     // DJの定時再生・ホールド再生を共通の5枠で管理する。
     // 6件目は最も古い再生を終了して新しい再生を開始する。
-    if (_djActivePlaybacks.length >= maxConcurrentMultiPlayers) {
+    if (_djActivePlaybacks.length >= maxConcurrentDjPlaybacks) {
       _removeDjPlayback(_djActivePlaybacks.first);
     }
 

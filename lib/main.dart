@@ -107,8 +107,6 @@ String localizeUiText(AppLanguage language, String japanese) {
     'ボタンの削除': {AppLanguage.en: 'Delete Button', AppLanguage.zhHans: '删除按钮', AppLanguage.zhHant: '刪除按鈕'},
     '削除する': {AppLanguage.en: 'Delete', AppLanguage.zhHans: '删除', AppLanguage.zhHant: '刪除'},
     'このボタンを削除': {AppLanguage.en: 'Delete This Button', AppLanguage.zhHans: '删除此按钮', AppLanguage.zhHant: '刪除此按鈕'},
-    '他モードに配置した同じマイボイスボタン {count} 個も削除されます。': {AppLanguage.en: 'The same My Voice button placed in other modes ({count}) will also be deleted.', AppLanguage.zhHans: '其他模式中配置的相同我的声音按钮（{count}个）也会被删除。', AppLanguage.zhHant: '其他模式中配置的相同我的聲音按鈕（{count}個）也會被刪除。'},
-    'このボタンは他のモードで着せ替えボタンとして使用中です。削除すると、他モードに配置した同じボタン {count} 個も削除されます。': {AppLanguage.en: 'This button is being used as a costume in other modes. Deleting it will also delete {count} matching buttons placed there.', AppLanguage.zhHans: '此按钮正在其他模式中作为换装按钮使用。删除后，其他模式中配置的{count}个相同按钮也会被删除。', AppLanguage.zhHant: '此按鈕正在其他模式中作為換裝按鈕使用。刪除後，其他模式中配置的{count}個相同按鈕也會被刪除。'},
     'ボタン登録方法を選択': {AppLanguage.en: 'Choose Button Registration Method', AppLanguage.zhHans: '选择按钮注册方式', AppLanguage.zhHant: '選擇按鈕登錄方式'},
     '端末から選ぶ': {AppLanguage.en: 'Choose from Device', AppLanguage.zhHans: '从设备选择', AppLanguage.zhHant: '從裝置選擇'},
     '着せ替えから選ぶ': {AppLanguage.en: 'Choose Costume', AppLanguage.zhHans: '从换装中选择', AppLanguage.zhHant: '從換裝中選擇'},
@@ -161,7 +159,7 @@ String localizeUiText(AppLanguage language, String japanese) {
       'チケットが足りません（必要: ': {AppLanguage.en: 'Not enough tickets (required: ', AppLanguage.zhHans: '门票不足（需要：', AppLanguage.zhHant: '門票不足（需要：'},
       ' モード': {AppLanguage.en: ' Mode', AppLanguage.zhHans: '模式', AppLanguage.zhHant: '模式'},
       '単発切替': {AppLanguage.en: 'Single', AppLanguage.zhHans: '单发切换', AppLanguage.zhHant: '單發切換'},
-      '同時(5)': {AppLanguage.en: 'Multi (5)', AppLanguage.zhHans: '同时(5)', AppLanguage.zhHant: '同時(5)'},
+      '同時(15)': {AppLanguage.en: 'Multi (15)', AppLanguage.zhHans: '同时(15)', AppLanguage.zhHant: '同時(15)'},
       '自動タイマー': {AppLanguage.en: 'Auto Timer', AppLanguage.zhHans: '自动定时', AppLanguage.zhHant: '自動定時'},
       'DJモード': {AppLanguage.en: 'DJ Mode', AppLanguage.zhHans: 'DJ模式', AppLanguage.zhHant: 'DJ模式'},
       'マイボイス': {AppLanguage.en: 'My Voice', AppLanguage.zhHans: '我的声音', AppLanguage.zhHant: '我的聲音'},
@@ -380,12 +378,12 @@ const List<GuideRuleItem> kGuideRules = [
   GuideRuleItem(
     number: 6,
     title: 'その6：同時モード',
-    summary: '最大5つまで同時に重ねて再生し、個別に停止または一括停止',
+    summary: '最大15個まで同時に繰り返し再生し、個別に停止または一括停止',
     body:
         '1. モードの切り替え方\n'
-        '・上部のモードバーから「同時(5)」をタップして選択します（長押しでモード説明を確認できます）。\n\n'
-        '2. 重ね再生の仕組み（最大5つまで）\n'
-        '・複数のボタンを続けてタップすると、最大5つまで同時に重ねて再生できます。\n\n'
+        '・上部のモードバーから「同時(15)」をタップして選択します（長押しでモード説明を確認できます）。\n\n'
+        '2. 重ね再生の仕組み（最大15個まで・繰り返し再生）\n'
+        '・複数のボタンを続けてタップすると、最大15個まで同時に重ねて繰り返し再生できます。\n\n'
         '3. 再生中の音の止め方\n'
         '・再生中のボタンをタップして個別に停止、または「停止」ボタンで一括停止できます。',
     imageAssets: [
@@ -563,11 +561,11 @@ List<GuideRuleItem> localizedGuideRules(AppLanguage lang) {
         ),
         GuideRuleItem(
           number: 6,
-          title: 'Rule 6: Multi Mode (5)',
-          summary: 'Layer up to 5 sounds simultaneously',
+          title: 'Rule 6: Multi Mode (15)',
+          summary: 'Loop up to 15 sounds simultaneously',
           body:
               '1. Layering\n'
-              '- Tap up to 5 buttons to layer sounds simultaneously.\n\n'
+              '- Tap up to 15 buttons to layer and loop sounds simultaneously.\n\n'
               '2. Stopping\n'
               '- Tap an active button to stop it individually, or tap "Stop" to stop all.',
           imageAssets: ['assets/images/rule_0601.jpg'],
@@ -694,9 +692,9 @@ List<GuideRuleItem> localizedGuideRules(AppLanguage lang) {
         ),
         GuideRuleItem(
           number: 6,
-          title: '第6条：同时模式(5)',
-          summary: '最多同时叠加播放5个声音',
-          body: '连续点击按钮最多可同时叠加5个声音，再次点击可单独停止，或点“停止”全部停止。',
+          title: '第6条：同时模式(15)',
+          summary: '最多同时循环叠加播放15个声音',
+          body: '连续点击按钮最多可同时循环叠加播放15个声音，再次点击可单独停止，或点“停止”全部停止。',
           imageAssets: ['assets/images/rule_0601.jpg'],
         ),
         GuideRuleItem(
@@ -800,9 +798,9 @@ List<GuideRuleItem> localizedGuideRules(AppLanguage lang) {
         ),
         GuideRuleItem(
           number: 6,
-          title: '第6條：同時模式(5)',
-          summary: '最多同時疊加播放5個聲音',
-          body: '連續點擊按鈕最多可同時疊加5個聲音，再次點擊可單獨停止，或點「停止」全部停止。',
+          title: '第6條：同時模式(15)',
+          summary: '最多同時循環疊加播放15個聲音',
+          body: '連續點擊按鈕最多可同時循環疊加15個聲音，再次點擊可單獨停止，或點「停止」全部停止。',
           imageAssets: ['assets/images/rule_0601.jpg'],
         ),
         GuideRuleItem(
@@ -2178,13 +2176,19 @@ Future<void> showCostumeShopDialog({
             category: CostumeCategory.song,
           );
 
+          Widget buildShopImage(String path) {
+            if (path.startsWith('assets/')) {
+              return Image.asset(path, fit: BoxFit.contain, gaplessPlayback: true,
+                errorBuilder: (_, __, ___) => const Icon(Icons.pets, color: Color(0xFFFF2A85), size: 30));
+            }
+            return Image.file(File(path), fit: BoxFit.contain, gaplessPlayback: true,
+              errorBuilder: (_, __, ___) => const Icon(Icons.pets, color: Color(0xFFFF2A85), size: 30));
+          }
+
           Widget buildShopCard(CostumeItemModel item) {
             final owned = controller.isCostumeOwned(item.id);
             final remainPreview = controller.remainingPreviewCount(item.id);
             final isPlayingThis = controller.previewingItemId == item.id;
-            final activeAsset = item.category == CostumeCategory.song
-                ? 'assets/images/button_red_active_cat2.gif'
-                : 'assets/images/button_red_active_cat.gif';
             final canPreview = remainPreview > 0;
 
             return Container(
@@ -2217,17 +2221,8 @@ Future<void> showCostumeShopDialog({
                       opacity: canPreview ? 1.0 : 0.55,
                       child: SizedBox(
                         height: 58,
-                        child: Image.asset(
-                          isPlayingThis
-                              ? activeAsset
-                              : 'assets/images/button_red_normal_cat.png',
-                          fit: BoxFit.contain,
-                          gaplessPlayback: true,
-                          errorBuilder: (_, __, ___) => const Icon(
-                            Icons.pets,
-                            color: Color(0xFFFF2A85),
-                            size: 30,
-                          ),
+                        child: buildShopImage(
+                          isPlayingThis ? item.activeAssetPath : item.normalAssetPath,
                         ),
                       ),
                     ),
@@ -2306,9 +2301,17 @@ Future<void> showCostumeShopDialog({
                                 ),
                               );
                               if (confirmed == true) {
-                                await controller.purchaseCostumeItem(item.id);
-                                if (sCtx.mounted) {
-                                  setLocal(() {});
+                                try {
+                                  if (item.animalId.startsWith('concert_')) {
+                                    await controller.purchaseConcertCostumeItem(item);
+                                  } else {
+                                    await controller.purchaseCostumeItem(item.id);
+                                  }
+                                  if (sCtx.mounted) setLocal(() {});
+                                } catch (e) {
+                                  if (sCtx.mounted) {
+                                    showCenterFrontNotice(sCtx, '購入データを保存できませんでした: $e', seconds: 3);
+                                  }
                                 }
                               }
                             },
@@ -2529,7 +2532,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       case PlayMode.single:
         return '単発切替';
       case PlayMode.multi:
-        return '同時(5)';
+        return '同時(15)';
       case PlayMode.autoTimer:
         return '自動タイマー';
       case PlayMode.dj:
@@ -2551,8 +2554,8 @@ class _MuseumHomePageState extends State<MuseumHomePage>
               : '单发切换模式：自动停止正在播放的声音，仅单独播放最新点击的按钮。';
         case PlayMode.multi:
           return lang == AppLanguage.en
-              ? 'Multi Mode (5): Layers up to 5 sounds simultaneously.'
-              : '同时模式(5)：最多可同时叠加播放5个声音。';
+              ? 'Multi Mode (15): Loops up to 15 sounds simultaneously.'
+              : '同时模式(15)：最多可同时循环叠加播放15个声音。';
         case PlayMode.autoTimer:
           return lang == AppLanguage.en
               ? 'Auto Timer Mode: Automatically plays buttons by interval (3s–120s) or Play-to-End with Random, Sequential, or Single Repeat.'
@@ -2575,7 +2578,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       case PlayMode.single:
         return 'ボタンをタップすると、現在再生中の音を自動で停止し、新しくタップした音だけを単独で再生します。';
       case PlayMode.multi:
-        return '最大5つまでの音声を同時に重ねて再生できます。複数のSEやボイスを組み合わせて鳴らしたい時に最適です。';
+        return '最大15個までの音声を同時に繰り返し重ねて再生できます。複数のSEやボイスを組み合わせて鳴らしたい時に最適です。';
       case PlayMode.autoTimer:
         return '設定した間隔（3秒〜120秒）ごとに自動再生を行います。右のボタンで「ランダム」「巡回」「1曲リピート」を切り替えられます（長押しで説明）。';
       case PlayMode.dj:
@@ -2808,12 +2811,11 @@ class _MuseumHomePageState extends State<MuseumHomePage>
           child: AlertDialog(
             backgroundColor: const Color(0xFF151522),
             title: Text(_tx('選択削除の確認')),
-            content: Text(
-              _tx('選択した $count 件を削除しますか？') +
-                  (controller.selectedMyVoiceLinkedUsageCount > 0
-                      ? '\n\n${_tx('他モードに配置した同じマイボイスボタン {count} 個も削除されます。').replaceAll('{count}', controller.selectedMyVoiceLinkedUsageCount.toString())}'
-                      : ''),
-            ),
+            content: Text(_tx([
+              '選択した $count 件を削除しますか？',
+              if (controller.selectedDeleteIncludesMyVoicePlacements)
+                '選択したマイボイスのうち他モードにも配置されているボタンは、他モード側の配置も削除されます。',
+            ].join('\n\n'))),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(ctx, false),
@@ -3174,8 +3176,12 @@ class _MuseumHomePageState extends State<MuseumHomePage>
   }
 
   Future<CostumeItemModel?> _pickOwnedCostumeDialog() async {
-    final animalTabs = controller.costumePickerTabs;
-    if (animalTabs.isEmpty) return null;
+    final availableAnimalTabs = controller.shopAnimalTabs;
+    final animalTabs = [
+      ...availableAnimalTabs.where((tab) => tab.animalId == 'cat'),
+      (animalId: 'my_voice', label: 'マイボイス'),
+      ...availableAnimalTabs.where((tab) => tab.animalId == 'concert_purchased'),
+    ];
 
     await controller.stopAllPlayback();
     await controller.stopPreviewPlayback();
@@ -3191,18 +3197,22 @@ class _MuseumHomePageState extends State<MuseumHomePage>
         canPop: false,
         child: StatefulBuilder(
           builder: (sCtx, setLocal) {
-            final allVoiceItems = controller.costumePickerItemsForAnimal(
-              selectedAnimal,
-              category: CostumeCategory.voice,
-            );
-            final allSongItems = controller.costumePickerItemsForAnimal(
-              selectedAnimal,
-              category: CostumeCategory.song,
-            );
+            final allVoiceItems = selectedAnimal == 'my_voice'
+                ? controller.myVoiceCostumeItems
+                : controller.shopItemsForAnimal(
+                    selectedAnimal,
+                    category: CostumeCategory.voice,
+                  );
+            final allSongItems = selectedAnimal == 'my_voice'
+                ? <CostumeItemModel>[]
+                : controller.shopItemsForAnimal(
+                    selectedAnimal,
+                    category: CostumeCategory.song,
+                  );
 
             final voiceItems = ownedOnly
                 ? allVoiceItems
-                    .where((item) => controller.isCostumeOwned(item.id))
+                    .where((item) => item.animalId == 'my_voice' || controller.isCostumeOwned(item.id))
                     .toList()
                 : allVoiceItems;
             final songItems = ownedOnly
@@ -3212,12 +3222,8 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                 : allSongItems;
 
             Widget buildSelectCard(CostumeItemModel item) {
-              final owned = controller.isCostumeOwned(item.id);
+              final owned = item.animalId == 'my_voice' || controller.isCostumeOwned(item.id);
               final isPlayingThis = controller.previewingItemId == item.id;
-              final activeAsset = item.category == CostumeCategory.song
-                  ? 'assets/images/button_red_active_cat2.gif'
-                  : 'assets/images/button_red_active_cat.gif';
-
               return GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTap: () async {
@@ -3258,18 +3264,19 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                       children: [
                         SizedBox(
                           height: 58,
-                          child: Image.asset(
-                            isPlayingThis
-                                ? activeAsset
-                                : 'assets/images/button_red_normal_cat.png',
-                            fit: BoxFit.contain,
-                            gaplessPlayback: true,
-                            errorBuilder: (_, __, ___) => const Icon(
-                              Icons.pets,
-                              color: Color(0xFFFF2A85),
-                              size: 30,
-                            ),
-                          ),
+                          child: (isPlayingThis ? item.activeAssetPath : item.normalAssetPath).startsWith('assets/')
+                              ? Image.asset(
+                                  isPlayingThis ? item.activeAssetPath : item.normalAssetPath,
+                                  fit: BoxFit.contain,
+                                  gaplessPlayback: true,
+                                  errorBuilder: (_, __, ___) => const Icon(Icons.pets, color: Color(0xFFFF2A85), size: 30),
+                                )
+                              : Image.file(
+                                  File(isPlayingThis ? item.activeAssetPath : item.normalAssetPath),
+                                  fit: BoxFit.contain,
+                                  gaplessPlayback: true,
+                                  errorBuilder: (_, __, ___) => const Icon(Icons.pets, color: Color(0xFFFF2A85), size: 30),
+                                ),
                         ),
                         const SizedBox(height: 4),
                         Text(
@@ -3283,7 +3290,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          owned ? '購入済' : '未購入',
+                          item.animalId == 'my_voice' ? '使用可能' : (owned ? '購入済' : '未購入'),
                           style: TextStyle(
                             fontSize: 10,
                             fontWeight: FontWeight.bold,
@@ -3510,6 +3517,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       DjButtonPlayType djPlayType,
     ) onSave,
     Future<void> Function()? onDelete,
+    String? deleteWarning,
   }) async {
     await controller.stopAllPlayback();
     double vol = initialVolume.clamp(0.0, 1.0);
@@ -3588,7 +3596,10 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                             child: AlertDialog(
                               backgroundColor: const Color(0xFF1B1B2B),
                               title: Text(_tx('ボタンの削除')),
-                              content: Text(_tx('「$dialogTitle」を削除しますか？')),
+                              content: Text(_tx([
+                                 '「$dialogTitle」を削除しますか？',
+                                 if (deleteWarning != null && deleteWarning.isNotEmpty) deleteWarning,
+                               ].join('\n\n'))),
                               actions: [
                                 TextButton(
                                   onPressed: () => Navigator.pop(cCtx, false),
@@ -4410,7 +4421,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     CostumeItemModel? costume;
     String? err;
 
-    if (controller.hasAnyOwnedCostume) {
+    if (controller.hasAnyOwnedCostume || controller.myVoiceCostumeItems.isNotEmpty) {
       final modeChoice = await showDialog<String>(
         context: context,
         barrierDismissible: false,
@@ -4425,7 +4436,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                Text(_tx('端末の音源を選ぶか、購入済みの着せ替えボタンを選んでください。'),
+                Text(_tx('端末の音源、購入済みの着せ替え、またはマイボイスのボタンを選んでください。'),
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 13.5, height: 1.5),
                 ),
@@ -4638,14 +4649,8 @@ class _MuseumHomePageState extends State<MuseumHomePage>
         .clamp(safeStartMs, fileDurationMs)
         .toInt();
 
-    final linkedMyVoiceCount = controller.currentMode == PlayMode.myVoice
-        ? controller.myVoiceButtonLinkedUsageCount(btn.id)
-        : 0;
     await _showButtonConfigDialog(
       dialogTitle: '${btn.title} の設定',
-      deleteWarningText: linkedMyVoiceCount > 0
-          ? _tx('このボタンは他のモードで着せ替えボタンとして使用中です。削除すると、他モードに配置した同じボタン {count} 個も削除されます。').replaceAll('{count}', linkedMyVoiceCount.toString())
-          : null,
       filePath: btn.playbackFilePath,
       isAsset: btn.isAsset,
       isDjTab: isDj,
@@ -4660,6 +4665,9 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       initialDjTouchDurationMs: btn.djTouchDurationMs,
       initialProcessedFilePath: btn.processedFilePath,
       initialUseProcessedAudio: btn.useProcessedAudio,
+      deleteWarning: controller.currentMode == PlayMode.myVoice
+          ? controller.myVoiceDeletionWarning(btn.id)
+          : null,
       onVoiceProcess: (controller.currentMode != PlayMode.myVoice || btn.isAsset) ? null : () => _showVoiceProcessingDialog(btn.filePath, initialProcessedPath: btn.processedFilePath, previewStartMs: btn.rangeStartMs, previewEndMs: btn.rangeEndMs),
       onSave: (
         title,
@@ -4698,7 +4706,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
 
   Future<void> _showButtonConfigDialog({
     required String dialogTitle,
-    String? deleteWarningText,
     required String filePath,
     required bool isAsset,
     required bool isDjTab,
@@ -4726,6 +4733,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       bool useProcessedAudio,
     ) onSave,
     Future<void> Function()? onDelete,
+    String? deleteWarning,
   }) async {
     await controller.stopAllPlayback();
 
@@ -4990,12 +4998,10 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                                 child: AlertDialog(
                                   backgroundColor: const Color(0xFF1B1B2B),
                                   title: Text(_tx('ボタンの削除')),
-                                  content: Text(
-                                    _tx('「${titleCtrl.text}」を削除しますか？') +
-                                        (deleteWarningText == null
-                                            ? ''
-                                            : '\n\n$deleteWarningText'),
-                                  ),
+                                  content: Text(_tx([
+                                    '「${titleCtrl.text}」を削除しますか？',
+                                    if (deleteWarning != null && deleteWarning.isNotEmpty) deleteWarning,
+                                  ].join('\n\n'))),
                                   actions: [
                                     TextButton(
                                       onPressed: () =>
@@ -5119,12 +5125,11 @@ class _MuseumHomePageState extends State<MuseumHomePage>
         child: AlertDialog(
           backgroundColor: const Color(0xFF151522),
           title: Text(_tx('選択削除の確認')),
-          content: Text(
-              _tx('選択した $count 件を削除しますか？') +
-                  (controller.selectedMyVoiceLinkedUsageCount > 0
-                      ? '\n\n${_tx('他モードに配置した同じマイボイスボタン {count} 個も削除されます。').replaceAll('{count}', controller.selectedMyVoiceLinkedUsageCount.toString())}'
-                      : ''),
-            ),
+          content: Text(_tx([
+              '選択した $count 件を削除しますか？',
+              if (controller.selectedDeleteIncludesMyVoicePlacements)
+                '選択したマイボイスのうち他モードにも配置されているボタンは、他モード側の配置も削除されます。',
+            ].join('\n\n'))),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx, false),
@@ -6553,19 +6558,12 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(14),
-        child: (isPlaying ? resolvedActive : resolvedNormal).startsWith('/')
-            ? Image.file(
-                File(isPlaying ? resolvedActive : resolvedNormal),
-                fit: BoxFit.contain,
-                gaplessPlayback: true,
-                errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-              )
-            : Image.asset(
-                isPlaying ? resolvedActive : resolvedNormal,
-                fit: BoxFit.contain,
-                gaplessPlayback: true,
-                errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-              ),
+        child: Image.asset(
+          isPlaying ? resolvedActive : resolvedNormal,
+          fit: BoxFit.contain,
+          gaplessPlayback: true,
+          errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+        ),
       ),
     );
   }

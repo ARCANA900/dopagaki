@@ -2085,14 +2085,12 @@ class MuseumController extends ChangeNotifier {
     final allRemovedIds = <String>{...targetIds};
     if (_currentMode == PlayMode.myVoice) {
       final linkedCostumeIds = removedButtons.map((b) => 'my_voice:${b.id}').toSet();
-      for (final list in [..._standardLabels, ..._djLabels]) {
-        for (final label in list) {
-          allRemovedIds.addAll(label.buttons
-              .where((button) => linkedCostumeIds.contains(button.costumeId))
-              .map((button) => button.id));
-          label.buttons.removeWhere(
-              (button) => linkedCostumeIds.contains(button.costumeId));
-        }
+      for (final label in [..._standardLabels, ..._djLabels]) {
+        allRemovedIds.addAll(label.buttons
+            .where((button) => linkedCostumeIds.contains(button.costumeId))
+            .map((button) => button.id));
+        label.buttons.removeWhere(
+            (button) => linkedCostumeIds.contains(button.costumeId));
       }
       for (final button in removedButtons) {
         await _deleteMyVoiceRecordingFile(button);
@@ -2442,16 +2440,14 @@ class MuseumController extends ChangeNotifier {
     }
     if (_currentMode == PlayMode.myVoice && removedButton != null) {
       final linkedCostumeId = 'my_voice:$buttonId';
-      for (final list in [..._standardLabels, ..._djLabels]) {
-        for (final label in list) {
-          final linkedIds = label.buttons
-              .where((button) => button.costumeId == linkedCostumeId)
-              .map((button) => button.id)
-              .toSet();
-          label.buttons.removeWhere(
-              (button) => button.costumeId == linkedCostumeId);
-          _activeButtonIds.removeAll(linkedIds);
-        }
+      for (final label in [..._standardLabels, ..._djLabels]) {
+        final linkedIds = label.buttons
+            .where((button) => button.costumeId == linkedCostumeId)
+            .map((button) => button.id)
+            .toSet();
+        label.buttons.removeWhere(
+            (button) => button.costumeId == linkedCostumeId);
+        _activeButtonIds.removeAll(linkedIds);
       }
       await _deleteMyVoiceRecordingFile(removedButton);
     }

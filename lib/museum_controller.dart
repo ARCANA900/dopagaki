@@ -52,7 +52,9 @@ class CostumeItemModel {
   final String activeAssetPath;
   final int defaultStartMs;
   final int? defaultEndMs;
+  final int? durationMs;
   final int priceYen;
+  final bool isAsset;
 
   const CostumeItemModel({
     required this.id,
@@ -65,7 +67,9 @@ class CostumeItemModel {
     this.activeAssetPath = 'assets/images/button_red_active_cat.gif',
     this.defaultStartMs = 0,
     this.defaultEndMs,
+    this.durationMs,
     this.priceYen = 0,
+    this.isAsset = true,
   });
 }
 
@@ -345,8 +349,7 @@ class ConcertPackModel {
 
 class MuseumController extends ChangeNotifier {
   static const String _storageKey = 'dopagaki_museum_state_v1';
-  static const int maxConcurrentMultiPlayers = 15;
-  static const int maxConcurrentDjPlaybacks = 5;
+  static const int maxConcurrentMultiPlayers = 5;
   static const int maxDailyCostumePreviews = 3;
   static const int maxButtonsPerLabel = 20;
 
@@ -548,27 +551,6 @@ class MuseumController extends ChangeNotifier {
       assetPath: 'assets/audio/cat/cat_song_10.mp3',
       activeAssetPath: 'assets/images/button_red_active_cat2.gif',
     ),
-    CostumeItemModel(
-      id: 'dog_voice_1',
-      animalId: 'dog',
-      animalLabel: 'いぬ',
-      category: CostumeCategory.voice,
-      title: 'わんっ元気声',
-      assetPath: 'assets/audio/app_main_song.mp3',
-      defaultStartMs: 1000,
-      defaultEndMs: 3500,
-    ),
-    CostumeItemModel(
-      id: 'dog_song_1',
-      animalId: 'dog',
-      animalLabel: 'いぬ',
-      category: CostumeCategory.song,
-      title: 'お散歩ビート曲',
-      assetPath: 'assets/audio/app_main_song.mp3',
-      activeAssetPath: 'assets/images/button_red_active_cat2.gif',
-      defaultStartMs: 2000,
-      defaultEndMs: 7500,
-    ),
   ];
 
   final Random _rng = Random();
@@ -627,6 +609,7 @@ class MuseumController extends ChangeNotifier {
   final Set<String> _selectedDeleteIds = {};
 
   final Set<String> _ownedCostumeIds = {};
+  final Map<String, CostumeItemModel> _purchasedConcertCostumes = {};
   final Map<String, int> _dailyPreviewCounts = {};
   String _previewCountDateKey = '';
   bool _showOwnedCostumesOnly = false;
@@ -879,23 +862,135 @@ class MuseumController extends ChangeNotifier {
         result.add((animalId: item.animalId, label: item.animalLabel));
       }
     }
+    for (final pack in _concertPacks.values) {
+      if (pack.isCompleted &&
+          !pack.isSessionExpiredAt(DateTime.now().millisecondsSinceEpoch) &&
+          pack.buttons.any((button) => _concertButtonPrice(button) > 0)) {
+        if (seen.add(pack.concertId)) {
+          result.add((animalId: pack.concertId, label: pack.tabName));
+        }
+      }
+    }
     return result;
+  }
+
+  int _concertButtonPrice(SoundButtonModel button) {
+    final base = button.filePath.split('/').last.replaceAll(RegExp(r'\.[^.]+$'), '');
+    final match = RegExp(r'\(￥(\d+)\)$').firstMatch(base) ??
+        RegExp(r'\(¥(\d+)\)$').firstMatch(base);
+    return int.tryParse(match?.group(1) ?? '') ?? 0;
+  }
+
+  CostumeItemModel? _concertCostumeForButton(ConcertPackModel pack, SoundButtonModel button) {
+    final price = _concertButtonPrice(button);
+    if (price <= 0) return null;
+    return CostumeItemModel(
+      id: 'concert_costume:${pack.concertId}:${button.id}',
+      animalId: pack.concertId,
+      animalLabel: pack.tabName,
+      category: CostumeCategory.voice,
+      title: button.title,
+      assetPath: button.filePath,
+      normalAssetPath: button.normalAssetPath ?? pack.buttonNormalAsset,
+      activeAssetPath: button.activeAssetPath ?? pack.buttonActiveAsset,
+      defaultStartMs: button.rangeStartMs,
+      defaultEndMs: button.rangeEndMs,
+      durationMs: button.durationMs,
+      priceYen: price,
+      isAsset: false,
+    );
   }
 
   List<CostumeItemModel> shopItemsForAnimal(
     String animalId, {
     CostumeCategory? category,
   }) {
-    return kCostumeCatalog
-        .where(
-          (item) =>
-              item.animalId == animalId &&
-              (category == null || item.category == category),
-        )
+    final regular = kCostumeCatalog.where((item) =>
+        item.animalId == animalId &&
+        (category == null || item.category == category)).toList();
+    final pack = _concertPacks[animalId];
+    if (pack == null || !pack.isCompleted ||
+        pack.isSessionExpiredAt(DateTime.now().millisecondsSinceEpoch)) {
+      return regular;
+    }
+    final concertItems = pack.buttons
+        .map((button) => _concertCostumeForButton(pack, button))
+        .whereType<CostumeItemModel>()
+        .where((item) => category == null || item.category == category)
         .toList();
+    return [...regular, ...concertItems];
   }
 
-  bool isCostumeOwned(String itemId) => _ownedCostumeIds.contains(itemId);
+  List<({String animalId, String label})> get costumePickerTabs {
+    final tabs = shopAnimalTabs.toList();
+    for (final item in _purchasedConcertCostumes.values) {
+      if (!tabs.any((tab) => tab.animalId == item.animalId)) {
+        tabs.add((animalId: item.animalId, label: item.animalLabel));
+      }
+    }
+    tabs.add((animalId: 'my_voice', label: 'マイボイス'));
+    return tabs;
+  }
+
+  List<CostumeItemModel> costumePickerItemsForAnimal(
+    String animalId, {
+    CostumeCategory? category,
+  }) {
+    if (animalId == 'my_voice') {
+      if (category != null && category != CostumeCategory.voice) return [];
+      return _myVoiceLabels
+          .expand((label) => label.buttons)
+          .map((button) => CostumeItemModel(
+                id: 'my_voice:${button.id}',
+                animalId: 'my_voice',
+                animalLabel: 'マイボイス',
+                category: CostumeCategory.voice,
+                title: button.title,
+                assetPath: button.playbackFilePath,
+                defaultStartMs: button.rangeStartMs,
+                defaultEndMs: button.rangeEndMs,
+                durationMs: button.durationMs,
+                normalAssetPath: 'assets/images/button_red_normal_cat.png',
+                activeAssetPath: 'assets/images/button_red_active_cat.gif',
+                isAsset: button.isAsset,
+              ))
+          .toList();
+    }
+    final activeItems = shopItemsForAnimal(animalId, category: category);
+    final purchasedItems = _purchasedConcertCostumes.values
+        .where((item) => item.animalId == animalId &&
+            (category == null || item.category == category))
+        .toList();
+    final byId = <String, CostumeItemModel>{
+      for (final item in activeItems) item.id: item,
+      for (final item in purchasedItems) item.id: item,
+    };
+    return byId.values.toList();
+  }
+
+  bool isCostumeOwned(String itemId) =>
+      itemId.startsWith('my_voice:') ||
+      _ownedCostumeIds.contains(itemId) ||
+      _purchasedConcertCostumes.containsKey(itemId);
+
+  int myVoiceButtonLinkedUsageCount(String buttonId) {
+    final linkedId = 'my_voice:$buttonId';
+    return [..._standardLabels, ..._djLabels]
+        .expand((label) => label.buttons)
+        .where((button) => button.costumeId == linkedId)
+        .length;
+  }
+
+  int get selectedMyVoiceLinkedUsageCount {
+    if (_currentMode != PlayMode.myVoice) return 0;
+    final selected = currentLabel.buttons
+        .where((button) => _selectedDeleteIds.contains(button.id));
+    return selected.fold<int>(
+      0,
+      (sum, button) => sum + myVoiceButtonLinkedUsageCount(button.id),
+    );
+  }
+
 
   void _ensureTodayPreviewBucket() {
     final now = DateTime.now();
@@ -1275,6 +1370,31 @@ class MuseumController extends ChangeNotifier {
         _ownedCostumeIds
           ..clear()
           ..addAll(ownedList);
+        _purchasedConcertCostumes.clear();
+        final purchasedConcertRaw =
+            decoded['purchasedConcertCostumes'] as List<dynamic>? ?? [];
+        for (final raw in purchasedConcertRaw) {
+          final map = Map<String, dynamic>.from(raw as Map);
+          final item = CostumeItemModel(
+            id: map['id'] as String,
+            animalId: map['animalId'] as String,
+            animalLabel: map['animalLabel'] as String,
+            category: CostumeCategory.values.firstWhere(
+              (value) => value.name == (map['category'] as String? ?? 'voice'),
+              orElse: () => CostumeCategory.voice,
+            ),
+            title: map['title'] as String,
+            assetPath: map['assetPath'] as String,
+            normalAssetPath: map['normalAssetPath'] as String? ?? 'assets/images/button_red_normal_cat.png',
+            activeAssetPath: map['activeAssetPath'] as String? ?? 'assets/images/button_red_active_cat.gif',
+            defaultStartMs: map['defaultStartMs'] as int? ?? 0,
+            defaultEndMs: map['defaultEndMs'] as int?,
+            durationMs: map['durationMs'] as int?,
+            priceYen: map['priceYen'] as int? ?? 0,
+            isAsset: map['isAsset'] as bool? ?? false,
+          );
+          _purchasedConcertCostumes[item.id] = item;
+        }
 
         _previewCountDateKey = decoded['previewCountDateKey'] as String? ?? '';
         final rawCounts = decoded['dailyPreviewCounts'] as Map<String, dynamic>?;
@@ -1419,6 +1539,21 @@ class MuseumController extends ChangeNotifier {
       'activeMyVoiceLabelId': _activeMyVoiceLabelId,
       'myVoiceLabels': _myVoiceLabels.map((l) => l.toJson()).toList(),
       'ownedCostumeIds': _ownedCostumeIds.toList(),
+      'purchasedConcertCostumes': _purchasedConcertCostumes.values.map((item) => {
+        'id': item.id,
+        'animalId': item.animalId,
+        'animalLabel': item.animalLabel,
+        'category': item.category.name,
+        'title': item.title,
+        'assetPath': item.assetPath,
+        'normalAssetPath': item.normalAssetPath,
+        'activeAssetPath': item.activeAssetPath,
+        'defaultStartMs': item.defaultStartMs,
+        'defaultEndMs': item.defaultEndMs,
+        'durationMs': item.durationMs,
+        'priceYen': item.priceYen,
+        'isAsset': item.isAsset,
+      }).toList(),
       'previewCountDateKey': _previewCountDateKey,
       'dailyPreviewCounts': _dailyPreviewCounts,
       'showOwnedCostumesOnly': _showOwnedCostumesOnly,
@@ -1733,19 +1868,29 @@ class MuseumController extends ChangeNotifier {
         }
       }
       stageGifs.sort();
-      audioFiles.sort();
+      audioFiles.sort((a, b) {
+        final aBase = a.split('/').last;
+        final bBase = b.split('/').last;
+        final aNo = int.tryParse(RegExp(r'^concert_(\d+)').firstMatch(aBase)?.group(1) ?? '');
+        final bNo = int.tryParse(RegExp(r'^concert_(\d+)').firstMatch(bBase)?.group(1) ?? '');
+        if (aNo != null && bNo != null) return aNo.compareTo(bNo);
+        if (aNo != null) return -1;
+        if (bNo != null) return 1;
+        return aBase.compareTo(bBase);
+      });
       final ticketCost = parseTicketCostFromName(zipFileName);
       final limitedAudioFiles = audioFiles.take(20).toList();
       final buttons = List.generate(limitedAudioFiles.length, (i) {
         final path = limitedAudioFiles[i];
         final baseNoExt = path.split('/').last.replaceAll(RegExp(r'\.[^.]+$'), '');
-        final hashMatch = RegExp(r'#([^#]+)#').firstMatch(baseNoExt);
-        final title = (hashMatch != null ? hashMatch.group(1)! : baseNoExt).trim();
+        final withoutPrice = baseNoExt.replaceFirst(RegExp(r'\(￥\d+\)$|\(¥\d+\)$'), '');
+        final hashMatch = RegExp(r'#([^#]+)#').firstMatch(withoutPrice);
+        final title = (hashMatch != null ? hashMatch.group(1)! : withoutPrice).trim();
         return SoundButtonModel(
           id: '${concertId}_btn_$i', title: title.isEmpty ? baseNoExt : title,
           filePath: path, isAsset: false, volume: 1.0,
-          normalAssetPath: btnNormal ?? 'concert_normal.png',
-          activeAssetPath: btnActive ?? 'concert_active.gif',
+          normalAssetPath: btnNormal ?? 'assets/images/button_red_normal_cat.png',
+          activeAssetPath: btnActive ?? 'assets/images/button_red_active_cat.gif',
         );
       });
       final existingPack = _concertPacks[concertId];
@@ -1756,8 +1901,8 @@ class MuseumController extends ChangeNotifier {
         sessionExpiresAtEpochMs: existingPack?.sessionExpiresAtEpochMs,
         mainImageAsset: mainImage ?? 'concert_main.png',
         stageGifAssets: stageGifs.take(10).toList(),
-        buttonNormalAsset: btnNormal ?? 'concert_normal.png',
-        buttonActiveAsset: btnActive ?? 'concert_active.gif', buttons: buttons,
+        buttonNormalAsset: btnNormal ?? 'assets/images/button_red_normal_cat.png',
+        buttonActiveAsset: btnActive ?? 'assets/images/button_red_active_cat.gif', buttons: buttons,
       );
       _concertTabOrder.remove(concertId);
       _concertTabOrder.add(concertId);
@@ -1931,16 +2076,30 @@ class MuseumController extends ChangeNotifier {
       return;
     }
 
+    if (_currentMode == PlayMode.myVoice) {
+      await stopAllPlayback();
+    }
     final lbl = currentLabel;
     final removedButtons = lbl.buttons.where((b) => targetIds.contains(b.id)).toList();
     lbl.buttons.removeWhere((b) => targetIds.contains(b.id));
+    final allRemovedIds = <String>{...targetIds};
     if (_currentMode == PlayMode.myVoice) {
+      final linkedCostumeIds = removedButtons.map((b) => 'my_voice:${b.id}').toSet();
+      for (final list in [..._standardLabels, ..._djLabels]) {
+        for (final label in list) {
+          allRemovedIds.addAll(label.buttons
+              .where((button) => linkedCostumeIds.contains(button.costumeId))
+              .map((button) => button.id));
+          label.buttons.removeWhere(
+              (button) => linkedCostumeIds.contains(button.costumeId));
+        }
+      }
       for (final button in removedButtons) {
         await _deleteMyVoiceRecordingFile(button);
       }
     }
 
-    _activeButtonIds.removeAll(targetIds);
+    _activeButtonIds.removeAll(allRemovedIds);
 
     notifyListeners();
     await _saveState();
@@ -2166,12 +2325,13 @@ class MuseumController extends ChangeNotifier {
   }
 
   PickedAudioCandidate candidateFromCostume(CostumeItemModel item) {
-    final computedDuration = item.defaultEndMs != null
-        ? max<int>(500, item.defaultEndMs! - item.defaultStartMs)
-        : 4000;
+    final computedDuration = item.durationMs ??
+        (item.defaultEndMs != null
+            ? max<int>(500, item.defaultEndMs! - item.defaultStartMs)
+            : 4000);
     return PickedAudioCandidate(
       filePath: item.assetPath,
-      isAsset: true,
+      isAsset: item.isAsset,
       title: item.title,
       durationMs: computedDuration,
     );
@@ -2267,6 +2427,9 @@ class MuseumController extends ChangeNotifier {
   }
 
   Future<void> deleteButton(String buttonId) async {
+    if (_currentMode == PlayMode.myVoice) {
+      await stopAllPlayback();
+    }
     _activeButtonIds.remove(buttonId);
     SoundButtonModel? removedButton;
     for (final list in [_standardLabels, _djLabels, _myVoiceLabels]) {
@@ -2278,6 +2441,18 @@ class MuseumController extends ChangeNotifier {
       }
     }
     if (_currentMode == PlayMode.myVoice && removedButton != null) {
+      final linkedCostumeId = 'my_voice:$buttonId';
+      for (final list in [..._standardLabels, ..._djLabels]) {
+        for (final label in list) {
+          final linkedIds = label.buttons
+              .where((button) => button.costumeId == linkedCostumeId)
+              .map((button) => button.id)
+              .toSet();
+          label.buttons.removeWhere(
+              (button) => button.costumeId == linkedCostumeId);
+          _activeButtonIds.removeAll(linkedIds);
+        }
+      }
       await _deleteMyVoiceRecordingFile(removedButton);
     }
     notifyListeners();
@@ -2324,7 +2499,7 @@ class MuseumController extends ChangeNotifier {
 
     await previewAudio(
       filePath: item.assetPath,
-      isAsset: true,
+      isAsset: item.isAsset,
       seekMs: item.defaultStartMs,
       volume: 1.0,
       durationMs: 3000,
@@ -2333,7 +2508,47 @@ class MuseumController extends ChangeNotifier {
   }
 
   Future<void> purchaseCostumeItem(String itemId) async {
-    if (_ownedCostumeIds.add(itemId)) {
+    CostumeItemModel? concertItem;
+    for (final pack in _concertPacks.values) {
+      for (final button in pack.buttons) {
+        final item = _concertCostumeForButton(pack, button);
+        if (item?.id == itemId) concertItem = item;
+      }
+    }
+    if (concertItem != null && !_purchasedConcertCostumes.containsKey(itemId)) {
+      final docs = await getApplicationDocumentsDirectory();
+      final safeId = itemId.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
+      final keepDir = Directory('${docs.path}/purchased_concert_costumes/$safeId');
+      await keepDir.create(recursive: true);
+      Future<String> keepFile(String path) async {
+        if (path.startsWith('assets/')) return path;
+        final source = File(path);
+        if (!await source.exists()) return path;
+        final target = File('${keepDir.path}/${source.uri.pathSegments.last}');
+        if (source.path != target.path) await source.copy(target.path);
+        return target.path;
+      }
+      final audioPath = await keepFile(concertItem.assetPath);
+      final normalPath = await keepFile(concertItem.normalAssetPath);
+      final activePath = await keepFile(concertItem.activeAssetPath);
+      concertItem = CostumeItemModel(
+        id: concertItem.id,
+        animalId: concertItem.animalId,
+        animalLabel: concertItem.animalLabel,
+        category: concertItem.category,
+        title: concertItem.title,
+        assetPath: audioPath,
+        normalAssetPath: normalPath,
+        activeAssetPath: activePath,
+        defaultStartMs: concertItem.defaultStartMs,
+        defaultEndMs: concertItem.defaultEndMs,
+        durationMs: concertItem.durationMs,
+        priceYen: concertItem.priceYen,
+        isAsset: !audioPath.startsWith('/'),
+      );
+      _purchasedConcertCostumes[itemId] = concertItem;
+    }
+    if (_ownedCostumeIds.add(itemId) || concertItem != null) {
       notifyListeners();
       await _saveState();
     }
@@ -2583,29 +2798,28 @@ class MuseumController extends ChangeNotifier {
     try {
       await target.stop();
       if (_multiPlaybackGenerations[buttonId] != generation) return;
-
-      // 同時モード専用：指定された再生区間を1つのクリップとして繰り返す。
-      // DJモード・単発モードの再生設定には触れない。
-      final UriAudioSource source = isAsset
-          ? AudioSource.asset(filePath)
-          : AudioSource.file(filePath);
-      await target.setAudioSource(
-        ClippingAudioSource(
-          child: source,
-          start: Duration(milliseconds: seekMs),
-          end: durationMs != null && durationMs > 0
-              ? Duration(milliseconds: seekMs + durationMs)
-              : null,
-        ),
-      );
-      if (_multiPlaybackGenerations[buttonId] != generation) return;
-      await target.setLoopMode(LoopMode.one);
+      if (isAsset) {
+        await target.setAsset(filePath);
+      } else {
+        await target.setFilePath(filePath);
+      }
       if (_multiPlaybackGenerations[buttonId] != generation) return;
       await target.setVolume(volume.clamp(0.0, 1.0));
       if (_multiPlaybackGenerations[buttonId] != generation) return;
+      if (seekMs > 0) {
+        await target.seek(Duration(milliseconds: seekMs));
+      }
+      if (_multiPlaybackGenerations[buttonId] != generation) return;
 
-      // 同時モードは再タップまたは一括停止されるまでループ再生する。
-      _multiStopTimers.remove(buttonId)?.cancel();
+      final stopAfterMs = durationMs ?? 4000;
+      _multiStopTimers[buttonId] = Timer(
+        Duration(milliseconds: stopAfterMs),
+        () {
+          if (_multiPlaybackGenerations[buttonId] == generation) {
+            unawaited(_stopMultiButton(buttonId));
+          }
+        },
+      );
       unawaited(target.play().catchError((Object _) {
         if (_multiPlaybackGenerations[buttonId] == generation) {
           unawaited(_stopMultiButton(buttonId));
@@ -2701,7 +2915,7 @@ class MuseumController extends ChangeNotifier {
   }) {
     // DJの定時再生・ホールド再生を共通の5枠で管理する。
     // 6件目は最も古い再生を終了して新しい再生を開始する。
-    if (_djActivePlaybacks.length >= maxConcurrentDjPlaybacks) {
+    if (_djActivePlaybacks.length >= maxConcurrentMultiPlayers) {
       _removeDjPlayback(_djActivePlaybacks.first);
     }
 

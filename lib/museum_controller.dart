@@ -2586,7 +2586,7 @@ class MuseumController extends ChangeNotifier {
 
       // 同時モード専用：指定された再生区間を1つのクリップとして繰り返す。
       // DJモード・単発モードの再生設定には触れない。
-      final AudioSource source = isAsset
+      final UriAudioSource source = isAsset
           ? AudioSource.asset(filePath)
           : AudioSource.file(filePath);
       await target.setAudioSource(

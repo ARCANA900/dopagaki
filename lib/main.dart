@@ -10,6 +10,7 @@ import 'package:record/record.dart';
 import 'background_audio_service.dart';
 import 'museum_controller.dart';
 import 'voice_effects.dart';
+import 'voice_synthesis_screen.dart';
 
 String localizeUiText(AppLanguage language, String japanese) {
   const translations = <String, Map<AppLanguage, String>>{
@@ -3166,18 +3167,20 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     );
   }
 
-  Future<CostumeItemModel?> _pickOwnedCostumeDialog() async {
+  Future<Object?> _pickOwnedCostumeDialog() async {
     final animalTabs = controller.shopAnimalTabs;
-    if (animalTabs.isEmpty) return null;
+    const myVoiceTabId = '__my_voice__';
+    final myVoiceButtons = controller.myVoiceButtons;
+    if (animalTabs.isEmpty && myVoiceButtons.isEmpty) return null;
 
     await controller.stopAllPlayback();
     await controller.stopPreviewPlayback();
     if (!mounted) return null;
 
-    String selectedAnimal = animalTabs.first.animalId;
+    String selectedAnimal = animalTabs.isNotEmpty ? animalTabs.first.animalId : myVoiceTabId;
     bool ownedOnly = controller.showOwnedCostumesOnly;
 
-    final picked = await showDialog<CostumeItemModel>(
+    final picked = await showDialog<Object?>(
       context: context,
       barrierDismissible: false,
       builder: (ctx) => PopScope(
@@ -3292,6 +3295,83 @@ class _MuseumHomePageState extends State<MuseumHomePage>
               );
             }
 
+            Widget buildMyVoiceCard(SoundButtonModel button) {
+              final previewId = 'myvoice_${button.id}';
+              final isPlayingThis = controller.previewingItemId == previewId;
+              return GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () async {
+                  await controller.previewAudio(
+                    filePath: button.playbackFilePath,
+                    isAsset: button.isAsset,
+                    seekMs: button.rangeStartMs,
+                    volume: button.volume,
+                    durationMs: 3000,
+                    itemId: previewId,
+                  );
+                  if (sCtx.mounted) setLocal(() {});
+                },
+                onDoubleTap: () async {
+                  await controller.stopPreviewPlayback();
+                  if (ctx.mounted) Navigator.pop(ctx, button);
+                },
+                child: Container(
+                  padding: const EdgeInsets.all(6),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF1D1D2E),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: isPlayingThis ? const Color(0xFFFF2A85) : const Color(0xFF00F0FF),
+                      width: isPlayingThis ? 1.8 : 1.0,
+                    ),
+                  ),
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    SizedBox(
+                      height: 58,
+                      child: Image.asset(
+                        isPlayingThis ? 'assets/images/button_red_active_cat.gif' : 'assets/images/button_red_normal_cat.png',
+                        fit: BoxFit.contain,
+                        gaplessPlayback: true,
+                        errorBuilder: (_, __, ___) => const Icon(Icons.graphic_eq, color: Color(0xFFFF2A85), size: 30),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(button.title, maxLines: 1, overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 2),
+                    const Text('マイボイス', style: TextStyle(fontSize: 10, color: Colors.cyanAccent)),
+                  ]),
+                ),
+              );
+            }
+
+            Widget buildMyVoiceSection() {
+              if (myVoiceButtons.isEmpty) {
+                return const Padding(
+                  padding: EdgeInsets.all(12),
+                  child: Text('マイボイスモードに配置したボタンはありません。', style: TextStyle(color: Colors.white70)),
+                );
+              }
+              final rows = <Widget>[];
+              for (int i = 0; i < myVoiceButtons.length; i += 3) {
+                final chunk = myVoiceButtons.skip(i).take(3).toList();
+                rows.add(Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    for (int c = 0; c < 3; c++) ...[
+                      if (c > 0) const SizedBox(width: 6),
+                      Expanded(child: c < chunk.length ? buildMyVoiceCard(chunk[c]) : const SizedBox.shrink()),
+                    ],
+                  ]),
+                ));
+              }
+              return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('マイボイス（ダブルタップで選択）', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF00F0FF))),
+                const SizedBox(height: 6),
+                ...rows,
+              ]);
+            }
+
             Widget buildThreeColumnSection(
               String sectionTitle,
               List<CostumeItemModel> list,
@@ -3369,25 +3449,38 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                     SingleChildScrollView(
                       scrollDirection: Axis.horizontal,
                       child: Row(
-                        children: animalTabs.map((tabInfo) {
-                          final isSel = tabInfo.animalId == selectedAnimal;
-                          return Padding(
-                            padding: const EdgeInsets.only(right: 6),
-                            child: ChoiceChip(
-                              label: Text(localizeUiText(controller.appLanguage, tabInfo.label)),
-                              selected: isSel,
-                              onSelected: (_) async {
-                                await controller.stopHoldCostumePreview();
-                                setLocal(
-                                  () => selectedAnimal = tabInfo.animalId,
-                                );
-                              },
+                        children: <Widget>[
+                          ...animalTabs.map((tabInfo) {
+                            final isSel = tabInfo.animalId == selectedAnimal;
+                            return Padding(
+                              padding: const EdgeInsets.only(right: 6),
+                              child: ChoiceChip(
+                                label: Text(localizeUiText(controller.appLanguage, tabInfo.label)),
+                                selected: isSel,
+                                onSelected: (_) async {
+                                  await controller.stopHoldCostumePreview();
+                                  setLocal(() => selectedAnimal = tabInfo.animalId);
+                                },
+                              ),
+                            );
+                          }),
+                          if (myVoiceButtons.isNotEmpty)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 6),
+                              child: ChoiceChip(
+                                label: const Text('マイボイス'),
+                                selected: selectedAnimal == myVoiceTabId,
+                                onSelected: (_) async {
+                                  await controller.stopHoldCostumePreview();
+                                  setLocal(() => selectedAnimal = myVoiceTabId);
+                                },
+                              ),
                             ),
-                          );
-                        }).toList(),
+                        ],
                       ),
                     ),
                     const SizedBox(height: 4),
+                    if (selectedAnimal != myVoiceTabId)
                     InkWell(
                       onTap: () async {
                         final next = !ownedOnly;
@@ -3430,30 +3523,27 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                     ),
                     const SizedBox(height: 6),
                     Flexible(
-                      child: (voiceItems.isEmpty && songItems.isEmpty)
-                          ? Padding(
-                              padding: EdgeInsets.symmetric(vertical: 24),
-                              child: Center(
-                                child: Text(_tx('購入済みのボタンがありません'),
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    color: Colors.white60,
+                      child: selectedAnimal == myVoiceTabId
+                          ? SingleChildScrollView(child: buildMyVoiceSection())
+                          : (voiceItems.isEmpty && songItems.isEmpty)
+                              ? Padding(
+                                  padding: const EdgeInsets.symmetric(vertical: 24),
+                                  child: Center(
+                                    child: Text(_tx('購入済みのボタンがありません'),
+                                      style: const TextStyle(fontSize: 13, color: Colors.white60)),
+                                  ),
+                                )
+                              : SingleChildScrollView(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      buildThreeColumnSection('VOICE', voiceItems),
+                                      if (voiceItems.isNotEmpty && songItems.isNotEmpty)
+                                        const SizedBox(height: 8),
+                                      buildThreeColumnSection('SONG', songItems),
+                                    ],
                                   ),
                                 ),
-                              ),
-                            )
-                          : SingleChildScrollView(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  buildThreeColumnSection('VOICE', voiceItems),
-                                  if (voiceItems.isNotEmpty &&
-                                      songItems.isNotEmpty)
-                                    const SizedBox(height: 8),
-                                  buildThreeColumnSection('SONG', songItems),
-                                ],
-                              ),
-                            ),
                     ),
                   ],
                 ),
@@ -3634,6 +3724,90 @@ class _MuseumHomePageState extends State<MuseumHomePage>
           ? (isTimed ? DjButtonPlayType.timed : DjButtonPlayType.hold)
           : initialDjPlayType;
       await onSave(vol, nextPlayType);
+    }
+  }
+
+  Future<void> _showMyVoiceSynthesisFlow() async {
+    final result = await Navigator.of(context).push<VoiceSynthesisResult>(
+      MaterialPageRoute(builder: (_) => const VoiceSynthesisScreen()),
+    );
+    if (result == null || !mounted) return;
+
+    final creditFile = File('${result.filePath}.credit.txt');
+    try {
+      await creditFile.writeAsString(result.creditText, flush: true);
+    } catch (_) {}
+
+    final candidate = PickedAudioCandidate(
+      filePath: result.filePath,
+      isAsset: false,
+      title: result.title,
+      durationMs: result.durationMs > 0 ? result.durationMs : null,
+    );
+    final fileDurationMs = _resolveFileDurationMs(
+      candidateDurationMs: candidate.durationMs,
+    );
+    String? processedPath;
+    bool saved = false;
+
+    await _showButtonConfigDialog(
+      dialogTitle: '合成音声のボタン設定',
+      filePath: candidate.filePath,
+      isAsset: false,
+      isDjTab: true,
+      lockRange: false,
+      initialTitle: candidate.title,
+      initialDopagakiRandom: false,
+      initialStartSec: 0,
+      initialEndSec: fileDurationMs / 1000.0,
+      maxSec: fileDurationMs / 1000.0,
+      initialVolume: 1.0,
+      initialDjPlayType: DjButtonPlayType.timed,
+      initialDjTouchDurationMs: max<int>(100, fileDurationMs),
+      onVoiceProcess: () async {
+        final processed = await _showVoiceProcessingDialog(
+          candidate.filePath,
+          initialProcessedPath: processedPath,
+          previewStartMs: 0,
+          previewEndMs: fileDurationMs,
+        );
+        if (processed != null) processedPath = processed;
+        return processed;
+      },
+      onSave: (
+        title,
+        dopagakiRandom,
+        savedStartMs,
+        savedEndMs,
+        volume,
+        djPlayType,
+        djTouchDurationMs,
+        savedProcessedPath,
+        useProcessedAudio,
+      ) async {
+        await controller.placeButtonInCurrentLabel(
+          candidate: candidate,
+          title: title,
+          dopagakiRandom: false,
+          rangeStartMs: savedStartMs.clamp(0, fileDurationMs).toInt(),
+          rangeEndMs: savedEndMs?.clamp(0, fileDurationMs).toInt(),
+          volume: volume,
+          djPlayType: djPlayType,
+          djTouchDurationMs: djTouchDurationMs,
+          processedFilePath: savedProcessedPath,
+          useProcessedAudio: useProcessedAudio,
+        );
+        saved = true;
+      },
+    );
+
+    if (!saved) {
+      for (final path in <String?>[result.filePath, processedPath]) {
+        if (path == null) continue;
+        try { final file = File(path); if (await file.exists()) await file.delete(); } catch (_) {}
+        try { final sidecar = File('$path.settings.json'); if (await sidecar.exists()) await sidecar.delete(); } catch (_) {}
+      }
+      try { if (await creditFile.exists()) await creditFile.delete(); } catch (_) {}
     }
   }
 
@@ -4386,7 +4560,49 @@ class _MuseumHomePageState extends State<MuseumHomePage>
 
   Future<void> _onPlaceButtonPressed() async {
     if (controller.currentMode == PlayMode.myVoice) {
-      await _showMyVoiceRecordingDialog();
+      if (controller.isSelectionDeleteMode) {
+        _showBriefToast(_tx('選択削除中です。'), seconds: 2);
+        return;
+      }
+      if (controller.currentLabel.remainingButtons <= 0) {
+        await _showAdOrPurchaseButtonsDialog();
+        return;
+      }
+      final source = await showDialog<String>(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: const Color(0xFF151522),
+          title: const Text('マイボイスの作成方法', textAlign: TextAlign.center),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox(width: double.infinity, child: FilledButton.icon(
+                onPressed: () => Navigator.pop(ctx, 'record'),
+                icon: const Icon(Icons.mic),
+                label: const Text('録音'),
+              )),
+              const SizedBox(height: 10),
+              SizedBox(width: double.infinity, child: FilledButton.icon(
+                onPressed: () => Navigator.pop(ctx, 'synthesis'),
+                icon: const Icon(Icons.auto_awesome),
+                label: const Text('音声合成'),
+              )),
+              const SizedBox(height: 8),
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('キャンセル'),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (!mounted || source == null) return;
+      if (source == 'record') {
+        await _showMyVoiceRecordingDialog();
+      } else if (source == 'synthesis') {
+        await _showMyVoiceSynthesisFlow();
+      }
       return;
     }
     if (controller.isSelectionDeleteMode) {
@@ -4401,9 +4617,12 @@ class _MuseumHomePageState extends State<MuseumHomePage>
 
     PickedAudioCandidate? candidate;
     CostumeItemModel? costume;
+    SoundButtonModel? myVoiceCostume;
     String? err;
+    String? myVoiceCostumeCopyPath;
+    bool myVoiceCostumeSaved = false;
 
-    if (controller.hasAnyOwnedCostume) {
+    if (controller.hasAnyOwnedCostume || controller.myVoiceButtons.isNotEmpty) {
       final modeChoice = await showDialog<String>(
         context: context,
         barrierDismissible: false,
@@ -4418,7 +4637,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                Text(_tx('端末の音源を選ぶか、購入済みの着せ替えボタンを選んでください。'),
+                Text(_tx('端末の音源、購入済みの着せ替え、またはマイボイスから選んでください。'),
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 13.5, height: 1.5),
                 ),
@@ -4487,9 +4706,35 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       if (modeChoice == null || modeChoice == 'cancel' || !mounted) return;
 
       if (modeChoice == 'costume') {
-        costume = await _pickOwnedCostumeDialog();
-        if (costume == null || !mounted) return;
-        candidate = controller.candidateFromCostume(costume);
+        final selected = await _pickOwnedCostumeDialog();
+        if (selected == null || !mounted) return;
+        if (selected is CostumeItemModel) {
+          costume = selected;
+          candidate = controller.candidateFromCostume(selected);
+        } else if (selected is SoundButtonModel) {
+          myVoiceCostume = selected;
+          try {
+            final appDir = await getApplicationDocumentsDirectory();
+            final costumeDir = Directory('${appDir.path}/my_voice_costume');
+            if (!await costumeDir.exists()) await costumeDir.create(recursive: true);
+            final sourceFile = File(selected.playbackFilePath);
+            final extension = selected.playbackFilePath.contains('.')
+                ? selected.playbackFilePath.substring(selected.playbackFilePath.lastIndexOf('.'))
+                : '.wav';
+            final copyPath = '${costumeDir.path}/my_voice_costume_${DateTime.now().microsecondsSinceEpoch}$extension';
+            await sourceFile.copy(copyPath);
+            myVoiceCostumeCopyPath = copyPath;
+            candidate = PickedAudioCandidate(
+              filePath: copyPath,
+              isAsset: false,
+              title: selected.title,
+              durationMs: selected.durationMs,
+            );
+          } catch (e) {
+            _showBriefToast(_tx('マイボイス音声を複製できませんでした: $e'), seconds: 3);
+            return;
+          }
+        }
       } else {
         (candidate, err) = await controller.pickAudioFile();
       }
@@ -4507,38 +4752,45 @@ class _MuseumHomePageState extends State<MuseumHomePage>
         controller.currentMode == PlayMode.myVoice;
     final int fileDurationMs = _resolveFileDurationMs(
       candidateDurationMs: candidate.durationMs,
-      rangeEndMs: costume?.defaultEndMs,
+      rangeEndMs: costume?.defaultEndMs ?? myVoiceCostume?.rangeEndMs,
     );
 
-    if (costume != null) {
-      final int startMs = costume.defaultStartMs.clamp(0, fileDurationMs).toInt();
-      final int endMs = (costume.defaultEndMs ?? fileDurationMs)
-          .clamp(startMs, fileDurationMs)
-          .toInt();
+    if (costume != null || myVoiceCostume != null) {
+      final int startMs = (costume?.defaultStartMs ?? myVoiceCostume!.rangeStartMs)
+          .clamp(0, fileDurationMs).toInt();
+      final int endMs = (costume?.defaultEndMs ?? myVoiceCostume?.rangeEndMs ?? fileDurationMs)
+          .clamp(startMs, fileDurationMs).toInt();
       await _showCostumeVolumeOnlyDialog(
-        dialogTitle: '${costume.title} の音量設定',
+        dialogTitle: '${costume?.title ?? myVoiceCostume!.title} の音量設定',
         filePath: candidate.filePath,
         isAsset: candidate.isAsset,
         seekMs: startMs,
-        initialVolume: 1.0,
+        initialVolume: myVoiceCostume?.volume ?? 1.0,
         showDjTimedSwitch: isDj,
         initialDjPlayType: DjButtonPlayType.timed,
         onSave: (vol, djPlayType) async {
           await controller.placeButtonInCurrentLabel(
             candidate: candidate!,
-            title: costume!.title,
+            title: costume?.title ?? myVoiceCostume!.title,
             dopagakiRandom: false,
             rangeStartMs: startMs,
             rangeEndMs: endMs,
             volume: vol,
             djPlayType: isDj ? djPlayType : DjButtonPlayType.hold,
             djTouchDurationMs: max<int>(100, endMs - startMs),
-            costumeId: costume.id,
-            normalAssetPath: costume.normalAssetPath,
-            activeAssetPath: costume.activeAssetPath,
+            costumeId: costume?.id ?? 'my_voice_costume_${myVoiceCostume!.id}',
+            normalAssetPath: costume?.normalAssetPath ?? 'assets/images/button_red_normal_cat.png',
+            activeAssetPath: costume?.activeAssetPath ?? 'assets/images/button_red_active_cat.gif',
           );
+          myVoiceCostumeSaved = true;
         },
       );
+      if (myVoiceCostumeCopyPath != null && !myVoiceCostumeSaved) {
+        try {
+          final copied = File(myVoiceCostumeCopyPath!);
+          if (await copied.exists()) await copied.delete();
+        } catch (_) {}
+      }
       return;
     }
 

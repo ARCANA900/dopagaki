@@ -870,6 +870,9 @@ class MuseumController extends ChangeNotifier {
     return _concertPacks.values.first;
   }
 
+  List<SoundButtonModel> get myVoiceButtons =>
+      _myVoiceLabels.expand((label) => label.buttons).toList(growable: false);
+
   List<({String animalId, String label})> get shopAnimalTabs {
     final seen = <String>{};
     final result = <({String animalId, String label})>[];
@@ -2276,7 +2279,9 @@ class MuseumController extends ChangeNotifier {
         lbl.buttons.removeWhere((b) => b.id == buttonId);
       }
     }
-    if (_currentMode == PlayMode.myVoice && removedButton != null) {
+    if (removedButton != null &&
+        (_currentMode == PlayMode.myVoice ||
+         (removedButton.costumeId?.startsWith('my_voice_costume_') ?? false))) {
       await _deleteMyVoiceRecordingFile(removedButton);
     }
     notifyListeners();
@@ -2284,10 +2289,16 @@ class MuseumController extends ChangeNotifier {
   }
 
   Future<void> _deleteMyVoiceRecordingFile(SoundButtonModel button) async {
-    if (button.isAsset || !button.filePath.contains('/my_voice/')) return;
+    if (button.isAsset ||
+        !(button.filePath.contains('/my_voice/') ||
+          button.filePath.contains('/my_voice_costume/'))) return;
     try {
       final file = File(button.filePath);
       if (await file.exists()) await file.delete();
+    } catch (_) {}
+    try {
+      final credit = File('${button.filePath}.credit.txt');
+      if (await credit.exists()) await credit.delete();
     } catch (_) {}
     final processed = button.processedFilePath;
     if (processed != null && processed.isNotEmpty) {

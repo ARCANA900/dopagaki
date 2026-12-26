@@ -3230,14 +3230,11 @@ class _MuseumHomePageState extends State<MuseumHomePage>
   }
 
   Future<CostumeItemModel?> _pickOwnedCostumeDialog() async {
-    final availableAnimalTabs = controller.shopAnimalTabs;
-    final hasPurchasedConcertCostumes =
-        controller.shopItemsForAnimal('concert_purchased').isNotEmpty;
+    final availableAnimalTabs = controller.costumeAnimalTabs;
     final animalTabs = [
       ...availableAnimalTabs.where((tab) => tab.animalId == 'cat'),
       (animalId: 'my_voice', label: 'マイボイス'),
-      if (hasPurchasedConcertCostumes)
-        (animalId: 'concert_purchased', label: 'コンサート'),
+      ...availableAnimalTabs.where((tab) => tab.animalId == 'concert_purchased'),
     ];
 
     await controller.stopAllPlayback();

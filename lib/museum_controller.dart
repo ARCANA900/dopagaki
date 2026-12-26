@@ -929,6 +929,17 @@ class MuseumController extends ChangeNotifier {
     return result;
   }
 
+  // 着せ替え画面専用のタブ。SHOPのタブ構成とは独立して管理する。
+  List<({String animalId, String label})> get costumeAnimalTabs {
+    final result = shopAnimalTabs
+        .where((tab) => tab.animalId == 'cat')
+        .toList();
+    if (_purchasedConcertCostumes.isNotEmpty) {
+      result.add((animalId: 'concert_purchased', label: 'コンサート'));
+    }
+    return result;
+  }
+
   List<CostumeItemModel> get myVoiceCostumeItems {
     final result = <CostumeItemModel>[];
     for (final label in _myVoiceLabels) {
@@ -1450,7 +1461,7 @@ class MuseumController extends ChangeNotifier {
         for (final p in packsRaw) {
           _concertPacks[p.concertId] = p;
           // 旧バージョンで保存済みのコンサートにも、展開済みZIP内の
-          // concert_stage_01～10.mp4を読み直して既定映像として登録する。
+          // concert_stage01～10.mp4を読み直して既定映像として登録する。
           if (p.isCompleted && p.stageVideoAssets.isEmpty) {
             try {
               final extractedDir = await _concertExtractDir(p.concertId);
@@ -1459,7 +1470,7 @@ class MuseumController extends ChangeNotifier {
                     .listSync(recursive: true)
                     .whereType<File>()
                     .where((file) => RegExp(
-                          r'^concert_stage_\d+\.mp4$',
+                          r'^concert_stage\d+\.mp4$',
                           caseSensitive: false,
                         ).hasMatch(file.uri.pathSegments.last))
                     .map((file) => file.path)
@@ -1912,7 +1923,7 @@ class MuseumController extends ChangeNotifier {
           mainImagePng = path;
         } else if (RegExp(r'^concert_stage\d+\.gif$', caseSensitive: false).hasMatch(base)) {
           stageGifs.add(path);
-        } else if (RegExp(r'^concert_stage_\d+\.mp4$', caseSensitive: false).hasMatch(base)) {
+        } else if (RegExp(r'^concert_stage\d+\.mp4$', caseSensitive: false).hasMatch(base)) {
           stageVideos.add(path);
         } else if (base == 'concert_normal.png' || base == 'concert_normal.jpg') {
           btnNormal = path;

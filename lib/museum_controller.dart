@@ -91,6 +91,7 @@ class SoundButtonModel {
   String? processedFilePath;
   bool useProcessedAudio;
   int shopPriceYen;
+  String? concertVideoFilePath;
 
   String get playbackFilePath =>
       useProcessedAudio && processedFilePath != null && processedFilePath!.isNotEmpty
@@ -115,6 +116,7 @@ class SoundButtonModel {
     this.processedFilePath,
     this.useProcessedAudio = false,
     this.shopPriceYen = -1,
+    this.concertVideoFilePath,
   });
 
   bool get isCostumeLocked => costumeId != null && costumeId!.isNotEmpty;
@@ -137,6 +139,7 @@ class SoundButtonModel {
         'processedFilePath': processedFilePath,
         'useProcessedAudio': useProcessedAudio,
         'shopPriceYen': shopPriceYen,
+        'concertVideoFilePath': concertVideoFilePath,
       };
 
   factory SoundButtonModel.fromJson(Map<String, dynamic> json) {
@@ -175,6 +178,7 @@ class SoundButtonModel {
       processedFilePath: json['processedFilePath'] as String?,
       useProcessedAudio: json['useProcessedAudio'] as bool? ?? false,
       shopPriceYen: json['shopPriceYen'] as int? ?? parsedShopPrice ?? -1,
+      concertVideoFilePath: json['concertVideoFilePath'] as String?,
     );
   }
 }
@@ -675,6 +679,7 @@ class MuseumController extends ChangeNotifier {
   String? _activeConcertId;
   bool _concertStageVisible = true;
   int _concertStageIndex = 0;
+  String? _activeConcertVideoPath;
   final Set<String> _concertOnButtonIds = {};
 
   // Explicit background flag (only true when バックグラウンド button is pressed)
@@ -875,6 +880,8 @@ class MuseumController extends ChangeNotifier {
 
   bool isConcertButtonOn(String buttonId) =>
       _concertOnButtonIds.contains(buttonId);
+
+  String? get activeConcertVideoPath => _activeConcertVideoPath;
 
   String? get activeConcertStageGifPath {
     final pack = _activeConcertPack;
@@ -1846,8 +1853,10 @@ class MuseumController extends ChangeNotifier {
         extractedFiles.add(outFile.path);
       }
 
-      String? mainImage;
+      String? mainImageGif;
+      String? mainImagePng;
       final stageGifs = <String>[];
+      final videoFiles = <String>[];
       String? btnNormal;
       String? btnActive;
       final audioFiles = <String>[];
@@ -1857,17 +1866,22 @@ class MuseumController extends ChangeNotifier {
         if (lower.endsWith('.mp3') || lower.endsWith('.wav') ||
             lower.endsWith('.m4a') || lower.endsWith('.ogg')) {
           audioFiles.add(path);
+        } else if (base == 'concert_main.gif') {
+          mainImageGif = path;
         } else if (base == 'concert_main.png' || base == 'concert_main.jpg') {
-          mainImage = path;
+          mainImagePng = path;
         } else if (base.startsWith('concert_stage') && base.endsWith('.gif')) {
           stageGifs.add(path);
         } else if (base == 'concert_normal.png' || base == 'concert_normal.jpg') {
           btnNormal = path;
         } else if (base == 'concert_active.gif') {
           btnActive = path;
+        } else if (lower.endsWith('.mp4')) {
+          videoFiles.add(path);
         }
       }
       stageGifs.sort();
+      videoFiles.sort();
       int? concertPosition(String path) {
         final name = path.split('/').last;
         final match = RegExp(r'^concert_(\d+)#', caseSensitive: false).firstMatch(name);
@@ -1892,6 +1906,19 @@ class MuseumController extends ChangeNotifier {
           final priceMatch = RegExp(r'\(￥(\d+)\)$').firstMatch(baseNoExt);
           final priceYen = int.tryParse(priceMatch?.group(1) ?? '') ?? -1;
           final title = rawTitle.replaceAll(RegExp(r'\s*\(￥\d+\)$'), '').trim();
+          final audioBase = path.split('/').last;
+          final audioPrefixMatch = RegExp(r'^(concert_\d+)', caseSensitive: false).firstMatch(audioBase);
+          final audioPrefix = audioPrefixMatch?.group(1)?.toLowerCase();
+          String? pairedVideo;
+          if (audioPrefix != null) {
+            for (final candidate in videoFiles) {
+              final videoBase = candidate.split('/').last.toLowerCase();
+              if (videoBase == '$audioPrefix.mp4') {
+                pairedVideo = candidate;
+                break;
+              }
+            }
+          }
           int? durationMs;
           try {
             await durationProbe.setFilePath(path);
@@ -1905,6 +1932,7 @@ class MuseumController extends ChangeNotifier {
             durationMs: durationMs,
             volume: 1.0,
             shopPriceYen: priceYen,
+            concertVideoFilePath: pairedVideo,
             normalAssetPath: btnNormal ?? 'concert_normal.png',
             activeAssetPath: btnActive ?? 'concert_active.gif',
           ));
@@ -1918,7 +1946,7 @@ class MuseumController extends ChangeNotifier {
         fileSizeBytes: downloadedBytes, downloadedBytes: downloadedBytes,
         isCompleted: true, ticketCost: ticketCost,
         sessionExpiresAtEpochMs: existingPack?.sessionExpiresAtEpochMs,
-        mainImageAsset: mainImage ?? 'concert_main.png',
+        mainImageAsset: mainImageGif ?? mainImagePng ?? 'concert_main.png',
         stageGifAssets: stageGifs.take(10).toList(),
         buttonNormalAsset: btnNormal ?? 'concert_normal.png',
         buttonActiveAsset: btnActive ?? 'concert_active.gif', buttons: buttons,
@@ -1926,6 +1954,7 @@ class MuseumController extends ChangeNotifier {
       _concertTabOrder.remove(concertId);
       _concertTabOrder.add(concertId);
       _activeConcertId = concertId;
+      _activeConcertVideoPath = null;
       _concertStageIndex = 0;
       _concertDownloadBytes[zipFileName] = downloadedBytes;
       _concertDownloadProgress[zipFileName] = 1.0;
@@ -1984,6 +2013,7 @@ class MuseumController extends ChangeNotifier {
 
   Future<void> deleteConcertPackAndTab(String concertId) async {
     final pack = _concertPacks.remove(concertId);
+    _activeConcertVideoPath = null;
     _concertTabOrder.remove(concertId);
     _concertOnButtonIds.removeWhere((btnId) => btnId.startsWith(concertId));
     if (pack != null) {
@@ -2001,6 +2031,7 @@ class MuseumController extends ChangeNotifier {
   }
 
   Future<void> selectConcertTab(String concertId) async {
+    _activeConcertVideoPath = null;
     if (concertId == ticketBoothTabId) {
       _activeConcertId = ticketBoothTabId;
       await stopAllPlayback();
@@ -2041,6 +2072,7 @@ class MuseumController extends ChangeNotifier {
     final isCurrentlyOn = _concertOnButtonIds.contains(btn.id);
     if (isCurrentlyOn) {
       _concertOnButtonIds.remove(btn.id);
+      _activeConcertVideoPath = null;
       await stopAllPlayback();
       notifyListeners();
       return;
@@ -2049,6 +2081,7 @@ class MuseumController extends ChangeNotifier {
     _concertOnButtonIds
       ..clear()
       ..add(btn.id);
+    _activeConcertVideoPath = btn.concertVideoFilePath;
     _cycleConcertStageGifIfMulti();
     await onButtonTapped(btn);
   }

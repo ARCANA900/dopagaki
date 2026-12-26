@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
+import 'package:video_player/video_player.dart';
 import 'background_audio_service.dart';
 import 'museum_controller.dart';
 import 'voice_effects.dart';
@@ -2452,6 +2453,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
   late final AnimationController _shakeController;
   late final AnimationController _glitchController;
   int _lastSeenGlitchNonce = 0;
+  VideoPlayerController? _concertVideoController;
 
   @override
   void initState() {
@@ -2475,6 +2477,43 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     }
   }
 
+  Future<void> _playConcertVideoForButton() async {
+    final path = controller.activeConcertVideoPath;
+    final old = _concertVideoController;
+    _concertVideoController = null;
+    if (mounted) setState(() {});
+    if (old != null) await old.dispose();
+    if (path == null || path.isEmpty) return;
+
+    final next = VideoPlayerController.file(
+      File(path),
+      videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true),
+    );
+    _concertVideoController = next;
+    try {
+      await next.initialize();
+      await next.setVolume(0.0);
+      await next.setLooping(true);
+      if (!mounted || !identical(_concertVideoController, next)) {
+        await next.dispose();
+        return;
+      }
+      await next.play();
+      if (mounted) setState(() {});
+    } catch (_) {
+      if (identical(_concertVideoController, next)) {
+        _concertVideoController = null;
+      }
+      await next.dispose();
+      if (mounted) setState(() {});
+    }
+  }
+
+  Future<void> _onConcertButtonPressed(SoundButtonModel button) async {
+    await controller.onConcertButtonTapped(button);
+    await _playConcertVideoForButton();
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
@@ -2487,6 +2526,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       if (controller.currentMode == PlayMode.concert) {
         controller.stopAllPlayback();
         controller.stopPreviewPlayback();
+        _concertVideoController?.pause();
       } else if (!controller.isExplicitBackgroundRequested) {
         controller.stopAllPlayback();
         controller.stopPreviewPlayback();
@@ -2495,6 +2535,12 @@ class _MuseumHomePageState extends State<MuseumHomePage>
   }
 
   void _onControllerUpdated() {
+    if (controller.currentMode != PlayMode.concert &&
+        _concertVideoController != null) {
+      final oldVideo = _concertVideoController;
+      _concertVideoController = null;
+      if (oldVideo != null) unawaited(oldVideo.dispose());
+    }
     if (controller.glitchNonce != _lastSeenGlitchNonce) {
       _lastSeenGlitchNonce = controller.glitchNonce;
       _shakeController.forward(from: 0);
@@ -2519,6 +2565,9 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     WidgetsBinding.instance.removeObserver(this);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     controller.removeListener(_onControllerUpdated);
+    final concertVideo = _concertVideoController;
+    _concertVideoController = null;
+    if (concertVideo != null) unawaited(concertVideo.dispose());
     if (_ownsController) {
       controller.dispose();
     }
@@ -5178,14 +5227,16 @@ class _MuseumHomePageState extends State<MuseumHomePage>
             body: Stack(
               fit: StackFit.expand,
               children: [
-                Image.asset(
-                  bgAssetPath,
-                  fit: BoxFit.cover,
-                  gaplessPlayback: true,
-                  errorBuilder: (_, __, ___) => const ColoredBox(
-                    color: Color(0xFF0A0A10),
-                  ),
-                ),
+                controller.currentMode == PlayMode.concert
+                    ? _buildConcertMediaImage(bgAssetPath, fit: BoxFit.cover)
+                    : Image.asset(
+                        bgAssetPath,
+                        fit: BoxFit.cover,
+                        gaplessPlayback: true,
+                        errorBuilder: (_, __, ___) => const ColoredBox(
+                          color: Color(0xFF0A0A10),
+                        ),
+                      ),
                 Container(
                   color: const Color(0xFF0A0A10).withOpacity(0.55),
                 ),
@@ -6387,7 +6438,8 @@ class _MuseumHomePageState extends State<MuseumHomePage>
             ],
           ),
         ),
-        if (controller.concertStageVisible && stagePath != null)
+        if (controller.concertStageVisible &&
+            (stagePath != null || _concertVideoController?.value.isInitialized == true))
           Container(
             width: double.infinity,
             height: maxStageHeight,
@@ -6401,10 +6453,19 @@ class _MuseumHomePageState extends State<MuseumHomePage>
             ),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(12),
-              child: _buildConcertMediaImage(
-                stagePath,
-                fit: BoxFit.contain,
-              ),
+              child: _concertVideoController?.value.isInitialized == true
+                  ? FittedBox(
+                      fit: BoxFit.contain,
+                      child: SizedBox(
+                        width: _concertVideoController!.value.size.width,
+                        height: _concertVideoController!.value.size.height,
+                        child: VideoPlayer(_concertVideoController!),
+                      ),
+                    )
+                  : _buildConcertMediaImage(
+                      stagePath,
+                      fit: BoxFit.contain,
+                    ),
             ),
           ),
         const SizedBox(height: 6),
@@ -6432,7 +6493,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                       children: [
                         Expanded(
                           child: GestureDetector(
-                            onTap: () => controller.onConcertButtonTapped(btn),
+                            onTap: () => _onConcertButtonPressed(btn),
                             child: _buildConcertMediaImage(
                               isOn
                                   ? (btn.activeAssetPath ?? 'concert_active.gif')

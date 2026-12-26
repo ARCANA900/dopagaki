@@ -272,6 +272,7 @@ class ConcertPackModel {
   int? sessionExpiresAtEpochMs;
   final String mainImageAsset;
   final List<String> stageGifAssets;
+  final List<String> stageVideoAssets;
   final String buttonNormalAsset;
   final String buttonActiveAsset;
   final List<SoundButtonModel> buttons;
@@ -287,6 +288,7 @@ class ConcertPackModel {
     this.sessionExpiresAtEpochMs,
     required this.mainImageAsset,
     required this.stageGifAssets,
+    this.stageVideoAssets = const [],
     required this.buttonNormalAsset,
     required this.buttonActiveAsset,
     required this.buttons,
@@ -326,6 +328,7 @@ class ConcertPackModel {
         'sessionExpiresAtEpochMs': sessionExpiresAtEpochMs,
         'mainImageAsset': mainImageAsset,
         'stageGifAssets': stageGifAssets,
+        'stageVideoAssets': stageVideoAssets,
         'buttonNormalAsset': buttonNormalAsset,
         'buttonActiveAsset': buttonActiveAsset,
         'buttons': buttons.map((b) => b.toJson()).toList(),
@@ -350,6 +353,9 @@ class ConcertPackModel {
       sessionExpiresAtEpochMs: json['sessionExpiresAtEpochMs'] as int?,
       mainImageAsset: json['mainImageAsset'] as String? ?? 'concert_main.png',
       stageGifAssets: (json['stageGifAssets'] as List<dynamic>? ?? [])
+          .map((e) => e as String)
+          .toList(),
+      stageVideoAssets: (json['stageVideoAssets'] as List<dynamic>? ?? [])
           .map((e) => e as String)
           .toList(),
       buttonNormalAsset:
@@ -890,6 +896,13 @@ class MuseumController extends ChangeNotifier {
     return pack.stageGifAssets[idx];
   }
 
+  String? get activeConcertStageVideoPath {
+    final pack = _activeConcertPack;
+    if (pack == null || pack.stageVideoAssets.isEmpty) return null;
+    final idx = _concertStageIndex % pack.stageVideoAssets.length;
+    return pack.stageVideoAssets[idx];
+  }
+
   ConcertPackModel? get _activeConcertPack {
     if (_concertPacks.isEmpty) return null;
     if (_activeConcertId != null && _concertPacks.containsKey(_activeConcertId)) {
@@ -902,6 +915,8 @@ class MuseumController extends ChangeNotifier {
     final seen = <String>{};
     final result = <({String animalId, String label})>[];
     for (final item in kCostumeCatalog) {
+      // 犬タブは正式なショップ仕様に存在しないため、表示対象から除外する。
+      if (item.animalId == 'dog') continue;
       if (seen.add(item.animalId)) {
         result.add((animalId: item.animalId, label: item.animalLabel));
       }
@@ -1437,6 +1452,26 @@ class MuseumController extends ChangeNotifier {
         _concertPacks.clear();
         for (final p in packsRaw) {
           _concertPacks[p.concertId] = p;
+          // 旧バージョンで保存済みのコンサートにも、展開済みZIP内の
+          // concert_stage01～10.mp4を読み直して既定映像として登録する。
+          if (p.isCompleted && p.stageVideoAssets.isEmpty) {
+            try {
+              final extractedDir = await _concertExtractDir(p.concertId);
+              if (await extractedDir.exists()) {
+                final found = extractedDir
+                    .listSync(recursive: true)
+                    .whereType<File>()
+                    .where((file) => RegExp(
+                          r'^concert_stage\d+\.mp4$',
+                          caseSensitive: false,
+                        ).hasMatch(file.uri.pathSegments.last))
+                    .map((file) => file.path)
+                    .toList()
+                  ..sort();
+                p.stageVideoAssets.addAll(found.take(10));
+              }
+            } catch (_) {}
+          }
         }
         final savedOrder = (decoded['concertTabOrder'] as List<dynamic>? ?? [])
             .map((e) => e as String)
@@ -1863,6 +1898,7 @@ class MuseumController extends ChangeNotifier {
       String? mainImageGif;
       String? mainImagePng;
       final stageGifs = <String>[];
+      final stageVideos = <String>[];
       final videoFiles = <String>[];
       String? btnNormal;
       String? btnActive;
@@ -1877,8 +1913,10 @@ class MuseumController extends ChangeNotifier {
           mainImageGif = path;
         } else if (base == 'concert_main.png' || base == 'concert_main.jpg') {
           mainImagePng = path;
-        } else if (base.startsWith('concert_stage') && base.endsWith('.gif')) {
+        } else if (RegExp(r'^concert_stage\d+\.gif$', caseSensitive: false).hasMatch(base)) {
           stageGifs.add(path);
+        } else if (RegExp(r'^concert_stage\d+\.mp4$', caseSensitive: false).hasMatch(base)) {
+          stageVideos.add(path);
         } else if (base == 'concert_normal.png' || base == 'concert_normal.jpg') {
           btnNormal = path;
         } else if (base == 'concert_active.gif') {
@@ -1888,6 +1926,7 @@ class MuseumController extends ChangeNotifier {
         }
       }
       stageGifs.sort();
+      stageVideos.sort();
       videoFiles.sort();
       int? concertPosition(String path) {
         final name = path.split('/').last;
@@ -1955,6 +1994,7 @@ class MuseumController extends ChangeNotifier {
         sessionExpiresAtEpochMs: existingPack?.sessionExpiresAtEpochMs,
         mainImageAsset: mainImageGif ?? mainImagePng ?? 'concert_main.png',
         stageGifAssets: stageGifs.take(10).toList(),
+        stageVideoAssets: stageVideos.take(10).toList(),
         buttonNormalAsset: btnNormal ?? 'concert_normal.png',
         buttonActiveAsset: btnActive ?? 'concert_active.gif', buttons: buttons,
       );
@@ -2063,15 +2103,17 @@ class MuseumController extends ChangeNotifier {
 
   void _cycleConcertStageGifIfMulti() {
     final pack = _activeConcertPack;
-    if (pack == null || pack.stageGifAssets.length <= 1) return;
-    if (pack.stageGifAssets.length >= 3) {
+    if (pack == null) return;
+    final stageCount = max(pack.stageGifAssets.length, pack.stageVideoAssets.length);
+    if (stageCount <= 1) return;
+    if (stageCount >= 3) {
       if (_concertStageIndex == 1) {
         _concertStageIndex = 2;
       } else {
         _concertStageIndex = 1;
       }
     } else {
-      _concertStageIndex = (_concertStageIndex + 1) % pack.stageGifAssets.length;
+      _concertStageIndex = (_concertStageIndex + 1) % stageCount;
     }
   }
 

@@ -2446,6 +2446,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
   late final AnimationController _glitchController;
   int _lastSeenGlitchNonce = 0;
   VideoPlayerController? _concertVideoController;
+  String? _concertVideoSourcePath;
 
   @override
   void initState() {
@@ -2470,7 +2471,12 @@ class _MuseumHomePageState extends State<MuseumHomePage>
   }
 
   Future<void> _playConcertVideoForButton() async {
-    final path = controller.activeConcertVideoPath;
+    // ボタン専用MP4がなければ、concert_stage01～10.mp4を既定映像として使う。
+    final path = controller.activeConcertVideoPath ??
+        controller.activeConcertStageVideoPath;
+    // 同じ動画の初期化中も二重生成しない。
+    if (path == _concertVideoSourcePath) return;
+    _concertVideoSourcePath = path;
     final old = _concertVideoController;
     _concertVideoController = null;
     if (mounted) setState(() {});
@@ -2495,6 +2501,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     } catch (_) {
       if (identical(_concertVideoController, next)) {
         _concertVideoController = null;
+        _concertVideoSourcePath = null;
       }
       await next.dispose();
       if (mounted) setState(() {});
@@ -2502,8 +2509,8 @@ class _MuseumHomePageState extends State<MuseumHomePage>
   }
 
   Future<void> _onConcertButtonPressed(SoundButtonModel button) async {
+    // コントローラー通知から、紐付け動画または既定ステージ動画へ切り替える。
     await controller.onConcertButtonTapped(button);
-    await _playConcertVideoForButton();
   }
 
   @override
@@ -2527,10 +2534,16 @@ class _MuseumHomePageState extends State<MuseumHomePage>
   }
 
   void _onControllerUpdated() {
-    if (controller.currentMode != PlayMode.concert &&
-        _concertVideoController != null) {
+    if (controller.currentMode == PlayMode.concert) {
+      final desiredVideoPath = controller.activeConcertVideoPath ??
+          controller.activeConcertStageVideoPath;
+      if (desiredVideoPath != _concertVideoSourcePath) {
+        unawaited(_playConcertVideoForButton());
+      }
+    } else if (_concertVideoController != null || _concertVideoSourcePath != null) {
       final oldVideo = _concertVideoController;
       _concertVideoController = null;
+      _concertVideoSourcePath = null;
       if (oldVideo != null) unawaited(oldVideo.dispose());
     }
     if (controller.glitchNonce != _lastSeenGlitchNonce) {
@@ -6597,6 +6610,20 @@ class _MuseumHomePageState extends State<MuseumHomePage>
   }) {
     final resolvedNormal = normalAssetPath ?? 'assets/images/button_red_normal.png';
     final resolvedActive = activeAssetPath ?? 'assets/images/button_red_active.gif';
+    final imagePath = isPlaying ? resolvedActive : resolvedNormal;
+    final imageWidget = imagePath.startsWith('assets/')
+        ? Image.asset(
+            imagePath,
+            fit: BoxFit.contain,
+            gaplessPlayback: true,
+            errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+          )
+        : Image.file(
+            File(imagePath),
+            fit: BoxFit.contain,
+            gaplessPlayback: true,
+            errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+          );
     return Container(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(14),
@@ -6611,12 +6638,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(14),
-        child: Image.asset(
-          isPlaying ? resolvedActive : resolvedNormal,
-          fit: BoxFit.contain,
-          gaplessPlayback: true,
-          errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-        ),
+        child: imageWidget,
       ),
     );
   }

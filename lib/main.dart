@@ -165,7 +165,7 @@ String localizeUiText(AppLanguage language, String japanese) {
       'DJモード': {AppLanguage.en: 'DJ Mode', AppLanguage.zhHans: 'DJ模式', AppLanguage.zhHant: 'DJ模式'},
       'マイボイス': {AppLanguage.en: 'My Voice', AppLanguage.zhHans: '我的声音', AppLanguage.zhHant: '我的聲音'},
       'コンサート': {AppLanguage.en: 'Concert', AppLanguage.zhHans: '演唱会', AppLanguage.zhHant: '演唱會'},
-      '枚（コンサートは入場後72時間で期限が切れます）': {AppLanguage.en: ' (concert access expires 72 hours after entry)', AppLanguage.zhHans: '张（入场后72小时演唱会入场期限届满）', AppLanguage.zhHant: '張（入場後72小時演唱會入場期限屆滿）'},
+      '枚（コンサートは入場後1時間で期限が切れます）': {AppLanguage.en: ' (concert access expires 1 hour after entry)', AppLanguage.zhHans: '张（入场后1小时演唱会入场期限届满）', AppLanguage.zhHant: '張（入場後1小時演唱會入場期限屆滿）'},
       '録音': {AppLanguage.en: 'Record', AppLanguage.zhHans: '录音', AppLanguage.zhHant: '錄音'},
       '音声': {AppLanguage.en: 'Audio', AppLanguage.zhHans: '音频', AppLanguage.zhHant: '音訊'},
       '加工音': {AppLanguage.en: 'Processed Audio', AppLanguage.zhHans: '处理音频', AppLanguage.zhHant: '處理音訊'},
@@ -2471,7 +2471,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
   }
 
   Future<void> _playConcertVideoForButton() async {
-    // ボタン専用MP4がなければ、concert_stage01～10.mp4を既定映像として使う。
+    // ボタン専用MP4がなければ、concert_stage_01～10.mp4を既定映像として使う。
     final path = controller.activeConcertVideoPath ??
         controller.activeConcertStageVideoPath;
     // 同じ動画の初期化中も二重生成しない。
@@ -3230,9 +3230,14 @@ class _MuseumHomePageState extends State<MuseumHomePage>
   }
 
   Future<CostumeItemModel?> _pickOwnedCostumeDialog() async {
+    final availableAnimalTabs = controller.shopAnimalTabs;
+    final hasPurchasedConcertCostumes =
+        controller.shopItemsForAnimal('concert_purchased').isNotEmpty;
     final animalTabs = [
-      ...controller.costumeAnimalTabs,
+      ...availableAnimalTabs.where((tab) => tab.animalId == 'cat'),
       (animalId: 'my_voice', label: 'マイボイス'),
+      if (hasPurchasedConcertCostumes)
+        (animalId: 'concert_purchased', label: 'コンサート'),
     ];
 
     await controller.stopAllPlayback();
@@ -5798,7 +5803,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(_tx('所持チケット: $tickets枚（コンサートは入場後72時間で期限が切れます）'),
+                          Text(_tx('所持チケット: $tickets枚（コンサートは入場後1時間で期限が切れます）'),
                             style: const TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.bold,
@@ -6044,7 +6049,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
         return;
       }
       await controller.commitConcertTickets(pack.zipFileName);
-      await controller.activateConcertSession(pack.concertId, hours: 72);
+      await controller.activateConcertSession(pack.concertId, hours: 1);
     } else {
       final reserved = await controller.reserveConcertTickets(pack.zipFileName, requiredTickets);
       if (!reserved) {
@@ -6052,7 +6057,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
         return;
       }
       await controller.commitConcertTickets(pack.zipFileName);
-      await controller.activateConcertSession(pack.concertId, hours: 72);
+      await controller.activateConcertSession(pack.concertId, hours: 1);
     }
 
     await controller.selectConcertTab(pack.concertId);
@@ -6106,8 +6111,8 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     }
     await controller.commitConcertTickets(zipFileName);
     final concertId = 'concert_${zipFileName.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_')}';
-    await controller.activateConcertSession(concertId, hours: 72);
-    if (mounted) _showBriefToast(_tx('${MuseumController.zipToConcertTitle(zipFileName)} に入場しました（72時間カウント開始）'), seconds: 2);
+    await controller.activateConcertSession(concertId, hours: 1);
+    if (mounted) _showBriefToast(_tx('${MuseumController.zipToConcertTitle(zipFileName)} に入場しました（1時間カウント開始）'), seconds: 2);
   }
 
   Future<void> _confirmAndDownloadConcertZip(String zipFileName) async {
@@ -6178,9 +6183,9 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     await controller.commitConcertTickets(zipFileName);
     final concertId =
         'concert_${zipFileName.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_')}';
-    await controller.activateConcertSession(concertId, hours: 72);
+    await controller.activateConcertSession(concertId, hours: 1);
     if (mounted) {
-      _showBriefToast(_tx('$title に入場しました（72時間カウント開始）'), seconds: 2);
+      _showBriefToast(_tx('$title に入場しました（1時間カウント開始）'), seconds: 2);
     }
   }
 
@@ -6204,7 +6209,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(_tx('所持チケット: $tickets枚（コンサートは入場後72時間で期限が切れます）'),
+                Text(_tx('所持チケット: $tickets枚（コンサートは入場後1時間で期限が切れます）'),
                   style: const TextStyle(
                     fontSize: 13.5,
                     fontWeight: FontWeight.bold,
@@ -6393,12 +6398,12 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                             _showBriefToast(_tx('チケットが足りません（必要: ${activePack.ticketCost}枚）'), seconds: 2);
                             return;
                           }
-                          await controller.activateConcertSession(activePack.concertId, hours: 72);
+                          await controller.activateConcertSession(activePack.concertId, hours: 1);
                           if (mounted) {
-                            _showBriefToast(_tx('3日間延長しました'), seconds: 2);
+                            _showBriefToast(_tx('1時間延長しました'), seconds: 2);
                           }
                         },
-                        child: Text(_tx('更新（${activePack.ticketCost}枚で3日延長）')),
+                        child: Text(_tx('更新（${activePack.ticketCost}枚で1時間延長）')),
                       ),
                     ),
                   ],

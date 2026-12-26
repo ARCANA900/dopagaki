@@ -2168,14 +2168,8 @@ Future<void> showCostumeShopDialog({
       child: StatefulBuilder(
         builder: (sCtx, setLocal) {
           final animalTabs = controller.shopAnimalTabs;
-          final voiceItems = controller.shopItemsForAnimal(
-            selectedAnimal,
-            category: CostumeCategory.voice,
-          );
-          final songItems = controller.shopItemsForAnimal(
-            selectedAnimal,
-            category: CostumeCategory.song,
-          );
+          // SHOPはVOICE / SONGで分けず、選択中タブのボタンを一括表示する。
+          final shopItems = controller.shopItemsForAnimal(selectedAnimal);
 
           Widget buildShopImage(String path) {
             if (path.startsWith('assets/')) {
@@ -2409,9 +2403,7 @@ Future<void> showCostumeShopDialog({
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          buildThreeColumnSection('VOICE（${voiceItems.length}件・起動GIF: active_cat）', voiceItems),
-                          const SizedBox(height: 8),
-                          buildThreeColumnSection('SONG（${songItems.length}件・起動GIF: active_cat2）', songItems),
+                          buildThreeColumnSection('ボタン（${shopItems.length}件）', shopItems),
                         ],
                       ),
                     ),

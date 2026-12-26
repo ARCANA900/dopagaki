@@ -912,7 +912,7 @@ class MuseumController extends ChangeNotifier {
       }
     }
     if (_purchasedConcertCostumes.isNotEmpty && seen.add('concert_purchased')) {
-      result.add((animalId: 'concert_purchased', label: '購入済み'));
+      result.add((animalId: 'concert_purchased', label: 'コンサート'));
     }
     return result;
   }
@@ -928,8 +928,9 @@ class MuseumController extends ChangeNotifier {
           category: CostumeCategory.voice,
           title: button.title,
           assetPath: button.playbackFilePath,
-          normalAssetPath: button.normalAssetPath ?? 'assets/images/button_red_normal_cat.png',
-          activeAssetPath: button.activeAssetPath ?? 'assets/images/button_red_active_cat.gif',
+          // マイボイスは猫ボタンではなく標準ボタンの画像/GIFを使う。
+          normalAssetPath: 'assets/images/button_red_normal.png',
+          activeAssetPath: 'assets/images/button_red_active.gif',
           defaultStartMs: button.rangeStartMs,
           defaultEndMs: button.rangeEndMs ?? button.durationMs,
           durationMs: button.durationMs,
@@ -973,12 +974,18 @@ class MuseumController extends ChangeNotifier {
                 category: CostumeCategory.voice,
                 title: button.title,
                 assetPath: button.filePath,
-                normalAssetPath: (button.normalAssetPath ?? pack.buttonNormalAsset).contains('/')
-                    ? (button.normalAssetPath ?? pack.buttonNormalAsset)
-                    : 'assets/images/button_red_normal_cat.png',
-                activeAssetPath: (button.activeAssetPath ?? pack.buttonActiveAsset).contains('/')
-                    ? (button.activeAssetPath ?? pack.buttonActiveAsset)
-                    : 'assets/images/button_red_active_cat.gif',
+                // 購入候補は、コンサート本編で使っている同じ画像/GIFを引き継ぐ。
+                // ボタン個別のパスがファイル名だけの場合は、パック共通素材を優先する。
+                normalAssetPath: (button.normalAssetPath != null && button.normalAssetPath!.contains('/'))
+                    ? button.normalAssetPath!
+                    : (pack.buttonNormalAsset.contains('/')
+                        ? pack.buttonNormalAsset
+                        : 'assets/images/button_red_normal.png'),
+                activeAssetPath: (button.activeAssetPath != null && button.activeAssetPath!.contains('/'))
+                    ? button.activeAssetPath!
+                    : (pack.buttonActiveAsset.contains('/')
+                        ? pack.buttonActiveAsset
+                        : 'assets/images/button_red_active.gif'),
                 defaultStartMs: button.rangeStartMs,
                 defaultEndMs: button.rangeEndMs,
                 durationMs: button.durationMs,
@@ -1381,12 +1388,12 @@ class MuseumController extends ChangeNotifier {
           final id = item['id'] as String?;
           if (id == null || id.isEmpty) continue;
           _purchasedConcertCostumes[id] = CostumeItemModel(
-            id: id, animalId: 'concert_purchased', animalLabel: '購入済み',
+            id: id, animalId: 'concert_purchased', animalLabel: 'コンサート',
             category: CostumeCategory.voice,
             title: item['title'] as String? ?? 'コンサート音声',
             assetPath: item['assetPath'] as String? ?? '',
-            normalAssetPath: item['normalAssetPath'] as String? ?? 'assets/images/button_red_normal_cat.png',
-            activeAssetPath: item['activeAssetPath'] as String? ?? 'assets/images/button_red_active_cat.gif',
+            normalAssetPath: item['normalAssetPath'] as String? ?? 'assets/images/button_red_normal.png',
+            activeAssetPath: item['activeAssetPath'] as String? ?? 'assets/images/button_red_active.gif',
             defaultStartMs: item['defaultStartMs'] as int? ?? 0,
             defaultEndMs: item['defaultEndMs'] as int?,
             durationMs: item['durationMs'] as int?,
@@ -2575,13 +2582,13 @@ class MuseumController extends ChangeNotifier {
 
     final audioPath = await keepAsset(item.assetPath, 'audio', item.assetPath);
     final normalPath = await keepAsset(
-      item.normalAssetPath, 'normal', 'assets/images/button_red_normal_cat.png',
+      item.normalAssetPath, 'normal', 'assets/images/button_red_normal.png',
     );
     final activePath = await keepAsset(
-      item.activeAssetPath, 'active', 'assets/images/button_red_active_cat.gif',
+      item.activeAssetPath, 'active', 'assets/images/button_red_active.gif',
     );
     final saved = CostumeItemModel(
-      id: item.id, animalId: 'concert_purchased', animalLabel: '購入済み',
+      id: item.id, animalId: 'concert_purchased', animalLabel: 'コンサート',
       category: CostumeCategory.voice, title: item.title,
       assetPath: audioPath, normalAssetPath: normalPath, activeAssetPath: activePath,
       defaultStartMs: item.defaultStartMs, defaultEndMs: item.defaultEndMs,

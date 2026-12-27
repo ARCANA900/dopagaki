@@ -11,6 +11,8 @@ import 'package:video_player/video_player.dart';
 import 'background_audio_service.dart';
 import 'museum_controller.dart';
 import 'voice_effects.dart';
+import 'cp_wallet.dart';
+import 'package:google_mobile_ads/google_mobile_ads.dart';
 
 String localizeUiText(AppLanguage language, String japanese) {
   const translations = <String, Map<AppLanguage, String>>{
@@ -2447,6 +2449,9 @@ class _MuseumHomePageState extends State<MuseumHomePage>
   int _lastSeenGlitchNonce = 0;
   VideoPlayerController? _concertVideoController;
   String? _concertVideoSourcePath;
+  final CpWallet _cpWallet = CpWallet();
+  bool _showCpScreen = false;
+  int _cpSelectedTabForHeader = 0;
 
   @override
   void initState() {
@@ -2463,11 +2468,34 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       duration: const Duration(milliseconds: 220),
     );
     controller.addListener(_onControllerUpdated);
+    _cpWallet.addListener(_onCpWalletUpdated);
+    unawaited(_initializeCpServices());
     if (_ownsController) {
       controller.init();
     } else if (mounted) {
       setState(() {});
     }
+  }
+
+
+  Future<void> _initializeCpServices() async {
+    try {
+      await MobileAds.instance.initialize();
+    } catch (_) {}
+    try {
+      await _cpWallet.init();
+    } catch (_) {}
+  }
+
+  void _onCpWalletUpdated() {
+    if (_cpSelectedTabForHeader >= _cpWallet.tabCount) {
+      _cpSelectedTabForHeader = _cpWallet.tabCount - 1;
+    }
+    if (mounted) setState(() {});
+  }
+
+  void _openCpScreen() {
+    setState(() => _showCpScreen = true);
   }
 
   Future<void> _playConcertVideoForButton() async {
@@ -2570,6 +2598,8 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     WidgetsBinding.instance.removeObserver(this);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     controller.removeListener(_onControllerUpdated);
+    _cpWallet.removeListener(_onCpWalletUpdated);
+    _cpWallet.dispose();
     final concertVideo = _concertVideoController;
     _concertVideoController = null;
     if (concertVideo != null) unawaited(concertVideo.dispose());
@@ -5280,6 +5310,49 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     );
   }
 
+  Widget _buildCpHeaderEntry({required bool compact}) {
+    return InkWell(
+      onTap: _openCpScreen,
+      borderRadius: BorderRadius.circular(6),
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: compact ? 4 : 5, vertical: 2),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('${_cpWallet.balance} CP', style: const TextStyle(fontSize: 10, color: Color(0xFFFFD66B), fontWeight: FontWeight.bold)),
+            Text('CPを貯める', style: TextStyle(fontSize: compact ? 8 : 9, color: const Color(0xFF00F0FF))),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCpTabsRow() {
+    return SizedBox(
+      height: 20,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: _cpWallet.tabCount,
+        separatorBuilder: (_, __) => const SizedBox(width: 6),
+        itemBuilder: (context, index) {
+          final selected = _cpSelectedTabForHeader == index;
+          return GestureDetector(
+            onTap: () => setState(() => _cpSelectedTabForHeader = index),
+            child: Container(
+              alignment: Alignment.center,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              decoration: BoxDecoration(
+                color: selected ? const Color(0xFF00F0FF).withOpacity(.18) : Colors.transparent,
+                borderRadius: BorderRadius.circular(5),
+              ),
+              child: Text('瓶${index + 1}', style: TextStyle(fontSize: 10.5, color: selected ? const Color(0xFF00F0FF) : Colors.white70, fontWeight: selected ? FontWeight.bold : FontWeight.normal)),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   Widget _buildTopHeader() {
     if (controller.isFullScreen) {
       return Container(
@@ -5306,6 +5379,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                 style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
               ),
             ),
+            _buildCpHeaderEntry(compact: true),
             GestureDetector(
               onLongPress: () => _showControlDescriptionDialog(
                 title: '着せ替え SHOP',
@@ -5392,6 +5466,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                     style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800),
                   ),
                 ),
+                _buildCpHeaderEntry(compact: false),
                 GestureDetector(
                   onLongPress: () => _showControlDescriptionDialog(
                     title: '着せ替え SHOP',
@@ -5455,6 +5530,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                     if (!await _handleSelectionDeleteOnScreenSwitch()) {
                       return;
                     }
+                    if (_showCpScreen) setState(() => _showCpScreen = false);
                     if (mode == PlayMode.concert) {
                       await controller.setPlayMode(PlayMode.concert);
                       unawaited(controller.refreshRemoteConcertList());
@@ -5521,7 +5597,10 @@ class _MuseumHomePageState extends State<MuseumHomePage>
               },
             ),
           ),
-          SizedBox(
+          if (_showCpScreen)
+            _buildCpTabsRow()
+          else
+            SizedBox(
             height: 20,
             child: Row(
               children: [
@@ -5615,7 +5694,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
   }
 
   Widget _buildSubControlBar() {
-    if (controller.currentMode == PlayMode.concert) {
+    if (_showCpScreen || controller.currentMode == PlayMode.concert) {
       return const SizedBox.shrink();
     }
     final isSelDel = controller.isSelectionDeleteMode;
@@ -6524,6 +6603,9 @@ class _MuseumHomePageState extends State<MuseumHomePage>
   }
 
   Widget _buildMainContent() {
+    if (_showCpScreen) {
+      return CpJarScreen(wallet: _cpWallet, selectedTab: _cpSelectedTabForHeader);
+    }
     if (controller.currentMode == PlayMode.concert) {
       return _buildConcertModeContent();
     }

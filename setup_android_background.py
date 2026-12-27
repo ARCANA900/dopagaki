@@ -53,6 +53,15 @@ service_block = """
 """
 if "com.ryanheise.audioservice.AudioService" not in text:
     text = text.replace("</application>", service_block + "\n    </application>", 1)
+
+# Google Mobile Ads: Google の公式テスト用 Android App ID。
+# 公開時は Google AdMob で発行した本番 App ID に置き換える。
+ads_meta = """        <meta-data
+            android:name="com.google.android.gms.ads.APPLICATION_ID"
+            android:value="ca-app-pub-3940256099942544~3347511713" />
+"""
+if "com.google.android.gms.ads.APPLICATION_ID" not in text:
+    text = text.replace("</application>", ads_meta + "    </application>", 1)
 manifest.write_text(text, encoding="utf-8")
 
 gradle_candidates = [

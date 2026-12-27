@@ -2352,7 +2352,7 @@ class MuseumController extends ChangeNotifier {
     await _saveState();
   }
 
-  Future<void> addLabelWithCpPurchase({required String name}) async {
+  Future<void> addLabelWithKpPurchase({required String name}) async {
     final trimmed = name.trim();
     if (trimmed.isEmpty) return;
     final isDj = _currentMode == PlayMode.dj;

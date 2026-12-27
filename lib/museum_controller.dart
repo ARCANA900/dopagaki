@@ -2352,6 +2352,43 @@ class MuseumController extends ChangeNotifier {
     await _saveState();
   }
 
+  Future<void> addLabelWithCpPurchase({required String name}) async {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) return;
+    final isDj = _currentMode == PlayMode.dj;
+    final isMyVoice = _currentMode == PlayMode.myVoice;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final prefix = isMyVoice ? 'my_voice_label' : (isDj ? 'dj_label' : 'label');
+    final newLabel = LabelModel(
+      id: '${prefix}_${now}_${_rng.nextInt(9999)}',
+      name: trimmed,
+      maxButtons: 0,
+      gridColumns: 3,
+    );
+    if (isMyVoice) {
+      _myVoiceLabels.add(newLabel);
+      _activeMyVoiceLabelId = newLabel.id;
+    } else if (isDj) {
+      _djLabels.add(newLabel);
+      _activeDjLabelId = newLabel.id;
+    } else {
+      _standardLabels.add(newLabel);
+      _activeStandardLabelId = newLabel.id;
+    }
+    _sequentialCursor = 0;
+    await stopAllPlayback();
+    notifyListeners();
+    await _saveState();
+  }
+
+  Future<void> purchaseExtraButtonSlots(int count) async {
+    if (_currentMode == PlayMode.concert || count <= 0) return;
+    final lbl = currentLabel;
+    lbl.maxButtons = min<int>(maxButtonsPerLabel, lbl.maxButtons + count);
+    notifyListeners();
+    await _saveState();
+  }
+
   Future<void> addLabelWithOption({
     required String name,
     required bool fullCapacityPurchase,

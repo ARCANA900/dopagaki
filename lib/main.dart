@@ -2452,6 +2452,9 @@ class _MuseumHomePageState extends State<MuseumHomePage>
   final CpWallet _cpWallet = CpWallet();
   bool _showCpScreen = false;
   int _cpSelectedTabForHeader = 0;
+  late final AnimationController _cpSpendRainController;
+  int _cpSpendRainCount = 0;
+  int _cpSpendRainStartBalance = 0;
 
   @override
   void initState() {
@@ -2467,6 +2470,8 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       vsync: this,
       duration: const Duration(milliseconds: 220),
     );
+    _cpSpendRainController = AnimationController(vsync: this, duration: const Duration(milliseconds: 1300))
+      ..addStatusListener((status) { if (status == AnimationStatus.completed && mounted) setState(() => _cpSpendRainCount = 0); });
     controller.addListener(_onControllerUpdated);
     _cpWallet.addListener(_onCpWalletUpdated);
     unawaited(_initializeCpServices());
@@ -2488,6 +2493,12 @@ class _MuseumHomePageState extends State<MuseumHomePage>
   }
 
   void _onCpWalletUpdated() {
+    if (_cpWallet.lastDelta < 0) {
+      _cpSpendRainCount = -_cpWallet.lastDelta;
+      _cpSpendRainStartBalance = _cpWallet.lastChangeStartBalance;
+      _cpSpendRainController.forward(from: 0);
+      _cpWallet.lastDelta = 0;
+    }
     if (_cpSelectedTabForHeader >= _cpWallet.tabCount) {
       _cpSelectedTabForHeader = _cpWallet.tabCount - 1;
     }
@@ -2608,6 +2619,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     }
     _shakeController.dispose();
     _glitchController.dispose();
+    _cpSpendRainController.dispose();
     super.dispose();
   }
 
@@ -3117,46 +3129,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
   }
 
   Future<void> _showAdOrPurchaseButtonsDialog() async {
-    await showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (ctx) => PopScope(
-        canPop: false,
-        child: AlertDialog(
-          backgroundColor: const Color(0xFF151522),
-          title: Text(_tx('手元のボタン枠が足りません')),
-          content: Text(_tx('30秒広告を見るとボタン枠が2個追加されます。\n購入するとこのタブが上限20個まで拡張されます。'),
-            style: TextStyle(fontSize: 13.5, height: 1.5),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: Text(_tx('閉じる')),
-            ),
-            OutlinedButton(
-              onPressed: () async {
-                Navigator.pop(ctx);
-                await _runSimulated30SecAdDialog(
-                  onCompleted: () => controller.grantExtraButtonsForCurrentTab(
-                    fullPurchase: false,
-                  ),
-                );
-              },
-              child: Text(_tx('30秒広告（+2個）')),
-            ),
-            FilledButton(
-              onPressed: () async {
-                Navigator.pop(ctx);
-                await controller.grantExtraButtonsForCurrentTab(
-                  fullPurchase: true,
-                );
-              },
-              child: Text(_tx('購入（満20個）')),
-            ),
-          ],
-        ),
-      ),
-    );
+    await _showCpButtonSlotPurchaseDialog();
   }
 
   Future<void> _runSimulated30SecAdDialog({
@@ -3203,60 +3176,70 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       return;
     }
     final nameCtrl = TextEditingController();
+    int tabQuantity = 1;
+    int extraSlots = 0;
     final isDj = controller.currentMode == PlayMode.dj;
     final isMyVoice = controller.currentMode == PlayMode.myVoice;
-    await showDialog<void>(
+    final choice = await showDialog<({String name, int tabs, int slots})>(
       context: context,
       barrierDismissible: false,
-      builder: (ctx) => PopScope(
-        canPop: false,
-        child: AlertDialog(
-          backgroundColor: const Color(0xFF151522),
-          title: Text(
-            isMyVoice ? 'マイボイス専用タブを追加' : (isDj ? 'DJ専用タブを追加' : '新しいタブを追加'),
-          ),
-          content: TextField(
-            controller: nameCtrl,
-            autofocus: true,
-            decoration: InputDecoration(
-              hintText: isMyVoice ? '例: 自分の声A' : (isDj ? '例: 鍵盤セットA' : '例: #ねこ# や ボス戦'),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: Text(_tx('キャンセル')),
-            ),
-            OutlinedButton(
-                onPressed: () async {
-                  final text = nameCtrl.text.trim();
-                  if (text.isEmpty) return;
-                  Navigator.pop(ctx);
-                  await _runSimulated30SecAdDialog(
-                    onCompleted: () => controller.addLabelWithOption(
-                      name: text,
-                      fullCapacityPurchase: false,
-                    ),
-                  );
-                },
-                child: Text(_tx('広告で追加（4個所持）')),
-              ),
-            FilledButton(
-              onPressed: () async {
-                final text = nameCtrl.text.trim();
-                if (text.isEmpty) return;
-                Navigator.pop(ctx);
-                await controller.addLabelWithOption(
-                  name: text,
-                  fullCapacityPurchase: true,
-                );
-              },
-              child: Text(_tx('購入で追加（満20個）')),
-            ),
-          ],
-        ),
-      ),
+      builder: (ctx) => StatefulBuilder(builder: (ctx, setLocal) => AlertDialog(
+        backgroundColor: const Color(0xFF151522),
+        title: Text(isMyVoice ? 'マイボイス専用タブを追加' : (isDj ? 'DJ専用タブを追加' : '新しいタブを追加')),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(controller: nameCtrl, autofocus: true, decoration: InputDecoration(hintText: isMyVoice ? '例: 自分の声A' : (isDj ? '例: 鍵盤セットA' : '例: #ねこ# や ボス戦'))),
+          const SizedBox(height: 12),
+          Row(children: [const Expanded(child: Text('追加タブ数')), DropdownButton<int>(value: tabQuantity, items: [for (int i=1;i<=5;i++) DropdownMenuItem(value:i, child:Text('$i'))], onChanged:(v)=>setLocal(()=>tabQuantity=v??1))]),
+          Row(children: [const Expanded(child: Text('追加ボタン枠数')), DropdownButton<int>(value: extraSlots, items: [for (int i=0;i<=20;i++) DropdownMenuItem(value:i, child:Text('$i'))], onChanged:(v)=>setLocal(()=>extraSlots=v??0))]),
+          Align(alignment: Alignment.centerRight, child: Text('合計 ${tabQuantity * 10 + extraSlots * 10} CP', style: const TextStyle(color: Color(0xFFFFD66B), fontWeight: FontWeight.bold))),
+        ]),
+        actions: [
+          TextButton(onPressed:()=>Navigator.pop(ctx), child:Text(_tx('キャンセル'))),
+          FilledButton(onPressed: nameCtrl.text.trim().isEmpty ? null : ()=>Navigator.pop(ctx,(name:nameCtrl.text.trim(),tabs:tabQuantity,slots:extraSlots)), child:const Text('購入へ')),
+        ],
+      )),
     );
+    if (choice == null || !mounted) return;
+    final total = choice.tabs * 10 + choice.slots * 10;
+    final confirmed = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+      backgroundColor: const Color(0xFF151522), title: const Text('購入確認'),
+      content: Text('タブ ${choice.tabs}個：${choice.tabs * 10} CP\nボタン枠 ${choice.slots}個：${choice.slots * 10} CP\n合計：$total CP\n所持：${_cpWallet.balance} CP'),
+      actions: [TextButton(onPressed:()=>Navigator.pop(ctx,false), child:const Text('キャンセル')), FilledButton(onPressed:()=>Navigator.pop(ctx,true), child:const Text('購入'))],
+    ));
+    if (confirmed != true || !mounted) return;
+    if (_cpWallet.balance < total) { _showBriefToast('CPが不足しています。', seconds: 2); return; }
+    await _cpWallet.spend(total);
+    for (int i=0;i<choice.tabs;i++) {
+      await controller.addLabelWithCpPurchase(name: choice.tabs == 1 ? choice.name : '${choice.name}${i+1}');
+    }
+    if (choice.slots > 0) await controller.purchaseExtraButtonSlots(choice.slots);
+  }
+
+  Future<void> _showCpButtonSlotPurchaseDialog() async {
+    if (controller.currentMode == PlayMode.concert || controller.isSelectionDeleteMode) return;
+    final remaining = 20 - controller.currentLabel.maxButtons;
+    if (remaining <= 0) { _showBriefToast('このタブは最大20枠です。', seconds: 2); return; }
+    int quantity = 1;
+    final selected = await showDialog<int>(context: context, builder: (ctx) => StatefulBuilder(builder: (ctx,setLocal)=>AlertDialog(
+      backgroundColor: const Color(0xFF151522), title: const Text('ボタン枠を購入'),
+      content: Column(mainAxisSize: MainAxisSize.min, children:[
+        Text('追加できる枠：最大$remaining個'),
+        DropdownButton<int>(value:quantity, isExpanded:true, items:[for(int i=1;i<=remaining;i++) DropdownMenuItem(value:i,child:Text('$i個'))], onChanged:(v)=>setLocal(()=>quantity=v??1)),
+        Text('合計：${quantity*10} CP', style: const TextStyle(color: Color(0xFFFFD66B),fontWeight:FontWeight.bold)),
+      ]),
+      actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('キャンセル')),FilledButton(onPressed:()=>Navigator.pop(ctx,quantity),child:const Text('購入へ'))],
+    )));
+    if(selected==null || !mounted) return;
+    final total=selected*10;
+    final confirmed=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+      backgroundColor:const Color(0xFF151522),title:const Text('購入確認'),
+      content:Text('ボタン枠 $selected個\n合計 $total CP\n所持 ${_cpWallet.balance} CP'),
+      actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('キャンセル')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('購入'))],
+    ));
+    if(confirmed!=true || !mounted) return;
+    if(_cpWallet.balance<total){_showBriefToast('CPが不足しています。',seconds:2);return;}
+    await _cpWallet.spend(total);
+    await controller.purchaseExtraButtonSlots(selected);
   }
 
   Future<CostumeItemModel?> _pickOwnedCostumeDialog() async {
@@ -5247,7 +5230,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     final bgAssetPath = controller.activeBackgroundAssetPath;
 
     return AnimatedBuilder(
-      animation: Listenable.merge([_shakeController, _glitchController]),
+      animation: Listenable.merge([_shakeController, _glitchController, _cpSpendRainController]),
       builder: (context, _) {
         final shakeDx = sin(_shakeController.value * pi * 6) *
             6.0 *
@@ -5302,6 +5285,11 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                       color: const Color(0xFFFF2A85).withOpacity(glitchOpacity),
                     ),
                   ),
+                if (_cpSpendRainCount > 0)
+                  IgnorePointer(child: CustomPaint(
+                    painter: _CpSpendRainPainter(count: _cpSpendRainCount, startBalance: _cpSpendRainStartBalance, progress: _cpSpendRainController.value),
+                    child: const SizedBox.expand(),
+                  )),
               ],
             ),
           ),
@@ -6623,6 +6611,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: _onPlaceButtonPressed,
+      onLongPress: _showCpButtonSlotPurchaseDialog,
       child: Container(
         decoration: BoxDecoration(
           color: const Color(0xFFFF2A85).withOpacity(0.10),
@@ -7068,6 +7057,32 @@ class _MarqueeSingleLineTextState extends State<_MarqueeSingleLineText>
       },
     );
   }
+}
+
+class _CpSpendRainPainter extends CustomPainter {
+  final int count;
+  final int startBalance;
+  final double progress;
+  static const colors = <Color>[Color(0xFFFF304F),Color(0xFFFF7138),Color(0xFFFFB52E),Color(0xFFFFE34D),Color(0xFFB7E34B),Color(0xFF39C96B),Color(0xFF32D4C8),Color(0xFF38A7F5),Color(0xFF7359E8),Color(0xFFE66BCB)];
+  const _CpSpendRainPainter({required this.count,required this.startBalance,required this.progress});
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rng=Random(startBalance+count+741);
+    final n=count.clamp(1,2000);
+    for(var i=0;i<n;i++) {
+      final x=rng.nextDouble()*size.width;
+      final delay=rng.nextDouble()*.35;
+      final t=((progress-delay)/.65).clamp(0.0,1.0);
+      final y=-20+t*(size.height+40);
+      final w=3.0+rng.nextDouble()*4.0;
+      final h=w*1.65;
+      final paint=Paint()..color=colors[(startBalance+i)%colors.length].withOpacity(.95);
+      canvas.save(); canvas.translate(x+sin(progress*12+i)*14,y); canvas.rotate(progress*8+i*.31);
+      canvas.drawOval(Rect.fromCenter(center:Offset.zero,width:w,height:h),paint); canvas.restore();
+    }
+  }
+  @override
+  bool shouldRepaint(covariant _CpSpendRainPainter old)=>old.progress!=progress||old.count!=count||old.startBalance!=startBalance;
 }
 
 class _AlignedRangeBar extends StatefulWidget {

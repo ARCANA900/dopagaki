@@ -99,6 +99,29 @@ class CpWallet extends ChangeNotifier {
     await _iap.buyConsumable(purchaseParam: PurchaseParam(productDetails: product));
   }
 
+  Future<bool> spend(int cp) async {
+    if (cp <= 0 || balance < cp) return false;
+    final prefs = await SharedPreferences.getInstance();
+    lastChangeStartBalance = balance;
+    lastDelta = -cp;
+    balance -= cp;
+    await prefs.setInt(_balanceKey, balance);
+    lastMessage = '$cp CPを使用しました。';
+    notifyListeners();
+    return true;
+  }
+
+  Future<void> grantTestPurchase(int cp) async {
+    if (cp <= 0) return;
+    final prefs = await SharedPreferences.getInstance();
+    lastChangeStartBalance = balance;
+    lastDelta = cp;
+    balance += cp;
+    await prefs.setInt(_balanceKey, balance);
+    lastMessage = '$cp CPを仮購入しました。';
+    notifyListeners();
+  }
+
   Future<bool> grantAdReward() async {
     final prefs = await SharedPreferences.getInstance();
     await _rollDayIfNeeded(prefs);
@@ -176,6 +199,7 @@ class _CpJarScreenState extends State<CpJarScreen> with SingleTickerProviderStat
   Offset _touch = Offset.zero;
   bool _loadingAd = false;
   bool _adEarned = false;
+  String? _rewardNotice;
 
   CpWallet get wallet => widget.wallet;
 
@@ -191,8 +215,8 @@ class _CpJarScreenState extends State<CpJarScreen> with SingleTickerProviderStat
     _accelerometer = accelerometerEventStream().listen((event) {
       if (!mounted) return;
       setState(() {
-        _tiltX = (event.x / 9.8).clamp(-1.0, 1.0).toDouble();
-        _tiltY = (event.y / 9.8).clamp(-1.0, 1.0).toDouble();
+        _tiltX = (event.x / 6.0).clamp(-1.0, 1.0).toDouble();
+        _tiltY = (event.y / 6.0).clamp(-1.0, 1.0).toDouble();
       });
     }, onError: (_) {});
     unawaited(_initializeAds());
@@ -200,9 +224,19 @@ class _CpJarScreenState extends State<CpJarScreen> with SingleTickerProviderStat
 
   void _onWalletChanged() {
     if (wallet.lastDelta > 0) {
-      _rainCount = wallet.lastDelta;
+      final delta = wallet.lastDelta;
       wallet.lastDelta = 0;
-      _rain.forward(from: 0);
+      _rain.stop();
+      _rainCount = 0;
+      if (mounted) setState(() => _rewardNotice = '$delta CP獲得');
+      Future<void>.delayed(const Duration(seconds: 1), () {
+        if (!mounted) return;
+        setState(() {
+          _rewardNotice = null;
+          _rainCount = delta;
+        });
+        _rain.forward(from: 0);
+      });
     }
     if (mounted) setState(() {});
   }
@@ -261,7 +295,10 @@ class _CpJarScreenState extends State<CpJarScreen> with SingleTickerProviderStat
     ad.fullScreenContentCallback = FullScreenContentCallback(
       onAdDismissedFullScreenContent: (ad) {
         ad.dispose();
-        if (_adEarned && mounted) _showRewardNotice();
+        if (_adEarned && mounted) {
+          // 広告画面が閉じてから報酬を確定し、ログと花弁演出を開始する。
+          unawaited(wallet.grantAdReward());
+        }
         _loadRewardedAd();
       },
       onAdFailedToShowFullScreenContent: (ad, _) {
@@ -271,9 +308,6 @@ class _CpJarScreenState extends State<CpJarScreen> with SingleTickerProviderStat
     );
     await ad.show(onUserEarnedReward: (_, __) {
       _adEarned = true;
-      unawaited(wallet.grantAdReward().then((granted) {
-        if (!granted) _adEarned = false;
-      }));
     });
   }
 
@@ -282,9 +316,8 @@ class _CpJarScreenState extends State<CpJarScreen> with SingleTickerProviderStat
   }
 
   Future<void> _showPurchaseDialog() async {
-    await wallet.loadProducts();
     if (!mounted) return;
-    final selected = await showDialog<ProductDetails>(
+    final options = await showDialog<({ProductDetails? product, int cp, String price})>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('CPを購入'),
@@ -293,26 +326,25 @@ class _CpJarScreenState extends State<CpJarScreen> with SingleTickerProviderStat
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              for (final id in CpWallet.productIds)
-                _purchaseOption(context, id),
-              if (!wallet.storeAvailable || wallet.products.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.only(top: 8),
-                  child: Text('Google Playの商品情報を取得できません。', style: TextStyle(fontSize: 12)),
-                ),
+              for (final entry in const [(100, '100円', 'dopagaki_cp_100'), (210, '200円', 'dopagaki_cp_210'), (330, '300円', 'dopagaki_cp_330'), (600, '500円', 'dopagaki_cp_600')])
+                _purchaseOption(context, entry.$3, testMode: true),
+              const Padding(
+                padding: EdgeInsets.only(top: 8),
+                child: Text('テストモード：仮購入できます（実際の決済は行いません）。', style: TextStyle(fontSize: 12, color: Colors.amber)),
+              ),
             ],
           ),
         ),
         actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('閉じる'))],
       ),
     );
-    if (selected == null || !mounted) return;
-    final cp = CpWallet.productCp[selected.id] ?? 0;
+    if (options == null || !mounted) return;
+    final cp = options.cp;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('購入内容の確認'),
-        content: Text('$cp CP\n価格：${selected.price}\n\nGoogleでの返金のルールをご確認ください。'),
+        content: Text('$cp CP\n価格：${options.price}\n\nGoogleでの返金のルールをご確認ください。'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('キャンセル')),
           FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('購入')),
@@ -320,15 +352,19 @@ class _CpJarScreenState extends State<CpJarScreen> with SingleTickerProviderStat
       ),
     );
     if (confirmed == true) {
-      try {
-        await wallet.buy(selected);
-      } catch (_) {
-        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('購入を開始できませんでした。')));
+      if (options.product == null) {
+        await wallet.grantTestPurchase(cp);
+      } else {
+        try {
+          await wallet.buy(options.product!);
+        } catch (_) {
+          if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('購入を開始できませんでした。')));
+        }
       }
     }
   }
 
-  Widget _purchaseOption(BuildContext context, String id) {
+  Widget _purchaseOption(BuildContext context, String id, {required bool testMode}) {
     final cp = CpWallet.productCp[id]!;
     ProductDetails? product;
     for (final item in wallet.products) {
@@ -336,12 +372,13 @@ class _CpJarScreenState extends State<CpJarScreen> with SingleTickerProviderStat
     }
     const prices = <String, String>{'dopagaki_cp_100':'100円','dopagaki_cp_210':'200円','dopagaki_cp_330':'300円','dopagaki_cp_600':'500円'};
     final selectedProduct = product;
+    final price = selectedProduct?.price ?? prices[id]!;
     return ListTile(
       dense: true,
       title: Text('$cp CP'),
-      trailing: Text(selectedProduct?.price ?? prices[id]!),
-      enabled: selectedProduct != null,
-      onTap: selectedProduct == null ? null : () => Navigator.pop(context, selectedProduct),
+      trailing: Text(price),
+      enabled: selectedProduct != null || testMode,
+      onTap: selectedProduct == null && !testMode ? null : () => Navigator.pop(context, (product: selectedProduct, cp: cp, price: price)),
     );
   }
 
@@ -368,15 +405,24 @@ class _CpJarScreenState extends State<CpJarScreen> with SingleTickerProviderStat
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(8, 2, 8, 4),
                 child: GestureDetector(
-                  onTapDown: (details) => setState(() => _touch = details.localPosition),
+                  onTapDown: (details) => setState(() {
+                    _touch = details.localPosition;
+                    _tiltX = details.localPosition.dx < 0 ? -1 : 1;
+                    _tiltY = -1;
+                  }),
+                  onTapUp: (_) => Future<void>.delayed(const Duration(milliseconds: 450), () { if (mounted) setState(() => _touch = Offset.zero); }),
+                  onPanEnd: (_) => Future<void>.delayed(const Duration(milliseconds: 650), () { if (mounted) setState(() => _touch = Offset.zero); }),
                   onPanUpdate: (details) => setState(() {
                     _touch = details.localPosition;
-                    _tiltX = (details.delta.dx / 18).clamp(-1.0, 1.0).toDouble();
-                    _tiltY = (details.delta.dy / 18).clamp(-1.0, 1.0).toDouble();
+                    _tiltX = (details.delta.dx / 5).clamp(-1.0, 1.0).toDouble();
+                    _tiltY = (details.delta.dy / 5).clamp(-1.0, 1.0).toDouble();
                   }),
-                  child: CustomPaint(
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      CustomPaint(
                     painter: _PetalJarPainter(
-                      count: count,
+                      count: (count - _rainCount).clamp(0, 2000),
                       colors: _colors,
                       progress: _motion.value,
                       rainProgress: _rain.value,
@@ -387,6 +433,13 @@ class _CpJarScreenState extends State<CpJarScreen> with SingleTickerProviderStat
                       touch: _touch,
                     ),
                     child: const SizedBox.expand(),
+                      ),
+                      if (_rewardNotice != null)
+                        Center(child: DecoratedBox(
+                          decoration: BoxDecoration(color: const Color(0xDD10152B), borderRadius: BorderRadius.circular(18), border: Border.all(color: const Color(0xFFFFD66B), width: 1.5)),
+                          child: Padding(padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14), child: Text(_rewardNotice!, style: const TextStyle(color: Color(0xFFFFD66B), fontSize: 22, fontWeight: FontWeight.bold))),
+                        )),
+                    ],
                   ),
                 ),
               ),
@@ -448,7 +501,7 @@ class _PetalJarPainter extends CustomPainter {
     final neck = Rect.fromLTWH(size.width * .20, 0, size.width * .60, 15);
     canvas.drawRRect(RRect.fromRectAndRadius(neck, const Radius.circular(5)), Paint()..color = const Color(0x554FEAFF));
 
-    final inner = Rect.fromLTWH(size.width * .055, size.height * .035, size.width * .89, size.height * .91);
+    final inner = Rect.fromLTWH(size.width * .055, size.height * .045, size.width * .89, size.height * .86);
     final clip = Path()..addRRect(RRect.fromRectAndRadius(inner, const Radius.circular(18)));
     canvas.save();
     canvas.clipPath(clip);
@@ -459,14 +512,14 @@ class _PetalJarPainter extends CustomPainter {
       final x = rng.nextDouble();
       final y = rng.nextDouble();
       final petalY = y * fillRatio;
-      final drift = math.sin(progress * math.pi * 2 + i * .17) * .008;
-      var px = inner.left + (x + tiltX * .035 + drift).clamp(.01, .99).toDouble() * inner.width;
-      var py = inner.bottom - (petalY / .80) * (inner.height * fillRatio) + tiltY * 9 + math.cos(progress * math.pi * 2 + i * .11) * 2.5;
+      final drift = math.sin(progress * math.pi * 2.0 + i * .17) * .035 + math.sin(progress * math.pi * 5.0 + i * .071) * .018;
+      var px = inner.left + (x + tiltX * .16 + drift).clamp(.015, .985).toDouble() * inner.width;
+      var py = inner.bottom - (petalY / .80) * (inner.height * fillRatio) + tiltY * inner.height * .20 + math.cos(progress * math.pi * 2.0 + i * .11) * 9 + math.sin(progress * math.pi * 4.0 + i * .037) * 5;
       final touchDx = px - touch.dx;
       final touchDy = py - touch.dy;
       final touchDistance = math.sqrt(touchDx * touchDx + touchDy * touchDy);
-      if (touch != Offset.zero && touchDistance < 90 && touchDistance > 0.1) {
-        final push = (90 - touchDistance) * .35;
+      if (touch != Offset.zero && touchDistance < 125 && touchDistance > 0.1) {
+        final push = (125 - touchDistance) * .85;
         px += touchDx / touchDistance * push;
         py += touchDy / touchDistance * push;
       }
@@ -474,8 +527,8 @@ class _PetalJarPainter extends CustomPainter {
       final paint = Paint()..color = color.withOpacity(.92);
       canvas.save();
       canvas.translate(px, py);
-      canvas.rotate(math.sin(progress * math.pi * 2 + i) * .8 + tiltX * .6);
-      final w = math.max(2.0, size.width * .018).toDouble();
+      canvas.rotate(math.sin(progress * math.pi * 2.0 + i * .23) * 1.25 + tiltX * 1.4 + math.cos(progress * math.pi * 4.0 + i) * .35);
+      final w = math.max(3.0, size.width * .012).toDouble();
       final h = w * 1.65;
       canvas.drawOval(Rect.fromCenter(center: Offset.zero, width: w, height: h), paint);
       canvas.restore();
@@ -489,7 +542,7 @@ class _PetalJarPainter extends CustomPainter {
         final fall = (rainProgress * 1.35 - stagger).clamp(0.0, 1.0).toDouble();
         final y = inner.top - 22 + fall * (inner.height + 44);
         final color = colors[(rainStartIndex + i) % colors.length];
-        final w = math.max(2.0, size.width * .018).toDouble();
+        final w = math.max(3.0, size.width * .012).toDouble();
         final h = w * 1.65;
         final paint = Paint()..color = color.withOpacity(.95);
         canvas.save();
@@ -498,11 +551,6 @@ class _PetalJarPainter extends CustomPainter {
         canvas.drawOval(Rect.fromCenter(center: Offset.zero, width: w, height: h), paint);
         canvas.restore();
       }
-    }
-    // タッチ位置の周囲に軽い流れを作る。
-    if (touch != Offset.zero) {
-      final ripple = Paint()..color = const Color(0x66FFFFFF)..style = PaintingStyle.stroke..strokeWidth = 1.2;
-      canvas.drawCircle(touch, 10 + progress * 18, ripple);
     }
     canvas.restore();
     final shine = Paint()..color = const Color(0x44FFFFFF)..strokeWidth = 3..strokeCap = StrokeCap.round;

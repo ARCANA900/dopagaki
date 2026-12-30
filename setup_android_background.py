@@ -4,6 +4,9 @@ import re
 manifest = Path("android/app/src/main/AndroidManifest.xml")
 text = manifest.read_text(encoding="utf-8")
 
+if 'android:usesCleartextTraffic=' not in text:
+    text = text.replace('<application', '<application android:usesCleartextTraffic="true"', 1)
+
 if "xmlns:tools=" not in text:
     text = text.replace(
         '<manifest xmlns:android="http://schemas.android.com/apk/res/android"',

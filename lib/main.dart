@@ -11,6 +11,7 @@ import 'package:video_player/video_player.dart';
 import 'background_audio_service.dart';
 import 'museum_controller.dart';
 import 'voice_effects.dart';
+import 'character_3d_trial_screen.dart';
 
 String localizeUiText(AppLanguage language, String japanese) {
   const translations = <String, Map<AppLanguage, String>>{
@@ -267,72 +268,6 @@ void showCenterFrontNotice(
       entry.remove();
     }
   });
-}
-
-class Cp3DAddPreviewScreen extends StatelessWidget {
-  const Cp3DAddPreviewScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFF10101B),
-      appBar: AppBar(
-        title: const Text('CPを追加'),
-        backgroundColor: const Color(0xFF191929),
-        foregroundColor: Colors.white,
-      ),
-      body: SafeArea(
-        child: Column(
-          children: [
-            Expanded(
-              child: Center(
-                child: Container(
-                  margin: const EdgeInsets.all(20),
-                  width: double.infinity,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF1D1D30),
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: const Color(0xFF7650B8), width: 1.5),
-                  ),
-                  child: const Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.view_in_ar, size: 88, color: Color(0xFFB99AFF)),
-                      SizedBox(height: 18),
-                      Text(
-                        '3Dキャラクター追加画面',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      SizedBox(height: 8),
-                      Text(
-                        'ここに画像からの3D生成・モデル確認機能を追加予定',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(color: Colors.white70, fontSize: 13),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-              child: SizedBox(
-                width: double.infinity,
-                child: OutlinedButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  child: const Text('戻る'),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 }
 
 class GuideRuleItem {
@@ -5458,6 +5393,23 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                     style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800),
                   ),
                 ),
+                TextButton.icon(
+                  onPressed: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const Character3DTrialScreen(),
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.view_in_ar, size: 15),
+                  label: const Text('3D試作', style: TextStyle(fontSize: 10)),
+                  style: TextButton.styleFrom(
+                    foregroundColor: const Color(0xFF00F0FF),
+                    padding: const EdgeInsets.symmetric(horizontal: 5),
+                    minimumSize: const Size(0, 24),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                ),
                 GestureDetector(
                   onLongPress: () => _showControlDescriptionDialog(
                     title: '着せ替え SHOP',
@@ -5505,31 +5457,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                   ),
                 ),
               ],
-            ),
-          ),
-          SizedBox(
-            height: 34,
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: ElevatedButton.icon(
-                onPressed: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => const Cp3DAddPreviewScreen(),
-                    ),
-                  );
-                },
-                icon: const Icon(Icons.add_3d_rotation, size: 17),
-                label: const Text('CPを追加'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF7650B8),
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                ),
-              ),
             ),
           ),
           SizedBox(

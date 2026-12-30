@@ -11,7 +11,7 @@ import 'package:video_player/video_player.dart';
 import 'background_audio_service.dart';
 import 'museum_controller.dart';
 import 'voice_effects.dart';
-import 'character_3d_screen.dart';
+import 'figure_3d_screen.dart';
 
 String localizeUiText(AppLanguage language, String japanese) {
   const translations = <String, Map<AppLanguage, String>>{
@@ -5451,22 +5451,30 @@ class _MuseumHomePageState extends State<MuseumHomePage>
               itemBuilder: (_, idx) {
                 if (idx == PlayMode.values.length) {
                   return GestureDetector(
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(builder: (_) => const Character3DScreen()),
-                    ),
+                    onTap: () async {
+                      if (!await _handleSelectionDeleteOnScreenSwitch()) return;
+                      if (!mounted) return;
+                      await Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const Figure3DScreen(),
+                        ),
+                      );
+                    },
                     child: Container(
                       width: 96,
+                      clipBehavior: Clip.antiAlias,
                       decoration: BoxDecoration(
-                        color: const Color(0xFF24243A),
+                        color: const Color(0xFF1E1E2E),
                         borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: const Color(0xFF00F0FF), width: 1.5),
+                        border: Border.all(color: const Color(0xFF00E5FF), width: 1.5),
                       ),
                       child: const Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Icon(Icons.view_in_ar, color: Color(0xFF00F0FF), size: 24),
-                          SizedBox(height: 4),
-                          Text('CPを追加', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600)),
+                          Icon(Icons.view_in_ar, color: Color(0xFF00E5FF), size: 25),
+                          SizedBox(height: 3),
+                          Text('3Dフィギュア', textAlign: TextAlign.center,
+                              style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold, color: Colors.white)),
                         ],
                       ),
                     ),

@@ -11,7 +11,7 @@ import 'package:video_player/video_player.dart';
 import 'background_audio_service.dart';
 import 'museum_controller.dart';
 import 'voice_effects.dart';
-import 'character_3d_trial_screen.dart';
+import 'character_3d_screen.dart';
 
 String localizeUiText(AppLanguage language, String japanese) {
   const translations = <String, Map<AppLanguage, String>>{
@@ -5393,23 +5393,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                     style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800),
                   ),
                 ),
-                TextButton.icon(
-                  onPressed: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => const Character3DTrialScreen(),
-                      ),
-                    );
-                  },
-                  icon: const Icon(Icons.view_in_ar, size: 15),
-                  label: const Text('3D試作', style: TextStyle(fontSize: 10)),
-                  style: TextButton.styleFrom(
-                    foregroundColor: const Color(0xFF00F0FF),
-                    padding: const EdgeInsets.symmetric(horizontal: 5),
-                    minimumSize: const Size(0, 24),
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  ),
-                ),
                 GestureDetector(
                   onLongPress: () => _showControlDescriptionDialog(
                     title: '着せ替え SHOP',
@@ -5463,9 +5446,32 @@ class _MuseumHomePageState extends State<MuseumHomePage>
             height: 52,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
-              itemCount: PlayMode.values.length,
+              itemCount: PlayMode.values.length + 1,
               separatorBuilder: (_, __) => const SizedBox(width: 6),
               itemBuilder: (_, idx) {
+                if (idx == PlayMode.values.length) {
+                  return GestureDetector(
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(builder: (_) => const Character3DScreen()),
+                    ),
+                    child: Container(
+                      width: 96,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF24243A),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: const Color(0xFF00F0FF), width: 1.5),
+                      ),
+                      child: const Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(Icons.view_in_ar, color: Color(0xFF00F0FF), size: 24),
+                          SizedBox(height: 4),
+                          Text('CPを追加', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600)),
+                        ],
+                      ),
+                    ),
+                  );
+                }
                 final mode = PlayMode.values[idx];
                 final selected = controller.currentMode == mode;
                 return GestureDetector(

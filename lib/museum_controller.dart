@@ -926,15 +926,7 @@ class MuseumController extends ChangeNotifier {
         result.add((animalId: pack.concertId, label: pack.tabName));
       }
     }
-    return result;
-  }
-
-  // 着せ替え画面専用のタブ一覧。SHOPの個別コンサートタブとは分離し、
-  // 購入済みコンサート衣装をまとめた「コンサート」タブだけを追加する。
-  List<({String animalId, String label})> get costumeAnimalTabs {
-    final result = shopAnimalTabs.toList();
-    if (_purchasedConcertCostumes.isNotEmpty &&
-        !result.any((tab) => tab.animalId == 'concert_purchased')) {
+    if (_purchasedConcertCostumes.isNotEmpty && seen.add('concert_purchased')) {
       result.add((animalId: 'concert_purchased', label: 'コンサート'));
     }
     return result;
@@ -1461,7 +1453,7 @@ class MuseumController extends ChangeNotifier {
         for (final p in packsRaw) {
           _concertPacks[p.concertId] = p;
           // 旧バージョンで保存済みのコンサートにも、展開済みZIP内の
-          // concert_stage_01～10.mp4を読み直して既定映像として登録する。
+          // concert_stage01～10.mp4を読み直して既定映像として登録する。
           if (p.isCompleted && p.stageVideoAssets.isEmpty) {
             try {
               final extractedDir = await _concertExtractDir(p.concertId);
@@ -1470,7 +1462,7 @@ class MuseumController extends ChangeNotifier {
                     .listSync(recursive: true)
                     .whereType<File>()
                     .where((file) => RegExp(
-                          r'^concert_stage_\d+\.mp4$',
+                          r'^concert_stage\d+\.mp4$',
                           caseSensitive: false,
                         ).hasMatch(file.uri.pathSegments.last))
                     .map((file) => file.path)
@@ -1923,7 +1915,7 @@ class MuseumController extends ChangeNotifier {
           mainImagePng = path;
         } else if (RegExp(r'^concert_stage\d+\.gif$', caseSensitive: false).hasMatch(base)) {
           stageGifs.add(path);
-        } else if (RegExp(r'^concert_stage_\d+\.mp4$', caseSensitive: false).hasMatch(base)) {
+        } else if (RegExp(r'^concert_stage\d+\.mp4$', caseSensitive: false).hasMatch(base)) {
           stageVideos.add(path);
         } else if (base == 'concert_normal.png' || base == 'concert_normal.jpg') {
           btnNormal = path;
@@ -2348,43 +2340,6 @@ class MuseumController extends ChangeNotifier {
     } else {
       lbl.maxButtons = min<int>(maxButtonsPerLabel, lbl.maxButtons + 2);
     }
-    notifyListeners();
-    await _saveState();
-  }
-
-  Future<void> addLabelWithKpPurchase({required String name}) async {
-    final trimmed = name.trim();
-    if (trimmed.isEmpty) return;
-    final isDj = _currentMode == PlayMode.dj;
-    final isMyVoice = _currentMode == PlayMode.myVoice;
-    final now = DateTime.now().millisecondsSinceEpoch;
-    final prefix = isMyVoice ? 'my_voice_label' : (isDj ? 'dj_label' : 'label');
-    final newLabel = LabelModel(
-      id: '${prefix}_${now}_${_rng.nextInt(9999)}',
-      name: trimmed,
-      maxButtons: 0,
-      gridColumns: 3,
-    );
-    if (isMyVoice) {
-      _myVoiceLabels.add(newLabel);
-      _activeMyVoiceLabelId = newLabel.id;
-    } else if (isDj) {
-      _djLabels.add(newLabel);
-      _activeDjLabelId = newLabel.id;
-    } else {
-      _standardLabels.add(newLabel);
-      _activeStandardLabelId = newLabel.id;
-    }
-    _sequentialCursor = 0;
-    await stopAllPlayback();
-    notifyListeners();
-    await _saveState();
-  }
-
-  Future<void> purchaseExtraButtonSlots(int count) async {
-    if (_currentMode == PlayMode.concert || count <= 0) return;
-    final lbl = currentLabel;
-    lbl.maxButtons = min<int>(maxButtonsPerLabel, lbl.maxButtons + count);
     notifyListeners();
     await _saveState();
   }

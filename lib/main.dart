@@ -11,8 +11,6 @@ import 'package:video_player/video_player.dart';
 import 'background_audio_service.dart';
 import 'museum_controller.dart';
 import 'voice_effects.dart';
-import 'kp_wallet.dart';
-import 'package:google_mobile_ads/google_mobile_ads.dart';
 
 String localizeUiText(AppLanguage language, String japanese) {
   const translations = <String, Map<AppLanguage, String>>{
@@ -167,7 +165,7 @@ String localizeUiText(AppLanguage language, String japanese) {
       'DJモード': {AppLanguage.en: 'DJ Mode', AppLanguage.zhHans: 'DJ模式', AppLanguage.zhHant: 'DJ模式'},
       'マイボイス': {AppLanguage.en: 'My Voice', AppLanguage.zhHans: '我的声音', AppLanguage.zhHant: '我的聲音'},
       'コンサート': {AppLanguage.en: 'Concert', AppLanguage.zhHans: '演唱会', AppLanguage.zhHant: '演唱會'},
-      '枚（コンサートは入場後1時間で期限が切れます）': {AppLanguage.en: ' (concert access expires 1 hour after entry)', AppLanguage.zhHans: '张（入场后1小时演唱会入场期限届满）', AppLanguage.zhHant: '張（入場後1小時演唱會入場期限屆滿）'},
+      '枚（コンサートは入場後72時間で期限が切れます）': {AppLanguage.en: ' (concert access expires 72 hours after entry)', AppLanguage.zhHans: '张（入场后72小时演唱会入场期限届满）', AppLanguage.zhHant: '張（入場後72小時演唱會入場期限屆滿）'},
       '録音': {AppLanguage.en: 'Record', AppLanguage.zhHans: '录音', AppLanguage.zhHant: '錄音'},
       '音声': {AppLanguage.en: 'Audio', AppLanguage.zhHans: '音频', AppLanguage.zhHant: '音訊'},
       '加工音': {AppLanguage.en: 'Processed Audio', AppLanguage.zhHans: '处理音频', AppLanguage.zhHant: '處理音訊'},
@@ -2449,13 +2447,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
   int _lastSeenGlitchNonce = 0;
   VideoPlayerController? _concertVideoController;
   String? _concertVideoSourcePath;
-  final KpWallet _kpWallet = KpWallet();
-  bool _showKpScreen = false;
-  int _kpSelectedTabForHeader = 0;
-  late final AnimationController _kpSpendCottonController;
-  int _kpSpendCottonCount = 0;
-  int _kpSpendCottonStartBalance = 0;
-  int _kpSpendCottonColorIndex = 0;
 
   @override
   void initState() {
@@ -2471,11 +2462,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       vsync: this,
       duration: const Duration(milliseconds: 220),
     );
-    _kpSpendCottonController = AnimationController(vsync: this, duration: const Duration(milliseconds: 1300))
-      ..addStatusListener((status) { if (status == AnimationStatus.completed && mounted) setState(() => _kpSpendCottonCount = 0); });
     controller.addListener(_onControllerUpdated);
-    _kpWallet.addListener(_onKpWalletUpdated);
-    unawaited(_initializeKpServices());
     if (_ownsController) {
       controller.init();
     } else if (mounted) {
@@ -2483,37 +2470,8 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     }
   }
 
-
-  Future<void> _initializeKpServices() async {
-    try {
-      await MobileAds.instance.initialize();
-    } catch (_) {}
-    try {
-      await _kpWallet.init();
-    } catch (_) {}
-  }
-
-  void _onKpWalletUpdated() {
-    if (_kpWallet.lastDelta < 0) {
-      _kpSpendCottonCount = -_kpWallet.lastDelta;
-      _kpSpendCottonStartBalance = _kpWallet.lastChangeStartBalance;
-      _kpSpendCottonColorIndex = _kpWallet.lastChangeColorIndex;
-      _kpSpendCottonController.forward(from: 0);
-      _kpWallet.lastDelta = 0;
-    }
-    if (_kpWallet.tabCount > 0 && _kpSelectedTabForHeader >= _kpWallet.tabCount) {
-      _kpSelectedTabForHeader = _kpWallet.tabCount - 1;
-    }
-    _kpWallet.selectedTabIndex = _kpSelectedTabForHeader;
-    if (mounted) setState(() {});
-  }
-
-  void _openKpScreen() {
-    setState(() => _showKpScreen = true);
-  }
-
   Future<void> _playConcertVideoForButton() async {
-    // ボタン専用MP4がなければ、concert_stage_01～10.mp4を既定映像として使う。
+    // ボタン専用MP4がなければ、concert_stage01～10.mp4を既定映像として使う。
     final path = controller.activeConcertVideoPath ??
         controller.activeConcertStageVideoPath;
     // 同じ動画の初期化中も二重生成しない。
@@ -2612,8 +2570,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     WidgetsBinding.instance.removeObserver(this);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     controller.removeListener(_onControllerUpdated);
-    _kpWallet.removeListener(_onKpWalletUpdated);
-    _kpWallet.dispose();
     final concertVideo = _concertVideoController;
     _concertVideoController = null;
     if (concertVideo != null) unawaited(concertVideo.dispose());
@@ -2622,7 +2578,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     }
     _shakeController.dispose();
     _glitchController.dispose();
-    _kpSpendCottonController.dispose();
     super.dispose();
   }
 
@@ -3132,7 +3087,46 @@ class _MuseumHomePageState extends State<MuseumHomePage>
   }
 
   Future<void> _showAdOrPurchaseButtonsDialog() async {
-    await _showKpButtonSlotPurchaseDialog();
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => PopScope(
+        canPop: false,
+        child: AlertDialog(
+          backgroundColor: const Color(0xFF151522),
+          title: Text(_tx('手元のボタン枠が足りません')),
+          content: Text(_tx('30秒広告を見るとボタン枠が2個追加されます。\n購入するとこのタブが上限20個まで拡張されます。'),
+            style: TextStyle(fontSize: 13.5, height: 1.5),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(_tx('閉じる')),
+            ),
+            OutlinedButton(
+              onPressed: () async {
+                Navigator.pop(ctx);
+                await _runSimulated30SecAdDialog(
+                  onCompleted: () => controller.grantExtraButtonsForCurrentTab(
+                    fullPurchase: false,
+                  ),
+                );
+              },
+              child: Text(_tx('30秒広告（+2個）')),
+            ),
+            FilledButton(
+              onPressed: () async {
+                Navigator.pop(ctx);
+                await controller.grantExtraButtonsForCurrentTab(
+                  fullPurchase: true,
+                );
+              },
+              child: Text(_tx('購入（満20個）')),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _runSimulated30SecAdDialog({
@@ -3179,74 +3173,64 @@ class _MuseumHomePageState extends State<MuseumHomePage>
       return;
     }
     final nameCtrl = TextEditingController();
-    int tabQuantity = 1;
-    int extraSlots = 0;
     final isDj = controller.currentMode == PlayMode.dj;
     final isMyVoice = controller.currentMode == PlayMode.myVoice;
-    final choice = await showDialog<({String name, int tabs, int slots})>(
+    await showDialog<void>(
       context: context,
       barrierDismissible: false,
-      builder: (ctx) => StatefulBuilder(builder: (ctx, setLocal) => AlertDialog(
-        backgroundColor: const Color(0xFF151522),
-        title: Text(isMyVoice ? 'マイボイス専用タブを追加' : (isDj ? 'DJ専用タブを追加' : '新しいタブを追加')),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
-          TextField(controller: nameCtrl, autofocus: true, decoration: InputDecoration(hintText: isMyVoice ? '例: 自分の声A' : (isDj ? '例: 鍵盤セットA' : '例: #ねこ# や ボス戦'))),
-          const SizedBox(height: 12),
-          Row(children: [const Expanded(child: Text('追加タブ数')), DropdownButton<int>(value: tabQuantity, items: [for (int i=1;i<=5;i++) DropdownMenuItem(value:i, child:Text('$i'))], onChanged:(v)=>setLocal(()=>tabQuantity=v??1))]),
-          Row(children: [const Expanded(child: Text('追加ボタン枠数')), DropdownButton<int>(value: extraSlots, items: [for (int i=0;i<=20;i++) DropdownMenuItem(value:i, child:Text('$i'))], onChanged:(v)=>setLocal(()=>extraSlots=v??0))]),
-          Align(alignment: Alignment.centerRight, child: Text('合計 ${tabQuantity * 10 + extraSlots * 10} KP', style: const TextStyle(color: Color(0xFFFFD66B), fontWeight: FontWeight.bold))),
-        ]),
-        actions: [
-          TextButton(onPressed:()=>Navigator.pop(ctx), child:Text(_tx('キャンセル'))),
-          FilledButton(onPressed: nameCtrl.text.trim().isEmpty ? null : ()=>Navigator.pop(ctx,(name:nameCtrl.text.trim(),tabs:tabQuantity,slots:extraSlots)), child:const Text('購入へ')),
-        ],
-      )),
+      builder: (ctx) => PopScope(
+        canPop: false,
+        child: AlertDialog(
+          backgroundColor: const Color(0xFF151522),
+          title: Text(
+            isMyVoice ? 'マイボイス専用タブを追加' : (isDj ? 'DJ専用タブを追加' : '新しいタブを追加'),
+          ),
+          content: TextField(
+            controller: nameCtrl,
+            autofocus: true,
+            decoration: InputDecoration(
+              hintText: isMyVoice ? '例: 自分の声A' : (isDj ? '例: 鍵盤セットA' : '例: #ねこ# や ボス戦'),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(_tx('キャンセル')),
+            ),
+            OutlinedButton(
+                onPressed: () async {
+                  final text = nameCtrl.text.trim();
+                  if (text.isEmpty) return;
+                  Navigator.pop(ctx);
+                  await _runSimulated30SecAdDialog(
+                    onCompleted: () => controller.addLabelWithOption(
+                      name: text,
+                      fullCapacityPurchase: false,
+                    ),
+                  );
+                },
+                child: Text(_tx('広告で追加（4個所持）')),
+              ),
+            FilledButton(
+              onPressed: () async {
+                final text = nameCtrl.text.trim();
+                if (text.isEmpty) return;
+                Navigator.pop(ctx);
+                await controller.addLabelWithOption(
+                  name: text,
+                  fullCapacityPurchase: true,
+                );
+              },
+              child: Text(_tx('購入で追加（満20個）')),
+            ),
+          ],
+        ),
+      ),
     );
-    if (choice == null || !mounted) return;
-    final total = choice.tabs * 10 + choice.slots * 10;
-    final confirmed = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
-      backgroundColor: const Color(0xFF151522), title: const Text('購入確認'),
-      content: Text('タブ ${choice.tabs}個：${choice.tabs * 10} KP\nボタン枠 ${choice.slots}個：${choice.slots * 10} KP\n合計：$total KP\n所持：${_kpWallet.balance} KP'),
-      actions: [TextButton(onPressed:()=>Navigator.pop(ctx,false), child:const Text('キャンセル')), FilledButton(onPressed:()=>Navigator.pop(ctx,true), child:const Text('購入'))],
-    ));
-    if (confirmed != true || !mounted) return;
-    if (_kpWallet.balance < total) { _showBriefToast('KPが不足しています。', seconds: 2); return; }
-    await _kpWallet.spend(total);
-    for (int i=0;i<choice.tabs;i++) {
-      await controller.addLabelWithKpPurchase(name: choice.tabs == 1 ? choice.name : '${choice.name}${i+1}');
-    }
-    if (choice.slots > 0) await controller.purchaseExtraButtonSlots(choice.slots);
-  }
-
-  Future<void> _showKpButtonSlotPurchaseDialog() async {
-    if (controller.currentMode == PlayMode.concert || controller.isSelectionDeleteMode) return;
-    final remaining = 20 - controller.currentLabel.maxButtons;
-    if (remaining <= 0) { _showBriefToast('このタブは最大20枠です。', seconds: 2); return; }
-    int quantity = 1;
-    final selected = await showDialog<int>(context: context, builder: (ctx) => StatefulBuilder(builder: (ctx,setLocal)=>AlertDialog(
-      backgroundColor: const Color(0xFF151522), title: const Text('ボタン枠を購入'),
-      content: Column(mainAxisSize: MainAxisSize.min, children:[
-        Text('追加できる枠：最大$remaining個'),
-        DropdownButton<int>(value:quantity, isExpanded:true, items:[for(int i=1;i<=remaining;i++) DropdownMenuItem(value:i,child:Text('$i個'))], onChanged:(v)=>setLocal(()=>quantity=v??1)),
-        Text('合計：${quantity*10} KP', style: const TextStyle(color: Color(0xFFFFD66B),fontWeight:FontWeight.bold)),
-      ]),
-      actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('キャンセル')),FilledButton(onPressed:()=>Navigator.pop(ctx,quantity),child:const Text('購入へ'))],
-    )));
-    if(selected==null || !mounted) return;
-    final total=selected*10;
-    final confirmed=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
-      backgroundColor:const Color(0xFF151522),title:const Text('購入確認'),
-      content:Text('ボタン枠 $selected個\n合計 $total KP\n所持 ${_kpWallet.balance} KP'),
-      actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('キャンセル')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('購入'))],
-    ));
-    if(confirmed!=true || !mounted) return;
-    if(_kpWallet.balance<total){_showBriefToast('KPが不足しています。',seconds:2);return;}
-    await _kpWallet.spend(total);
-    await controller.purchaseExtraButtonSlots(selected);
   }
 
   Future<CostumeItemModel?> _pickOwnedCostumeDialog() async {
-    final availableAnimalTabs = controller.costumeAnimalTabs;
+    final availableAnimalTabs = controller.shopAnimalTabs;
     final animalTabs = [
       ...availableAnimalTabs.where((tab) => tab.animalId == 'cat'),
       (animalId: 'my_voice', label: 'マイボイス'),
@@ -5233,7 +5217,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     final bgAssetPath = controller.activeBackgroundAssetPath;
 
     return AnimatedBuilder(
-      animation: Listenable.merge([_shakeController, _glitchController, _kpSpendCottonController]),
+      animation: Listenable.merge([_shakeController, _glitchController]),
       builder: (context, _) {
         final shakeDx = sin(_shakeController.value * pi * 6) *
             6.0 *
@@ -5288,116 +5272,11 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                       color: const Color(0xFFFF2A85).withOpacity(glitchOpacity),
                     ),
                   ),
-                if (_kpSpendCottonCount > 0)
-                  IgnorePointer(child: CustomPaint(
-                    painter: _KpCottonSpendPainter(count: _kpSpendCottonCount, startBalance: _kpSpendCottonStartBalance, colorIndex: _kpSpendCottonColorIndex, progress: _kpSpendCottonController.value),
-                    child: const SizedBox.expand(),
-                  )),
               ],
             ),
           ),
         );
       },
-    );
-  }
-
-  Widget _buildKpHeaderEntry({required bool compact}) {
-    return InkWell(
-      onTap: _openKpScreen,
-      borderRadius: BorderRadius.circular(6),
-      child: Padding(
-        padding: EdgeInsets.symmetric(horizontal: compact ? 4 : 5, vertical: 2),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text('${_kpWallet.balance} KP', style: const TextStyle(fontSize: 10, color: Color(0xFFFFD66B), fontWeight: FontWeight.bold)),
-            Text('KPを貯める', style: TextStyle(fontSize: compact ? 8 : 9, color: const Color(0xFF00F0FF))),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Future<void> _addKpCreatureTab() async {
-    if (!_kpWallet.canAddCreature) return;
-    final nameController = TextEditingController(text: 'ケサラン${_kpWallet.tabCount + 1}');
-    final name = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('新しいケサランパサラン'),
-        content: TextField(controller: nameController, autofocus: true, maxLength: 20, decoration: const InputDecoration(labelText: '名前')),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('キャンセル')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, nameController.text), child: const Text('追加')),
-        ],
-      ),
-    );
-    nameController.dispose();
-    if (name == null || !mounted || name.trim().isEmpty) return;
-    final addedIndex = _kpWallet.addCreature(name);
-    if (addedIndex >= 0) {
-      setState(() => _kpSelectedTabForHeader = addedIndex);
-      _kpWallet.selectTab(addedIndex);
-    }
-  }
-
-  Future<void> _renameKpCreatureTab(int index) async {
-    if (index < 0 || index >= _kpWallet.tabCount) return;
-    final nameController = TextEditingController(text: _kpWallet.creatures[index].name);
-    final name = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('ケサランパサランの名前'),
-        content: TextField(controller: nameController, autofocus: true, maxLength: 20, decoration: const InputDecoration(labelText: '名前')),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('キャンセル')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, nameController.text), child: const Text('保存')),
-        ],
-      ),
-    );
-    nameController.dispose();
-    if (name != null && mounted && name.trim().isNotEmpty) await _kpWallet.renameCreature(index, name);
-  }
-
-  Widget _buildKpTabsRow() {
-    final canAdd = _kpWallet.canAddCreature;
-    return SizedBox(
-      height: 24,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        itemCount: _kpWallet.tabCount + (canAdd ? 1 : 0),
-        separatorBuilder: (_, __) => const SizedBox(width: 6),
-        itemBuilder: (context, index) {
-          if (index >= _kpWallet.tabCount) {
-            return GestureDetector(
-              onTap: _addKpCreatureTab,
-              child: Container(
-                alignment: Alignment.center,
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                decoration: BoxDecoration(color: const Color(0x2239D6A5), borderRadius: BorderRadius.circular(5), border: Border.all(color: const Color(0x8878E5B5))),
-                child: const Icon(Icons.add, size: 15, color: Color(0xFF78E5B5)),
-              ),
-            );
-          }
-          final selected = _kpSelectedTabForHeader == index;
-          return GestureDetector(
-            onTap: () {
-              setState(() => _kpSelectedTabForHeader = index);
-              _kpWallet.selectTab(index);
-            },
-            onLongPress: () => _renameKpCreatureTab(index),
-            child: Container(
-              alignment: Alignment.center,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              decoration: BoxDecoration(
-                color: selected ? const Color(0xFF00F0FF).withOpacity(.18) : Colors.transparent,
-                borderRadius: BorderRadius.circular(5),
-              ),
-              child: Text(_kpWallet.creatures[index].name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 10.5, color: selected ? const Color(0xFF00F0FF) : Colors.white70, fontWeight: selected ? FontWeight.bold : FontWeight.normal)),
-            ),
-          );
-        },
-      ),
     );
   }
 
@@ -5427,7 +5306,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                 style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
               ),
             ),
-            _buildKpHeaderEntry(compact: true),
             GestureDetector(
               onLongPress: () => _showControlDescriptionDialog(
                 title: '着せ替え SHOP',
@@ -5514,7 +5392,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                     style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800),
                   ),
                 ),
-                _buildKpHeaderEntry(compact: false),
                 GestureDetector(
                   onLongPress: () => _showControlDescriptionDialog(
                     title: '着せ替え SHOP',
@@ -5578,7 +5455,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                     if (!await _handleSelectionDeleteOnScreenSwitch()) {
                       return;
                     }
-                    if (_showKpScreen) setState(() => _showKpScreen = false);
                     if (mode == PlayMode.concert) {
                       await controller.setPlayMode(PlayMode.concert);
                       unawaited(controller.refreshRemoteConcertList());
@@ -5645,10 +5521,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
               },
             ),
           ),
-          if (_showKpScreen)
-            _buildKpTabsRow()
-          else
-            SizedBox(
+          SizedBox(
             height: 20,
             child: Row(
               children: [
@@ -5742,7 +5615,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
   }
 
   Widget _buildSubControlBar() {
-    if (_showKpScreen || controller.currentMode == PlayMode.concert) {
+    if (controller.currentMode == PlayMode.concert) {
       return const SizedBox.shrink();
     }
     final isSelDel = controller.isSelectionDeleteMode;
@@ -5927,7 +5800,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(_tx('所持チケット: $tickets枚（コンサートは入場後1時間で期限が切れます）'),
+                          Text(_tx('所持チケット: $tickets枚（コンサートは入場後72時間で期限が切れます）'),
                             style: const TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.bold,
@@ -6173,7 +6046,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
         return;
       }
       await controller.commitConcertTickets(pack.zipFileName);
-      await controller.activateConcertSession(pack.concertId, hours: 1);
+      await controller.activateConcertSession(pack.concertId, hours: 72);
     } else {
       final reserved = await controller.reserveConcertTickets(pack.zipFileName, requiredTickets);
       if (!reserved) {
@@ -6181,7 +6054,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
         return;
       }
       await controller.commitConcertTickets(pack.zipFileName);
-      await controller.activateConcertSession(pack.concertId, hours: 1);
+      await controller.activateConcertSession(pack.concertId, hours: 72);
     }
 
     await controller.selectConcertTab(pack.concertId);
@@ -6235,8 +6108,8 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     }
     await controller.commitConcertTickets(zipFileName);
     final concertId = 'concert_${zipFileName.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_')}';
-    await controller.activateConcertSession(concertId, hours: 1);
-    if (mounted) _showBriefToast(_tx('${MuseumController.zipToConcertTitle(zipFileName)} に入場しました（1時間カウント開始）'), seconds: 2);
+    await controller.activateConcertSession(concertId, hours: 72);
+    if (mounted) _showBriefToast(_tx('${MuseumController.zipToConcertTitle(zipFileName)} に入場しました（72時間カウント開始）'), seconds: 2);
   }
 
   Future<void> _confirmAndDownloadConcertZip(String zipFileName) async {
@@ -6307,9 +6180,9 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     await controller.commitConcertTickets(zipFileName);
     final concertId =
         'concert_${zipFileName.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_')}';
-    await controller.activateConcertSession(concertId, hours: 1);
+    await controller.activateConcertSession(concertId, hours: 72);
     if (mounted) {
-      _showBriefToast(_tx('$title に入場しました（1時間カウント開始）'), seconds: 2);
+      _showBriefToast(_tx('$title に入場しました（72時間カウント開始）'), seconds: 2);
     }
   }
 
@@ -6333,7 +6206,7 @@ class _MuseumHomePageState extends State<MuseumHomePage>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(_tx('所持チケット: $tickets枚（コンサートは入場後1時間で期限が切れます）'),
+                Text(_tx('所持チケット: $tickets枚（コンサートは入場後72時間で期限が切れます）'),
                   style: const TextStyle(
                     fontSize: 13.5,
                     fontWeight: FontWeight.bold,
@@ -6522,12 +6395,12 @@ class _MuseumHomePageState extends State<MuseumHomePage>
                             _showBriefToast(_tx('チケットが足りません（必要: ${activePack.ticketCost}枚）'), seconds: 2);
                             return;
                           }
-                          await controller.activateConcertSession(activePack.concertId, hours: 1);
+                          await controller.activateConcertSession(activePack.concertId, hours: 72);
                           if (mounted) {
-                            _showBriefToast(_tx('1時間延長しました'), seconds: 2);
+                            _showBriefToast(_tx('3日間延長しました'), seconds: 2);
                           }
                         },
-                        child: Text(_tx('更新（${activePack.ticketCost}枚で1時間延長）')),
+                        child: Text(_tx('更新（${activePack.ticketCost}枚で3日延長）')),
                       ),
                     ),
                   ],
@@ -6651,9 +6524,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
   }
 
   Widget _buildMainContent() {
-    if (_showKpScreen) {
-      return KpJarScreen(wallet: _kpWallet, selectedTab: _kpSelectedTabForHeader);
-    }
     if (controller.currentMode == PlayMode.concert) {
       return _buildConcertModeContent();
     }
@@ -6671,7 +6541,6 @@ class _MuseumHomePageState extends State<MuseumHomePage>
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: _onPlaceButtonPressed,
-      onLongPress: _showKpButtonSlotPurchaseDialog,
       child: Container(
         decoration: BoxDecoration(
           color: const Color(0xFFFF2A85).withOpacity(0.10),
@@ -7117,37 +6986,6 @@ class _MarqueeSingleLineTextState extends State<_MarqueeSingleLineText>
       },
     );
   }
-}
-
-class _KpCottonSpendPainter extends CustomPainter {
-  final int count;
-  final int startBalance;
-  final int colorIndex;
-  final double progress;
-  static const colors = <Color>[Color(0xFFFF536D),Color(0xFFFF9A50),Color(0xFFFFD45C),Color(0xFFB9E66A),Color(0xFF55D69A),Color(0xFF55D8D0),Color(0xFF62B9F5),Color(0xFF8D83F4),Color(0xFFC18AEF),Color(0xFFF18BC9)];
-  const _KpCottonSpendPainter({required this.count,required this.startBalance,required this.colorIndex,required this.progress});
-  @override
-  void paint(Canvas canvas, Size size) {
-    final rng=Random(startBalance+count+741);
-    final n=count.clamp(1,36);
-    for(var i=0;i<n;i++) {
-      final x=size.width*.5+(rng.nextDouble()-.5)*size.width*.22;
-      final delay=rng.nextDouble()*.35;
-      final t=((progress-delay)/.65).clamp(0.0,1.0).toDouble();
-      final y=size.height*.56-t*(size.height*.78);
-      final drift=sin(progress*9+i*1.7)*28+(rng.nextDouble()-.5)*36;
-      final radius=3.5+rng.nextDouble()*4.5;
-      final color=colors[colorIndex%colors.length];
-      final center=Offset(x+drift,y);
-      final paint=Paint()..color=color.withOpacity((1-t*.25).clamp(0.0,1.0).toDouble());
-      canvas.drawCircle(center, radius, paint);
-      canvas.drawCircle(center.translate(-radius*.55,-radius*.2), radius*.62, paint);
-      canvas.drawCircle(center.translate(radius*.52,-radius*.25), radius*.58, paint);
-      canvas.drawCircle(center.translate(0,-radius*.55), radius*.42, Paint()..color=Colors.white.withOpacity(.55));
-    }
-  }
-  @override
-  bool shouldRepaint(covariant _KpCottonSpendPainter old)=>old.progress!=progress||old.count!=count||old.startBalance!=startBalance||old.colorIndex!=colorIndex;
 }
 
 class _AlignedRangeBar extends StatefulWidget {

@@ -29,21 +29,24 @@ jobs:
       - name: Resolve dependencies
         run: flutter pub get
 
-      - name: Align Java and Kotlin JVM targets
+      - name: Configure Java and Kotlin JVM target 17
         shell: bash
         run: |
-          printf '%s\n' \
-            'allprojects {' \
-            '    tasks.withType(org.gradle.api.tasks.compile.JavaCompile).configureEach {' \
-            '        sourceCompatibility = JavaVersion.VERSION_17' \
-            '        targetCompatibility = JavaVersion.VERSION_17' \
-            '    }' \
-            '    tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {' \
-            '        kotlinOptions { jvmTarget = "17" }' \
-            '    }' \
-            '}' > /tmp/dopagaki-jvm-target.gradle
-          export GRADLE_OPTS="${GRADLE_OPTS:-} -I /tmp/dopagaki-jvm-target.gradle"
-          echo "Java/Kotlin JVM target set to 17 via Gradle init script"
+          mkdir -p "$HOME/.gradle/init.d"
+          cat > "$HOME/.gradle/init.d/dopagaki-jvm-target.gradle" <<'GRADLE'
+          allprojects {
+              tasks.withType(org.gradle.api.tasks.compile.JavaCompile).configureEach {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+              tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
+                  kotlinOptions {
+                      jvmTarget = "17"
+                  }
+              }
+          }
+          GRADLE
+          echo "Gradle init script installed: Java/Kotlin JVM target 17"
 
       - name: Build release APK
         run: flutter build apk --release

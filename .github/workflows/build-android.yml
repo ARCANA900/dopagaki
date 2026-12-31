@@ -29,23 +29,6 @@ jobs:
       - name: Resolve dependencies
         run: flutter pub get
 
-      - name: Align Java and Kotlin JVM targets
-        shell: bash
-        run: |
-          cat >> android/build.gradle <<'GRADLE'
-
-          // Dopagaki: align Java and Kotlin bytecode targets
-          subprojects {
-              tasks.withType(org.gradle.api.tasks.compile.JavaCompile).configureEach {
-                  sourceCompatibility = JavaVersion.VERSION_17
-                  targetCompatibility = JavaVersion.VERSION_17
-              }
-              tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
-                  kotlinOptions { jvmTarget = "17" }
-              }
-          }
-          GRADLE
-
       - name: Build release APK
         run: flutter build apk --release
 

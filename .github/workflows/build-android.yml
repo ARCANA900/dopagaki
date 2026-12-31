@@ -39,13 +39,15 @@ jobs:
           fi
           cat >> "$APP_GRADLE" <<'GRADLE'
 
-          // Dopagaki: align Kotlin bytecode with Android Java target (11)
+          // Force Kotlin tasks to use the same JVM bytecode target as Java (11).
           tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
-              compilerOptions {
-                  jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11)
+              kotlinOptions {
+                  jvmTarget = "11"
               }
           }
           GRADLE
+
+E
 
       - name: Build release APK
         run: flutter build apk --release

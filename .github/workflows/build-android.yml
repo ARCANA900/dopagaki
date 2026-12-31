@@ -37,11 +37,11 @@ jobs:
           if [ -f android/build.gradle.kts ]; then
             cat >> android/build.gradle.kts <<'GRADLE'
 
-          // Dopagaki CI fix: align every Android plugin's Kotlin bytecode with Java 11.
+          // Dopagaki CI fix: align every Android plugin's Kotlin bytecode with Java 17.
           subprojects {
               tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
                   compilerOptions {
-                      jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11)
+                      jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
                   }
               }
           }
@@ -49,11 +49,11 @@ jobs:
           elif [ -f android/build.gradle ]; then
             cat >> android/build.gradle <<'GRADLE'
 
-          // Dopagaki CI fix: align every Android plugin's Kotlin bytecode with Java 11.
+          // Dopagaki CI fix: align every Android plugin's Kotlin bytecode with Java 17.
           subprojects {
               tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
                   kotlinOptions {
-                      jvmTarget = "11"
+                      jvmTarget = "17"
                   }
               }
           }

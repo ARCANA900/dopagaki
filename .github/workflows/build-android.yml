@@ -29,25 +29,39 @@ jobs:
       - name: Resolve dependencies
         run: flutter pub get
 
-      - name: Align Kotlin JVM target with Android Java target
+      - name: Align Kotlin JVM target across Android subprojects
         shell: bash
         run: |
-          APP_GRADLE="android/app/build.gradle.kts"
-          if [ ! -f "$APP_GRADLE" ]; then
-            echo "Expected Kotlin DSL file not found: $APP_GRADLE"
-            exit 1
-          fi
-          cat >> "$APP_GRADLE" <<'GRADLE'
+          set -euo pipefail
 
-          // Force Kotlin tasks to use the same JVM bytecode target as Java (11).
-          tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
-              kotlinOptions {
-                  jvmTarget = "11"
+          if [ -f android/build.gradle.kts ]; then
+            cat >> android/build.gradle.kts <<'GRADLE'
+
+          // Dopagaki CI fix: align every Android plugin's Kotlin bytecode with Java 11.
+          subprojects {
+              tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+                  compilerOptions {
+                      jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11)
+                  }
               }
           }
           GRADLE
+          elif [ -f android/build.gradle ]; then
+            cat >> android/build.gradle <<'GRADLE'
 
-E
+          // Dopagaki CI fix: align every Android plugin's Kotlin bytecode with Java 11.
+          subprojects {
+              tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
+                  kotlinOptions {
+                      jvmTarget = "11"
+                  }
+              }
+          }
+          GRADLE
+          else
+            echo "Android root Gradle build file not found." >&2
+            exit 1
+          fi
 
       - name: Build release APK
         run: flutter build apk --release

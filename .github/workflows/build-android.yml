@@ -29,7 +29,7 @@ jobs:
       - name: Resolve dependencies
         run: flutter pub get
 
-      - name: Align Kotlin JVM target across Android subprojects
+      - name: Align Java and Kotlin JVM targets across Android subprojects
         shell: bash
         run: |
           set -euo pipefail
@@ -37,8 +37,12 @@ jobs:
           if [ -f android/build.gradle.kts ]; then
             cat >> android/build.gradle.kts <<'GRADLE'
 
-          // Dopagaki CI fix: align every Android plugin's Kotlin bytecode with Java 17.
+          // Dopagaki CI fix: use JVM 17 consistently for Java and Kotlin in every Android subproject.
           subprojects {
+              tasks.withType<JavaCompile>().configureEach {
+                  sourceCompatibility = JavaVersion.VERSION_17.toString()
+                  targetCompatibility = JavaVersion.VERSION_17.toString()
+              }
               tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
                   compilerOptions {
                       jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
@@ -49,8 +53,12 @@ jobs:
           elif [ -f android/build.gradle ]; then
             cat >> android/build.gradle <<'GRADLE'
 
-          // Dopagaki CI fix: align every Android plugin's Kotlin bytecode with Java 17.
+          // Dopagaki CI fix: use JVM 17 consistently for Java and Kotlin in every Android subproject.
           subprojects {
+              tasks.withType(JavaCompile).configureEach {
+                  sourceCompatibility = JavaVersion.VERSION_17.toString()
+                  targetCompatibility = JavaVersion.VERSION_17.toString()
+              }
               tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
                   kotlinOptions {
                       jvmTarget = "17"

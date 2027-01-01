@@ -10,7 +10,7 @@ jobs:
       - name: Checkout project
         uses: actions/checkout@v4
 
-      - name: Setup Flutter (Dart 3.14 included)
+      - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
           flutter-version: "3.50.4"
@@ -29,7 +29,7 @@ jobs:
       - name: Resolve dependencies
         run: flutter pub get
 
-      - name: Force Java and Kotlin JVM target 17 for every Android module
+      - name: Align Java and Kotlin JVM targets for all Android modules
         shell: bash
         run: |
           set -euo pipefail
@@ -37,15 +37,18 @@ jobs:
           if [ -f android/build.gradle.kts ]; then
             cat >> android/build.gradle.kts <<'GRADLE'
 
-          // Configure tasks lazily; avoid afterEvaluate because projects may already be evaluated.
-          subprojects {
-              tasks.withType<org.gradle.api.tasks.compile.JavaCompile>().configureEach {
-                  sourceCompatibility = JavaVersion.VERSION_17.toString()
-                  targetCompatibility = JavaVersion.VERSION_17.toString()
-              }
-              tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
-                  compilerOptions {
-                      jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+          // Apply after every project has finished evaluation so Android plugin
+          // defaults (which can reset Java to 11) cannot override JVM 17.
+          gradle.projectsEvaluated {
+              allprojects {
+                  tasks.withType<org.gradle.api.tasks.compile.JavaCompile>().configureEach {
+                      sourceCompatibility = JavaVersion.VERSION_17.toString()
+                      targetCompatibility = JavaVersion.VERSION_17.toString()
+                  }
+                  tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+                      compilerOptions {
+                          jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+                      }
                   }
               }
           }
@@ -53,15 +56,16 @@ jobs:
           elif [ -f android/build.gradle ]; then
             cat >> android/build.gradle <<'GRADLE'
 
-          // Configure tasks lazily; avoid afterEvaluate.
-          subprojects {
-              tasks.withType(org.gradle.api.tasks.compile.JavaCompile).configureEach {
-                  sourceCompatibility = JavaVersion.VERSION_17.toString()
-                  targetCompatibility = JavaVersion.VERSION_17.toString()
-              }
-              tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
-                  compilerOptions {
-                      jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+          // Apply after every project has finished evaluation so Android plugin
+          // defaults (which can reset Java to 11) cannot override JVM 17.
+          gradle.projectsEvaluated {
+              allprojects {
+                  tasks.withType(org.gradle.api.tasks.compile.JavaCompile).configureEach {
+                      sourceCompatibility = JavaVersion.VERSION_17.toString()
+                      targetCompatibility = JavaVersion.VERSION_17.toString()
+                  }
+                  tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
+                      kotlinOptions.jvmTarget = "17"
                   }
               }
           }
@@ -79,3 +83,4 @@ jobs:
         with:
           name: dopagaki-release-apk
           path: build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 14

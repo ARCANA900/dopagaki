@@ -19,7 +19,7 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Flutter 3.47.9 (Dart 3.13.7)
+      - name: Set up Flutter (Dart 3.13+)
         uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.47.9'
@@ -34,52 +34,53 @@ jobs:
       - name: Create Android platform files if missing
         run: |
           if [ ! -d android ]; then
-            flutter create --platforms=android .
+            flutter create --platforms=android --org com.example.dopagaki --project-name dopagaki_museum .
           fi
           test -f android/build.gradle.kts -o -f android/build.gradle
 
       - name: Resolve dependencies
         run: flutter pub get
 
-      - name: Align Java and Kotlin JVM targets to 17
+      - name: Align Android Java compile targets with Kotlin JVM 17
         shell: bash
         run: |
           set -euo pipefail
 
+          # Use a separate Groovy Gradle script so the same configuration works
+          # with both Flutter's Groovy and Kotlin-DSL Android project templates.
+          cat > android/dopagaki-jvm-target.gradle <<'GRADLE'
+          import org.gradle.api.JavaVersion
+          import org.gradle.api.tasks.compile.JavaCompile
+
+          def configureAndroidJava17 = { project ->
+              def androidExtension = project.extensions.findByName('android')
+              if (androidExtension != null) {
+                  androidExtension.compileOptions.sourceCompatibility = JavaVersion.VERSION_17
+                  androidExtension.compileOptions.targetCompatibility = JavaVersion.VERSION_17
+              }
+          }
+
+          subprojects { project ->
+              project.plugins.withId('com.android.application') {
+                  configureAndroidJava17(project)
+              }
+              project.plugins.withId('com.android.library') {
+                  configureAndroidJava17(project)
+              }
+
+              project.tasks.withType(JavaCompile).configureEach {
+                  sourceCompatibility = JavaVersion.VERSION_17.toString()
+                  targetCompatibility = JavaVersion.VERSION_17.toString()
+              }
+          }
+          GRADLE
+
           if [ -f android/build.gradle.kts ]; then
-            cat >> android/build.gradle.kts <<'GRADLE'
-
-          // Keep Java and Kotlin bytecode targets consistent in every Android module.
-          // Configure tasks during normal project configuration; do not use afterEvaluate.
-          subprojects {
-              tasks.withType<org.gradle.api.tasks.compile.JavaCompile>().configureEach {
-                  sourceCompatibility = org.gradle.api.JavaVersion.VERSION_17.toString()
-                  targetCompatibility = org.gradle.api.JavaVersion.VERSION_17.toString()
-              }
-              tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
-                  compilerOptions {
-                      jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
-                  }
-              }
-          }
-          GRADLE
+            grep -q 'dopagaki-jvm-target.gradle' android/build.gradle.kts || \
+              printf '\n// Dopagaki CI: align Java targets for all Android modules.\napply(from = "dopagaki-jvm-target.gradle")\n' >> android/build.gradle.kts
           elif [ -f android/build.gradle ]; then
-            cat >> android/build.gradle <<'GRADLE'
-
-          // Keep Java and Kotlin bytecode targets consistent in every Android module.
-          // Configure tasks during normal project configuration; do not use afterEvaluate.
-          subprojects {
-              tasks.withType(JavaCompile).configureEach {
-                  sourceCompatibility = JavaVersion.VERSION_17
-                  targetCompatibility = JavaVersion.VERSION_17
-              }
-              tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
-                  compilerOptions {
-                      jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
-                  }
-              }
-          }
-          GRADLE
+            grep -q 'dopagaki-jvm-target.gradle' android/build.gradle || \
+              printf '\n// Dopagaki CI: align Java targets for all Android modules.\napply from: "dopagaki-jvm-target.gradle"\n' >> android/build.gradle
           else
             echo 'Android root Gradle build file not found.' >&2
             exit 1

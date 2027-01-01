@@ -41,32 +41,48 @@ jobs:
       - name: Resolve dependencies
         run: flutter pub get
 
-      - name: Align Kotlin target with Android Java target
+      - name: Match each Kotlin task to its Java compile target
         shell: bash
         run: |
           set -euo pipefail
 
-          # The failing build reports Java target 11 and Kotlin target 17.
-          # Keep Android's configured Java target unchanged and align
-          # Kotlin compilation to Java 11. No Java DSL properties are changed.
           if [ -f android/build.gradle.kts ]; then
             cat >> android/build.gradle.kts <<'GRADLE'
-          // Dopagaki CI: align Kotlin bytecode with Android Java target 11.
+          // Dopagaki CI: use the matching JavaCompile target for each Kotlin task.
+          // Different Android plugins may legitimately use Java 11 or Java 17.
+          // Do not modify Android DSL compileOptions after they may be finalized.
           subprojects {
               tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+                  val javaTaskName = name.removeSuffix("Kotlin") + "JavaWithJavac"
+                  val matchingJavaTask = project.tasks.named<org.gradle.api.tasks.compile.JavaCompile>(javaTaskName)
                   compilerOptions {
-                      jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11)
+                      jvmTarget.set(project.providers.provider {
+                          org.jetbrains.kotlin.gradle.dsl.JvmTarget.fromTarget(
+                              matchingJavaTask.get().targetCompatibility
+                          )
+                      })
                   }
               }
           }
           GRADLE
           elif [ -f android/build.gradle ]; then
             cat >> android/build.gradle <<'GRADLE'
-          // Dopagaki CI: align Kotlin bytecode with Android Java target 11.
+          // Dopagaki CI: use the matching JavaCompile target for each Kotlin task.
+          // Different Android plugins may legitimately use Java 11 or Java 17.
+          // Do not modify Android DSL compileOptions after they may be finalized.
           subprojects {
               tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
+                  def javaTaskName = name.replaceFirst(/Kotlin$/, 'JavaWithJavac')
+                  def matchingJavaTask = project.tasks.named(
+                      javaTaskName,
+                      org.gradle.api.tasks.compile.JavaCompile
+                  )
                   compilerOptions {
-                      jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11
+                      jvmTarget.set(project.providers.provider {
+                          org.jetbrains.kotlin.gradle.dsl.JvmTarget.fromTarget(
+                              matchingJavaTask.get().targetCompatibility
+                          )
+                      })
                   }
               }
           }

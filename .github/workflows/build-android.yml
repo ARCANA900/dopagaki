@@ -38,6 +38,11 @@ jobs:
           fi
           test -f android/build.gradle.kts -o -f android/build.gradle
 
+      - name: Apply Android background and network configuration
+        run: |
+          python3 setup_android_background.py
+          grep -q 'android.permission.INTERNET' android/app/src/main/AndroidManifest.xml
+
       - name: Resolve dependencies
         run: flutter pub get
 

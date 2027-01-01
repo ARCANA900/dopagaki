@@ -41,58 +41,32 @@ jobs:
       - name: Resolve dependencies
         run: flutter pub get
 
-      - name: Configure Android Java and Kotlin targets before subprojects are evaluated
+      - name: Align Kotlin target with Android Java target
         shell: bash
         run: |
           set -euo pipefail
 
+          # The failing build reports Java target 11 and Kotlin target 17.
+          # Keep Android's configured Java target unchanged and align
+          # Kotlin compilation to Java 11. No Java DSL properties are changed.
           if [ -f android/build.gradle.kts ]; then
             cat >> android/build.gradle.kts <<'GRADLE'
-
-          // Dopagaki CI: configure Android compileOptions when each Android plugin is applied.
-          // This runs before the module build script finalizes its Android DSL.
+          // Dopagaki CI: align Kotlin bytecode with Android Java target 11.
           subprojects {
-              plugins.withId("com.android.application") {
-                  val androidExtension = extensions.findByName("android")
-                      as? com.android.build.gradle.BaseExtension
-                  androidExtension?.compileOptions?.apply {
-                      sourceCompatibility = JavaVersion.VERSION_17
-                      targetCompatibility = JavaVersion.VERSION_17
-                  }
-              }
-              plugins.withId("com.android.library") {
-                  val androidExtension = extensions.findByName("android")
-                      as? com.android.build.gradle.BaseExtension
-                  androidExtension?.compileOptions?.apply {
-                      sourceCompatibility = JavaVersion.VERSION_17
-                      targetCompatibility = JavaVersion.VERSION_17
-                  }
-              }
               tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
                   compilerOptions {
-                      jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+                      jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11)
                   }
               }
           }
           GRADLE
           elif [ -f android/build.gradle ]; then
             cat >> android/build.gradle <<'GRADLE'
-
-          // Dopagaki CI: configure Android compileOptions when each Android plugin is applied.
+          // Dopagaki CI: align Kotlin bytecode with Android Java target 11.
           subprojects {
-              plugins.withId('com.android.application') {
-                  def androidExtension = extensions.findByName('android')
-                  androidExtension?.compileOptions?.sourceCompatibility = JavaVersion.VERSION_17
-                  androidExtension?.compileOptions?.targetCompatibility = JavaVersion.VERSION_17
-              }
-              plugins.withId('com.android.library') {
-                  def androidExtension = extensions.findByName('android')
-                  androidExtension?.compileOptions?.sourceCompatibility = JavaVersion.VERSION_17
-                  androidExtension?.compileOptions?.targetCompatibility = JavaVersion.VERSION_17
-              }
               tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
                   compilerOptions {
-                      jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
+                      jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11
                   }
               }
           }

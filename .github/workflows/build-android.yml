@@ -41,6 +41,43 @@ jobs:
       - name: Resolve dependencies
         run: flutter pub get
 
+      - name: Set Android compile SDK 36
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          # Install the Android API level required by flutter_plugin_android_lifecycle.
+          sdkmanager "platforms;android-36"
+
+          # The repository does not contain an android/ directory, so Flutter
+          # generates it in the previous step. Update only the app compileSdk.
+          python3 - <<'PYTHON'
+          from pathlib import Path
+          import re
+
+          candidates = [
+              Path("android/app/build.gradle.kts"),
+              Path("android/app/build.gradle"),
+          ]
+          app_gradle = next((p for p in candidates if p.is_file()), None)
+          if app_gradle is None:
+              raise SystemExit("Android app Gradle file was not generated.")
+
+          source = app_gradle.read_text()
+          updated, count = re.subn(
+              r"(?m)^(\s*compileSdk\s*(?:=\s*)?)flutter\.compileSdkVersion\s*$",
+              r"\g<1>36",
+              source,
+          )
+          if count != 1:
+              raise SystemExit(
+                  f"Expected exactly one generated compileSdk = flutter.compileSdkVersion "
+                  f"setting in {app_gradle}, found {count}. No file was changed."
+              )
+          app_gradle.write_text(updated)
+          print(f"Updated {app_gradle}: compileSdk = 36")
+          PYTHON
+
       - name: Match each Kotlin task to its Java compile target
         shell: bash
         run: |

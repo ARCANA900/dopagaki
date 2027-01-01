@@ -34,11 +34,10 @@ jobs:
         run: |
           set -euo pipefail
 
-          # Flutter may generate either Kotlin DSL or Groovy DSL for the root Gradle file.
           if [ -f android/build.gradle.kts ]; then
             cat >> android/build.gradle.kts <<'GRADLE'
 
-          // Dopagaki CI: apply after each Android/plugin project has configured its tasks.
+          // Dopagaki CI: align Java and Kotlin bytecode targets across Android modules.
           subprojects {
               afterEvaluate {
                   tasks.withType<org.gradle.api.tasks.compile.JavaCompile>().configureEach {
@@ -46,7 +45,9 @@ jobs:
                       targetCompatibility = JavaVersion.VERSION_17.toString()
                   }
                   tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
-                      kotlinOptions.jvmTarget = "17"
+                      compilerOptions {
+                          jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+                      }
                   }
               }
           }
@@ -54,7 +55,7 @@ jobs:
           elif [ -f android/build.gradle ]; then
             cat >> android/build.gradle <<'GRADLE'
 
-          // Dopagaki CI: apply after each Android/plugin project has configured its tasks.
+          // Dopagaki CI: align Java and Kotlin bytecode targets across Android modules.
           subprojects {
               afterEvaluate {
                   tasks.withType(org.gradle.api.tasks.compile.JavaCompile).configureEach {
@@ -62,7 +63,9 @@ jobs:
                       targetCompatibility = JavaVersion.VERSION_17.toString()
                   }
                   tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
-                      kotlinOptions.jvmTarget = "17"
+                      compilerOptions {
+                          jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+                      }
                   }
               }
           }

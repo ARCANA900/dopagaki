@@ -101,6 +101,18 @@ jobs:
           // Different Android plugins may legitimately use Java 11 or Java 17.
           // Do not modify Android DSL compileOptions after they may be finalized.
           subprojects {
+              // Apply API 36 to every Android library module, including Flutter plugins
+              // such as file_picker and flutter_plugin_android_lifecycle.
+              plugins.withId("com.android.library") {
+                  extensions.configure<com.android.build.gradle.LibraryExtension> {
+                      compileSdk = 36
+                  }
+              }
+              plugins.withId("com.android.application") {
+                  extensions.configure<com.android.build.gradle.ApplicationExtension> {
+                      compileSdk = 36
+                  }
+              }
               tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
                   val javaTaskName = name.removeSuffix("Kotlin") + "JavaWithJavac"
                   val matchingJavaTask = project.tasks.named<org.gradle.api.tasks.compile.JavaCompile>(javaTaskName)
@@ -120,6 +132,18 @@ jobs:
           // Different Android plugins may legitimately use Java 11 or Java 17.
           // Do not modify Android DSL compileOptions after they may be finalized.
           subprojects {
+              // Apply API 36 to every Android library module, including Flutter plugins
+              // such as file_picker and flutter_plugin_android_lifecycle.
+              plugins.withId('com.android.library') {
+                  extensions.configure(com.android.build.gradle.LibraryExtension) {
+                      compileSdk = 36
+                  }
+              }
+              plugins.withId('com.android.application') {
+                  extensions.configure(com.android.build.gradle.ApplicationExtension) {
+                      compileSdk = 36
+                  }
+              }
               tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
                   def javaTaskName = name.replaceFirst(/Kotlin$/, 'JavaWithJavac')
                   def matchingJavaTask = project.tasks.named(

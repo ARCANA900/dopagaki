@@ -102,22 +102,73 @@ class _Figure3DScreenState extends State<Figure3DScreen> {
 
       final interpreter = Interpreter.fromFile(modelFile);
       try {
-        final input = List.generate(
-          1,
-          (_) => List.generate(256, (y) => List.generate(256, (x) {
-            final pixel = resized.getPixel(x, y);
-            final r = (pixel.r / 255.0 - 0.485) / 0.229;
-            final g = (pixel.g / 255.0 - 0.456) / 0.224;
-            final b = (pixel.b / 255.0 - 0.406) / 0.225;
-            return <double>[r, g, b];
-          })),
+        // Allocate native tensors before invoking the interpreter. The model's
+        // actual tensor layout is inspected instead of assuming NHWC.
+        interpreter.allocateTensors();
+        final inputTensor = interpreter.getInputTensor(0);
+        final outputTensor = interpreter.getOutputTensor(0);
+        final inputShape = inputTensor.shape;
+        final outputShape = outputTensor.shape;
+        if (inputShape.length != 4 || inputShape[0] != 1) {
+          throw StateError('未対応のAI入力形状です: $inputShape');
+        }
+        final isNchw = inputShape[1] == 3 && inputShape[3] != 3;
+        final isNhwc = inputShape[3] == 3;
+        if (!isNchw && !isNhwc) {
+          throw StateError('AI入力のRGB配置を判定できません: $inputShape');
+        }
+        final inputHeight = isNchw ? inputShape[2] : inputShape[1];
+        final inputWidth = isNchw ? inputShape[3] : inputShape[2];
+        if (inputHeight <= 0 || inputWidth <= 0) {
+          throw StateError('AI入力サイズが不正です: $inputShape');
+        }
+        final modelImage = img.copyResize(
+          decoded,
+          width: inputWidth,
+          height: inputHeight,
+          interpolation: img.Interpolation.linear,
         );
-        final output = List.generate(
-          1,
-          (_) => List.generate(256, (_) => List<double>.filled(256, 0)),
-        );
+        final inputValues = <double>[];
+        if (isNchw) {
+          for (var channel = 0; channel < 3; channel++) {
+            for (var y = 0; y < inputHeight; y++) {
+              for (var x = 0; x < inputWidth; x++) {
+                final pixel = modelImage.getPixel(x, y);
+                final value = channel == 0 ? pixel.r : (channel == 1 ? pixel.g : pixel.b);
+                final mean = channel == 0 ? 0.485 : (channel == 1 ? 0.456 : 0.406);
+                final std = channel == 0 ? 0.229 : (channel == 1 ? 0.224 : 0.225);
+                inputValues.add((value / 255.0 - mean) / std);
+              }
+            }
+          }
+        } else {
+          for (var y = 0; y < inputHeight; y++) {
+            for (var x = 0; x < inputWidth; x++) {
+              final pixel = modelImage.getPixel(x, y);
+              inputValues.add((pixel.r / 255.0 - 0.485) / 0.229);
+              inputValues.add((pixel.g / 255.0 - 0.456) / 0.224);
+              inputValues.add((pixel.b / 255.0 - 0.406) / 0.225);
+            }
+          }
+        }
+        final input = _buildTensor(inputShape, inputValues);
+        final outputCount = outputShape.fold<int>(1, (a, b) => a * b);
+        final output = _buildTensor(outputShape, List<double>.filled(outputCount, 0));
         interpreter.run(input, output);
-        final depth = output[0];
+        final outputValues = _flattenTensor(output);
+        if (outputValues.length != outputCount || outputCount < 256 * 256) {
+          throw StateError('AI出力サイズが不正です: $outputShape');
+        }
+        // MiDaS output may be [1,H,W], [1,1,H,W], or [1,H,W,1].
+        final spatialDimensions = outputShape.where((dimension) => dimension > 1).toList();
+        if (spatialDimensions.length < 2 ||
+            spatialDimensions[spatialDimensions.length - 2] * spatialDimensions.last != 256 * 256) {
+          throw StateError('未対応のAI出力形状です: $outputShape');
+        }
+        final rawDepth = List.generate(256, (y) => List.generate(256, (x) {
+          return outputValues[y * 256 + x];
+        }));
+        final depth = rawDepth;
         var minDepth = double.infinity;
         var maxDepth = -double.infinity;
         for (final row in depth) {
@@ -150,6 +201,33 @@ class _Figure3DScreenState extends State<Figure3DScreen> {
     } finally {
       if (mounted) setState(() => _working = false);
     }
+  }
+
+  dynamic _buildTensor(List<int> shape, List<double> values, [int dimension = 0, int offset = 0]) {
+    if (dimension == shape.length - 1) {
+      final end = offset + shape[dimension];
+      return values.sublist(offset, end);
+    }
+    final stride = shape.skip(dimension + 1).fold<int>(1, (a, b) => a * b);
+    return List.generate(shape[dimension], (i) =>
+        _buildTensor(shape, values, dimension + 1, offset + i * stride));
+  }
+
+  List<double> _flattenTensor(dynamic value) {
+    final result = <double>[];
+    void visit(dynamic item) {
+      if (item is num) {
+        result.add(item.toDouble());
+      } else if (item is List) {
+        for (final child in item) {
+          visit(child);
+        }
+      } else {
+        throw StateError('AI出力に数値以外の値が含まれています。');
+      }
+    }
+    visit(value);
+    return result;
   }
 
   Future<void> _writeGlb(File file, img.Image image, List<List<double>> depth) async {

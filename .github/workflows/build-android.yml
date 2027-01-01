@@ -104,12 +104,12 @@ jobs:
               // Apply API 36 to every Android library module, including Flutter plugins
               // such as file_picker and flutter_plugin_android_lifecycle.
               plugins.withId("com.android.library") {
-                  extensions.configure<com.android.build.gradle.LibraryExtension> {
+                  extensions.configure<com.android.build.api.dsl.LibraryExtension> {
                       compileSdk = 36
                   }
               }
               plugins.withId("com.android.application") {
-                  extensions.configure<com.android.build.gradle.ApplicationExtension> {
+                  extensions.configure<com.android.build.api.dsl.ApplicationExtension> {
                       compileSdk = 36
                   }
               }
@@ -135,12 +135,12 @@ jobs:
               // Apply API 36 to every Android library module, including Flutter plugins
               // such as file_picker and flutter_plugin_android_lifecycle.
               plugins.withId('com.android.library') {
-                  extensions.configure(com.android.build.gradle.LibraryExtension) {
+                  extensions.configure(com.android.build.api.dsl.LibraryExtension) {
                       compileSdk = 36
                   }
               }
               plugins.withId('com.android.application') {
-                  extensions.configure(com.android.build.gradle.ApplicationExtension) {
+                  extensions.configure(com.android.build.api.dsl.ApplicationExtension) {
                       compileSdk = 36
                   }
               }

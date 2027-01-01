@@ -29,23 +29,24 @@ jobs:
       - name: Resolve dependencies
         run: flutter pub get
 
-      - name: Align Java and Kotlin JVM targets across Android subprojects
+      - name: Force Java and Kotlin JVM target 17 for every Android module
         shell: bash
         run: |
           set -euo pipefail
 
+          # Flutter may generate either Kotlin DSL or Groovy DSL for the root Gradle file.
           if [ -f android/build.gradle.kts ]; then
             cat >> android/build.gradle.kts <<'GRADLE'
 
-          // Dopagaki CI fix: use JVM 17 consistently for Java and Kotlin in every Android subproject.
+          // Dopagaki CI: apply after each Android/plugin project has configured its tasks.
           subprojects {
-              tasks.withType<JavaCompile>().configureEach {
-                  sourceCompatibility = JavaVersion.VERSION_17.toString()
-                  targetCompatibility = JavaVersion.VERSION_17.toString()
-              }
-              tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
-                  compilerOptions {
-                      jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+              afterEvaluate {
+                  tasks.withType<org.gradle.api.tasks.compile.JavaCompile>().configureEach {
+                      sourceCompatibility = JavaVersion.VERSION_17.toString()
+                      targetCompatibility = JavaVersion.VERSION_17.toString()
+                  }
+                  tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+                      kotlinOptions.jvmTarget = "17"
                   }
               }
           }
@@ -53,15 +54,15 @@ jobs:
           elif [ -f android/build.gradle ]; then
             cat >> android/build.gradle <<'GRADLE'
 
-          // Dopagaki CI fix: use JVM 17 consistently for Java and Kotlin in every Android subproject.
+          // Dopagaki CI: apply after each Android/plugin project has configured its tasks.
           subprojects {
-              tasks.withType(JavaCompile).configureEach {
-                  sourceCompatibility = JavaVersion.VERSION_17.toString()
-                  targetCompatibility = JavaVersion.VERSION_17.toString()
-              }
-              tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
-                  kotlinOptions {
-                      jvmTarget = "17"
+              afterEvaluate {
+                  tasks.withType(org.gradle.api.tasks.compile.JavaCompile).configureEach {
+                      sourceCompatibility = JavaVersion.VERSION_17.toString()
+                      targetCompatibility = JavaVersion.VERSION_17.toString()
+                  }
+                  tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
+                      kotlinOptions.jvmTarget = "17"
                   }
               }
           }

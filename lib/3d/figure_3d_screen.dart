@@ -76,13 +76,19 @@ class _Figure3DScreenState extends State<Figure3DScreen> {
   Future<void> _importGlb() async {
     if (_busy) return;
     try {
+      // Android providers do not consistently support FileType.custom filters.
+      // Use the platform's unrestricted picker, then validate the selected name.
       final result = await FilePicker.platform.pickFiles(
-        type: FileType.custom,
-        allowedExtensions: const ['glb'],
+        type: FileType.any,
         allowMultiple: false,
         withData: false,
       );
       if (!mounted || result == null || result.files.isEmpty) return;
+      final pickedName = result.files.single.name;
+      if (!pickedName.toLowerCase().endsWith('.glb')) {
+        setState(() => _status = 'GLB形式のファイルを選択してください。');
+        return;
+      }
       final sourcePath = result.files.single.path;
       if (sourcePath == null || sourcePath.isEmpty) {
         setState(() => _status = '選択したファイルを開けませんでした。');

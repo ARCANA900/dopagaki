@@ -21,7 +21,7 @@ dependencies:
   record: 6.1.2
   http: ^1.2.2
   archive: ^3.6.1
-  flutter_litert: ^1.4.0
+  flutter_litert: ^3.10.0
   image: ^4.3.0
   model_viewer_plus: 1.9.3
 

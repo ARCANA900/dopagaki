@@ -11,7 +11,7 @@ import 'package:video_player/video_player.dart';
 import 'background_audio_service.dart';
 import 'museum_controller.dart';
 import 'voice_effects.dart';
-import 'figure_3d_screen.dart';
+import '3d/figure_3d_screen.dart';
 
 String localizeUiText(AppLanguage language, String japanese) {
   const translations = <String, Map<AppLanguage, String>>{

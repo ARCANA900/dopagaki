@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -22,7 +23,8 @@ class _Figure3DScreenState extends State<Figure3DScreen> {
   int _viewIndex = 0;
   bool _loading = true;
   bool _working = false;
-  double _dragRemainder = 0;
+  double _rotation = 0;
+  double _tiltX = 0;
   String? _message;
 
   @override
@@ -93,9 +95,11 @@ class _Figure3DScreenState extends State<Figure3DScreen> {
       setState(() {
         _images = copied;
         _viewIndex = 0;
+        _rotation = 0;
+        _tiltX = 0;
         _message = copied.length < 2
-            ? '写真を1枚取り込みました。複数角度の写真を選ぶと、回転表示できます。'
-            : '${copied.length}枚の写真を取り込みました。左右にドラッグしてフィギュアを回転できます。';
+            ? '写真を1枚取り込みました。複数角度の写真があると、より自然な視点切り替えができます。'
+            : '${copied.length}枚の角度写真を取り込みました。ドラッグで奥行き付きの視点を動かせます。';
       });
     } catch (e) {
       if (mounted) setState(() => _message = '写真を取り込めませんでした：$e');
@@ -120,24 +124,100 @@ class _Figure3DScreenState extends State<Figure3DScreen> {
     setState(() {
       _images = [];
       _viewIndex = 0;
+      _rotation = 0;
+      _tiltX = 0;
       _message = '写真をクリアしました。';
     });
   }
 
-  void _moveView(int steps) {
-    if (_images.length < 2 || steps == 0) return;
-    setState(() => _viewIndex = (_viewIndex + steps) % _images.length);
-    if (_viewIndex < 0) _viewIndex += _images.length;
+  void _onDragUpdate(DragUpdateDetails details) {
+    if (_images.isEmpty) return;
+    setState(() {
+      // Continuous perspective movement. Multi-angle images are used as view
+      // textures, while the current image is also given visible card depth.
+      _rotation += details.delta.dx * 0.008;
+      _tiltX = (_tiltX + details.delta.dy * 0.004).clamp(-0.22, 0.22).toDouble();
+      if (_images.length > 1) {
+        final turn = _rotation % (math.pi * 2);
+        final step = (math.pi * 2) / _images.length;
+        _viewIndex = (turn / step).floor().clamp(0, _images.length - 1).toInt();
+      }
+    });
   }
 
-  void _onDragUpdate(DragUpdateDetails details) {
-    if (_images.length < 2) return;
-    _dragRemainder += details.delta.dx;
-    final steps = (_dragRemainder / 22).truncate();
-    if (steps != 0) {
-      _dragRemainder -= steps * 22;
-      _moveView(-steps);
-    }
+  void _selectView(int index) {
+    setState(() {
+      _viewIndex = index;
+      _rotation = _images.length < 2
+          ? 0
+          : (math.pi * 2 / _images.length) * index;
+      _tiltX = 0;
+    });
+  }
+
+  Widget _buildPseudo3DView() {
+    final path = _images[_viewIndex];
+    final yaw = math.sin(_rotation) * 0.62;
+    final depthDirection = yaw >= 0 ? 1.0 : -1.0;
+    final depth = 3.0 + yaw.abs() * 8.0;
+
+    final matrix = Matrix4.identity()
+      ..setEntry(3, 2, 0.0018)
+      ..rotateY(yaw)
+      ..rotateX(_tiltX);
+
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+        child: AspectRatio(
+          aspectRatio: 0.72,
+          child: Transform(
+            alignment: Alignment.center,
+            transform: matrix,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                // Offset copies form a visible side wall, giving the image
+                // card thickness instead of merely replacing one slide.
+                for (var layer = 8; layer >= 1; layer--)
+                  Transform.translate(
+                    offset: Offset(depthDirection * depth * layer / 8, 0),
+                    child: Image.file(
+                      File(path),
+                      fit: BoxFit.contain,
+                      errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                    ),
+                  ),
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withOpacity(0.48),
+                        blurRadius: 24,
+                        spreadRadius: 2,
+                        offset: Offset(depthDirection * 10, 12),
+                      ),
+                    ],
+                  ),
+                  child: Image.file(
+                    File(path),
+                    key: ValueKey(path),
+                    fit: BoxFit.contain,
+                    errorBuilder: (_, __, ___) => const Center(
+                      child: Text(
+                        'この写真を表示できません。別の写真を選択してください。',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: Colors.white70),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -168,19 +248,7 @@ class _Figure3DScreenState extends State<Figure3DScreen> {
                       onHorizontalDragUpdate: _onDragUpdate,
                       child: Center(
                         child: hasImages
-                            ? Padding(
-                                padding: const EdgeInsets.all(12),
-                                child: Image.file(
-                                  File(_images[_viewIndex]),
-                                  key: ValueKey(_images[_viewIndex]),
-                                  fit: BoxFit.contain,
-                                  errorBuilder: (_, __, ___) => const Text(
-                                    'この写真を表示できません。別の写真を選択してください。',
-                                    textAlign: TextAlign.center,
-                                    style: TextStyle(color: Colors.white70),
-                                  ),
-                                ),
-                              )
+                            ? _buildPseudo3DView()
                             : const Padding(
                                 padding: EdgeInsets.all(28),
                                 child: Column(
@@ -207,7 +275,7 @@ class _Figure3DScreenState extends State<Figure3DScreen> {
                   ),
                   if (hasImages) ...[
                     Text(
-                      '角度 ${_viewIndex + 1} / ${_images.length}  ・ 左右にドラッグして回転',
+                      '角度 ${_viewIndex + 1} / ${_images.length}  ・ ドラッグで視点移動・奥行き表現',
                       style: const TextStyle(color: Colors.white70),
                     ),
                     SizedBox(
@@ -217,7 +285,7 @@ class _Figure3DScreenState extends State<Figure3DScreen> {
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                         itemCount: _images.length,
                         itemBuilder: (context, index) => GestureDetector(
-                          onTap: () => setState(() => _viewIndex = index),
+                          onTap: () => _selectView(index),
                           child: Container(
                             width: 64,
                             margin: const EdgeInsets.only(right: 8),
@@ -265,7 +333,7 @@ class _Figure3DScreenState extends State<Figure3DScreen> {
                         ),
                         const SizedBox(height: 9),
                         const Text(
-                          'これは複数写真を角度順に切り替える疑似3D表示です。実際の立体メッシュや360度形状を復元するものではありません。',
+                          '複数角度の写真を視点画像として使い、遠近変形・傾き・側面の厚みを加えた2.5D表示です。実際の立体メッシュを生成するものではありません。',
                           textAlign: TextAlign.center,
                           style: TextStyle(color: Colors.white54, fontSize: 11, height: 1.4),
                         ),

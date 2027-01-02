@@ -75,6 +75,7 @@ class _Figure3DScreenState extends State<Figure3DScreen> {
 
   Future<void> _createFigure() async {
     if (_working) return;
+    var failureStage = '写真の選択';
     final picked = await FilePicker.platform.pickFiles(
       type: FileType.image,
       allowMultiple: false,
@@ -89,22 +90,29 @@ class _Figure3DScreenState extends State<Figure3DScreen> {
       _glbPath = null;
     });
     try {
+      failureStage = '写真ファイルの読み込み';
       final source = File(picked.files.first.path!);
       final bytes = await source.readAsBytes();
+      failureStage = '画像のデコード';
       final decoded = img.decodeImage(bytes);
       if (decoded == null) throw const FormatException('画像を読み込めませんでした。');
+      failureStage = '画像のリサイズ';
       final resized = img.copyResize(decoded, width: 256, height: 256,
           interpolation: img.Interpolation.linear);
 
+      failureStage = 'AIモデルの取得・保存';
       final modelFile = await _getModelFile();
       if (!mounted) return;
       setState(() => _status = '端末内AIで奥行きを推定しています…');
 
+      failureStage = 'AIモデルの読み込み（Interpreter.fromFile）';
       final interpreter = Interpreter.fromFile(modelFile);
       try {
         // Allocate native tensors before invoking the interpreter. The model's
         // actual tensor layout is inspected instead of assuming NHWC.
+        failureStage = 'AIテンソルの初期化（allocateTensors）';
         interpreter.allocateTensors();
+        failureStage = 'AI入出力テンソル情報の取得';
         final inputTensor = interpreter.getInputTensor(0);
         final outputTensor = interpreter.getOutputTensor(0);
         final inputShape = inputTensor.shape;
@@ -128,6 +136,7 @@ class _Figure3DScreenState extends State<Figure3DScreen> {
           height: inputHeight,
           interpolation: img.Interpolation.linear,
         );
+        failureStage = 'AI入力データの準備';
         final inputValues = <double>[];
         if (isNchw) {
           for (var channel = 0; channel < 3; channel++) {
@@ -151,10 +160,13 @@ class _Figure3DScreenState extends State<Figure3DScreen> {
             }
           }
         }
+        failureStage = 'AI入出力バッファの構築';
         final input = _buildTensor(inputShape, inputValues);
         final outputCount = outputShape.fold<int>(1, (a, b) => a * b);
         final output = _buildTensor(outputShape, List<double>.filled(outputCount, 0));
+        failureStage = 'AI推論の実行（Interpreter.run）';
         interpreter.run(input, output);
+        failureStage = 'AI推論結果の読み取り';
         final outputValues = _flattenTensor(output);
         if (outputValues.length != outputCount || outputCount < 256 * 256) {
           throw StateError('AI出力サイズが不正です: $outputShape');
@@ -165,6 +177,7 @@ class _Figure3DScreenState extends State<Figure3DScreen> {
             spatialDimensions[spatialDimensions.length - 2] * spatialDimensions.last != 256 * 256) {
           throw StateError('未対応のAI出力形状です: $outputShape');
         }
+        failureStage = '奥行きデータの整形・正規化';
         final rawDepth = List.generate(256, (y) => List.generate(256, (x) {
           return outputValues[y * 256 + x];
         }));
@@ -188,16 +201,19 @@ class _Figure3DScreenState extends State<Figure3DScreen> {
         }));
         if (!mounted) return;
         setState(() => _status = '3DメッシュとGLBデータを生成しています…');
+        failureStage = '3Dモデル（GLB）の書き出し';
         final appDir = await getApplicationDocumentsDirectory();
         final out = File('${appDir.path}/figure_${DateTime.now().millisecondsSinceEpoch}.glb');
         await _writeGlb(out, resized, normalized);
+        failureStage = '生成した3Dモデルの画面表示';
         _glbPath = out.path;
         _status = '3Dモデルを作成しました。ドラッグで回転、ピンチで拡大できます。';
       } finally {
         interpreter.close();
       }
-    } catch (e) {
-      _status = '作成できませんでした：$e';
+    } catch (e, stackTrace) {
+      debugPrint('3D generation failed at [$failureStage]: $e\n$stackTrace');
+      _status = '作成できませんでした\n失敗箇所：$failureStage\nエラー：$e';
     } finally {
       if (mounted) setState(() => _working = false);
     }
